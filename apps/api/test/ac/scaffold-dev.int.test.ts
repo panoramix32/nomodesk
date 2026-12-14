@@ -9,7 +9,18 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { findRepoRoot } from "../src/repo.js";
+import { fileURLToPath } from "node:url";
+
+/** The repository root: the nearest directory at or above this file that holds pnpm-workspace.yaml. */
+function findRepoRoot(): string {
+  let dir = path.dirname(fileURLToPath(import.meta.url));
+  while (!existsSync(path.join(dir, "pnpm-workspace.yaml"))) {
+    const parent = path.dirname(dir);
+    if (parent === dir) throw new Error("no pnpm-workspace.yaml above the test file");
+    dir = parent;
+  }
+  return dir;
+}
 
 interface PgClient {
   connect(): Promise<void>;

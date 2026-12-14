@@ -48,7 +48,7 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
       - name: Playwright browsers
         if: hashFiles('e2e/package.json') != ''
-        run: pnpm --dir e2e exec playwright install --with-deps chromium
+        run: pnpm --dir e2e exec playwright install --with-deps chromium webkit
       - name: Quality gate (full)
         run: node scripts/gate.mjs full --ci
       - name: Upload gate logs and test reports
