@@ -277,6 +277,51 @@
           "at": "2026-12-14T21:53:57.365Z",
           "files": 34
         }
+      },
+      "T-7": {
+        "fails": 0,
+        "status": "done",
+        "attempts": [],
+        "review": {
+          "result": "pass",
+          "at": "2026-12-14T23:23:35.677Z"
+        },
+        "merge": {
+          "branch": "worktree-agent-a999fae177baee1df",
+          "sha": "dc83a97a66347bb8cbeb7e580fa28d1c7795b8db",
+          "at": "2026-12-14T23:23:37.317Z",
+          "files": 8
+        }
+      },
+      "T-6": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-14T23:33:43.086Z",
+            "hypothesis": "reproduced by reviewer probe: 30 parallel wrong-password sign-ins gave 30x401 and no 429; cause: sign-in limiter check() reads without reserving and hit() counts only after the awaited Argon2 verify, so concurrent attempts all pass; fix: reserve or serialise attempts per limiter key before verifying, releasing the reservation on success"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-14T23:33:43.022Z",
+          "summary": "VERDICT: FAIL"
+        }
+      },
+      "T-11": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-14T23:37:39.376Z",
+            "hypothesis": "reproduced by reviewer with node: safeNext returns //evil.example for /.//evil.example and similar; cause: raw-string checks run before new URL() normalises dot segments; fix: validate the normalised result (refuse a pathname starting with // or /\\) and add dot-segment test cases"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-14T23:37:39.278Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {},
@@ -312,5 +357,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T23:12:34.148Z"
+  "updatedAt": "2026-12-14T23:37:39.377Z"
 }
