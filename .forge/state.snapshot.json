@@ -21,8 +21,8 @@
     "locked": true
   },
   "ci": {
-    "mode": "off",
-    "approval": null,
+    "mode": "github",
+    "approval": "ενεργοποιήσε τη λειτουργία CI του Forge",
     "runs": {}
   },
   "build": {
@@ -111,5 +111,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T19:37:17.725Z"
+  "updatedAt": "2026-12-14T19:47:09.593Z"
 }
