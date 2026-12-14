@@ -1,0 +1,164 @@
+{
+  "failFast": false,
+  "tailLines": 40,
+  "concurrency": 2,
+  "steps": [
+    {
+      "id": "no-skip",
+      "level": "quick",
+      "cmd": "node scripts/no-skip.mjs",
+      "timeoutSec": 120
+    },
+    {
+      "id": "lint",
+      "level": "quick",
+      "cmd": "pnpm turbo run lint --output-logs=errors-only",
+      "parallel": true,
+      "failIfLogMatches": "No tasks were executed"
+    },
+    {
+      "id": "typecheck",
+      "level": "quick",
+      "cmd": "pnpm turbo run typecheck --output-logs=errors-only",
+      "parallel": true,
+      "failIfLogMatches": "No tasks were executed"
+    },
+    {
+      "id": "unit",
+      "level": "quick",
+      "cmd": "pnpm turbo run test:unit --continue --output-logs=errors-only",
+      "timeoutSec": 900,
+      "reports": "unit",
+      "minTests": 1,
+      "maxSkippedPct": 5,
+      "failIfLogMatches": "No tasks were executed",
+      "filesCmd": "pnpm --filter {pkg} --fail-if-no-match run test:unit -- {files}",
+      "filesMatch": "^(?!e2e/)(?!.*\\.int\\.test\\.).*\\.(test|spec)\\.[cm]?[jt]sx?$"
+    },
+    {
+      "id": "audit",
+      "level": "full",
+      "cmd": "pnpm audit --prod --audit-level high",
+      "timeoutSec": 420,
+      "parallel": true,
+      "when": "pnpm-lock.yaml",
+      "retries": 3,
+      "retryOn": "ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|fetch failed|ERR_PNPM_(META_FETCH_FAIL|AUDIT_ENDPOINT_NOT_EXISTS|REGISTRY)|HTTP(S)? 5\\d\\d|status code 5\\d\\d|Request timed out|network",
+      "retryBackoffSec": 5
+    },
+    {
+      "id": "migrations",
+      "level": "full",
+      "cmd": "pnpm --filter ./apps/api --fail-if-no-match exec drizzle-kit check",
+      "timeoutSec": 300,
+      "when": "apps/api/drizzle.config.ts",
+      "platform": "api",
+      "parallel": true
+    },
+    {
+      "id": "integration",
+      "level": "full",
+      "cmd": "docker compose -f docker/compose.test.yml up -d --wait && pnpm turbo run test:integration --output-logs=errors-only; rc=$?; docker compose -f docker/compose.test.yml down -v; exit $rc",
+      "timeoutSec": 900,
+      "when": "apps/api",
+      "platform": "api",
+      "reports": "integration",
+      "minTests": 1,
+      "maxSkippedPct": 5,
+      "failIfLogMatches": "No tasks were executed",
+      "filesCmd": "docker compose -f docker/compose.test.yml up -d --wait && pnpm --filter {pkg} --fail-if-no-match run test:integration -- {files}; rc=$?; docker compose -f docker/compose.test.yml down -v; exit $rc",
+      "filesMatch": "\\.int\\.test\\.[cm]?[jt]sx?$"
+    },
+    {
+      "id": "build",
+      "level": "full",
+      "cmd": "pnpm turbo run build --output-logs=errors-only",
+      "timeoutSec": 1200,
+      "failIfLogMatches": "No tasks were executed"
+    },
+    {
+      "id": "e2e",
+      "level": "full",
+      "cmd": "docker compose -f docker/compose.test.yml up -d --wait && pnpm --filter ./e2e --fail-if-no-match exec playwright test; rc=$?; docker compose -f docker/compose.test.yml down -v; exit $rc",
+      "timeoutSec": 1500,
+      "when": "e2e/playwright.config.ts",
+      "platform": "web",
+      "reports": "e2e",
+      "minTests": 1,
+      "maxSkippedPct": 10,
+      "filesCmd": "docker compose -f docker/compose.test.yml up -d --wait && pnpm --filter ./e2e --fail-if-no-match exec playwright test {files}; rc=$?; docker compose -f docker/compose.test.yml down -v; exit $rc",
+      "filesMatch": "^e2e/.*\\.(test|spec)\\.[cm]?[jt]s$"
+    },
+    {
+      "id": "lighthouse",
+      "level": "full",
+      "cmd": "node e2e/lighthouse.mjs",
+      "timeoutSec": 900,
+      "when": "e2e/lighthouse.mjs"
+    },
+    {
+      "id": "expo-doctor",
+      "level": "full",
+      "cmd": "cd apps/mobile && npx --yes expo-doctor",
+      "timeoutSec": 300,
+      "when": "apps/mobile",
+      "platform": "mobile",
+      "parallel": true
+    },
+    {
+      "id": "expo-bundle",
+      "level": "full",
+      "cmd": "rm -rf .forge/gate/expo-export && cd apps/mobile && npx expo export --platform all --output-dir ../../.forge/gate/expo-export --max-workers 2",
+      "timeoutSec": 900,
+      "when": "apps/mobile",
+      "platform": "mobile",
+      "parallel": true
+    },
+    {
+      "id": "ac-trace",
+      "level": "full",
+      "cmd": "node scripts/ac-trace.mjs",
+      "timeoutSec": 120
+    },
+    {
+      "id": "secrets",
+      "level": "full",
+      "cmd": "if command -v gitleaks >/dev/null 2>&1; then gitleaks git --no-banner --redact --exit-code 1 .; elif command -v docker >/dev/null 2>&1; then d=\"$(pwd -W 2>/dev/null || pwd)\"; MSYS_NO_PATHCONV=1 docker run --rm -v \"$d:/repo\" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git --no-banner --redact --exit-code 1 /repo; else echo 'secrets: neither gitleaks nor docker is installed' >&2; exit 1; fi",
+      "timeoutSec": 600,
+      "parallel": true,
+      "requiresAny": [
+        "gitleaks",
+        "docker"
+      ]
+    },
+    {
+      "id": "docker",
+      "level": "release",
+      "cmd": "docker compose -f docker/compose.prod.yml --env-file deploy/.env.example build",
+      "timeoutSec": 1800,
+      "when": "docker/compose.prod.yml",
+      "parallel": true
+    },
+    {
+      "id": "prod-smoke",
+      "level": "release",
+      "cmd": "bash deploy/smoke-local.sh",
+      "timeoutSec": 1500,
+      "when": "docker/compose.prod.yml"
+    },
+    {
+      "id": "maestro",
+      "level": "release",
+      "cmd": "mkdir -p apps/mobile/.forge-report && maestro test apps/mobile/.maestro --format junit --output apps/mobile/.forge-report/mobile.xml",
+      "timeoutSec": 1800,
+      "required": false,
+      "when": "apps/mobile/.maestro",
+      "platform": "mobile",
+      "requires": [
+        "maestro"
+      ],
+      "reports": "mobile",
+      "minTests": 1
+    }
+  ]
+}

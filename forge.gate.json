@@ -13,6 +13,7 @@
       "id": "lint",
       "level": "quick",
       "cmd": "pnpm turbo run lint --output-logs=errors-only",
+      "turboAffected": true,
       "parallel": true,
       "failIfLogMatches": "No tasks were executed"
     },
@@ -20,6 +21,7 @@
       "id": "typecheck",
       "level": "quick",
       "cmd": "pnpm turbo run typecheck --output-logs=errors-only",
+      "turboAffected": true,
       "parallel": true,
       "failIfLogMatches": "No tasks were executed"
     },
@@ -27,6 +29,7 @@
       "id": "unit",
       "level": "quick",
       "cmd": "pnpm turbo run test:unit --continue --output-logs=errors-only",
+      "turboAffected": true,
       "timeoutSec": 900,
       "reports": "unit",
       "minTests": 1,
@@ -94,7 +97,9 @@
       "level": "full",
       "cmd": "node e2e/lighthouse.mjs",
       "timeoutSec": 900,
-      "when": "e2e/lighthouse.mjs"
+      "when": "e2e/lighthouse.mjs",
+      "reports": "lighthouse",
+      "minTests": 1
     },
     {
       "id": "expo-doctor",
@@ -159,6 +164,32 @@
       ],
       "reports": "mobile",
       "minTests": 1
+    },
+    {
+      "id": "migration-lint",
+      "level": "full",
+      "cmd": "if command -v squawk >/dev/null 2>&1; then squawk --config=.squawk.toml 'apps/api/drizzle/**/*.sql'; elif command -v docker >/dev/null 2>&1; then d=\"$(pwd -W 2>/dev/null || pwd)\"; MSYS_NO_PATHCONV=1 docker run --rm -v \"$d:/data:ro\" -w /data ghcr.io/sbdchd/squawk:2.74.0@sha256:54319ad1c14de54abc3471029c62d7eccd485dddff31dad96238384f7a89d1d4 --config=.squawk.toml 'apps/api/drizzle/**/*.sql'; else echo 'migration-lint: neither squawk nor docker is installed' >&2; exit 1; fi",
+      "timeoutSec": 300,
+      "when": "apps/api/drizzle",
+      "parallel": true,
+      "advisory": true,
+      "requiresAny": [
+        "squawk",
+        "docker"
+      ]
+    },
+    {
+      "id": "licences",
+      "level": "full",
+      "cmd": "if command -v osv-scanner >/dev/null 2>&1; then run=local; elif command -v docker >/dev/null 2>&1; then run=docker; else echo 'licences: neither osv-scanner nor docker is installed' >&2; exit 1; fi; allow='0BSD,Apache-2.0,BlueOak-1.0.0,BSD-2-Clause,BSD-3-Clause,CC-BY-4.0,CC0-1.0,ISC,MIT,MIT-0,MPL-2.0,Python-2.0,Unlicense,Zlib'; out=.forge/gate/licences.json; mkdir -p .forge/gate && rm -f \"$out\"; set -- scan source --lockfile=pnpm-lock.yaml --format=json --output-file=\"$out\" --licenses=\"$allow\"; if [ \"$run\" = local ]; then osv-scanner \"$@\"; rc=$?; else d=\"$(pwd -W 2>/dev/null || pwd)\"; MSYS_NO_PATHCONV=1 docker run --rm -v \"$d:/src\" -w /src ghcr.io/google/osv-scanner:v2.7.1@sha256:a70ffffc2bfd33482953e5d6b64c6fcdb30239717a07b0f0d3ab2859ce3e4cde \"$@\"; rc=$?; fi; if [ \"$rc\" -gt 1 ] || [ ! -s \"$out\" ]; then echo \"licences: osv-scanner failed (exit $rc, report $out missing or empty)\" >&2; exit 1; fi; node -e 'const r=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const bad=[];for(const s of r.results||[])for(const p of s.packages||[])if((p.license_violations||[]).length)bad.push(p.package.name+\"@\"+p.package.version+\": \"+p.license_violations.join(\" \"));if(bad.length){console.error(\"licences: \"+bad.length+\" package(s) outside the allow-list (an accepted exception goes in osv-scanner.toml with a ruling):\\n\"+bad.join(\"\\n\"));process.exit(1)}console.log(\"licences: every package is on the allow-list\")' \"$out\"",
+      "timeoutSec": 600,
+      "when": "pnpm-lock.yaml",
+      "parallel": true,
+      "advisory": true,
+      "requiresAny": [
+        "osv-scanner",
+        "docker"
+      ]
     }
   ]
 }

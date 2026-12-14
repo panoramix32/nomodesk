@@ -1,0 +1,31 @@
+# osv-scanner (github.com/google/osv-scanner) configuration for the root pnpm-lock.yaml. The gate's advisory
+# `licences` step (full tier) runs
+#   osv-scanner scan source --lockfile=pnpm-lock.yaml --format=json --licenses=<allow-list>
+# and fails when a package's licence (from the deps.dev API) is outside the allow-list in forge.gate.json:
+# permissive licences (MIT, Apache-2.0, BSD, ISC, ...) plus MPL-2.0 (file-level copyleft: obligations only when you
+# modify and distribute those files; Next.js and Tailwind pull it in through lightningcss). Everything else is
+# reported: GPL, LGPL, AGPL, SSPL, EUPL, a non-SPDX string and UNKNOWN. Vulnerabilities in the same scan do not fail
+# this step: the `audit` step owns them.
+#
+# Verified against documentation only (google.github.io/osv-scanner usage/license-scanning, configuration, output
+# "Return Codes", and the v2.7.1 sources for the JSON field license_violations, read 2026-12-06): Forge's own tests run
+# the step against a stub, never osv-scanner itself. On a first real project, run once and keep the output:
+#   node scripts/gate.mjs full --only licences
+# and check that (1) .forge/gate/licences.json lists the workspace's packages, (2) a known-MIT package has
+# "licenses": ["MIT"], (3) the violations printed are real (a typical first finding: @img/sharp-libvips-*,
+# LGPL-3.0-or-later, the image library Next.js loads dynamically).
+#
+# An accepted exception is a decision, not an edit of the allow-list: record it with `forge-state ruling` and add an
+# override here naming the package (and the version when the licence may change). This file applies to the lockfile
+# in this directory; osv-scanner reads it automatically (no --config needed).
+#
+# [[PackageOverrides]]
+# name = "@img/sharp-libvips-linux-x64"
+# ecosystem = "npm"
+# license.ignore = true        # skip the licence check for this package; vulnerabilities are still matched
+#
+# [[PackageOverrides]]
+# name = "some-package"
+# version = "1.2.3"
+# ecosystem = "npm"
+# license.override = ["MIT"]   # deps.dev has no (or a wrong) licence; MIT confirmed in the package's LICENSE file

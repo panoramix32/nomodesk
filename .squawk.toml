@@ -1,0 +1,59 @@
+# Squawk (github.com/sbdchd/squawk): lints the SQL migrations drizzle-kit generates in apps/api/drizzle/ for statements
+# that take long locks on live tables or break the previous release (deploy/deploy.sh rolls back images, never the
+# schema, so every migration must work with both). Run by the gate's advisory `migration-lint` step (full tier).
+#
+# Verified against documentation only (squawkhq.com/docs/cli "Configuration", the rule pages, and the v2.74.0 README,
+# read 2026-12-06): Forge's own tests never run squawk. On a first real project, run once and keep the output:
+#   node scripts/gate.mjs full --only migration-lint
+# and check that (1) the glob found the migrations ("checked N source files"), (2) a scratch migration with
+# `ALTER TABLE t DROP COLUMN c;` is reported as ban-drop-column, (3) the initial CREATE TABLE migration is clean.
+#
+# A deliberate destructive change (the contract step of expand -> deploy -> contract) is acknowledged in the new
+# migration with `-- squawk-ignore ban-drop-column` on the line before the statement, and recorded with
+# `forge-state ruling`. A migration that already shipped is never edited: list it in excluded_paths instead.
+
+# The Postgres major docker/compose.*.yml pins (postgres:17.x); rules that depend on the version (e.g. adding a column
+# with a constant default is instant since 11) read it from here.
+pg_version = "17.0"
+
+# drizzle-orm's migrator applies the pending migrations inside one transaction, so a statement that cannot run in a
+# transaction (CREATE INDEX CONCURRENTLY) is reported, and a half-applied migration cannot be left behind.
+assume_in_transaction = true
+
+# Named explicitly so a change of Squawk's defaults cannot switch them off silently: each one breaks the previous
+# release still running during the deploy, or fails/locks on a populated table.
+included_rules = [
+    "ban-drop-column",
+    "ban-drop-table",
+    "renaming-column",
+    "renaming-table",
+    "changing-column-type",
+    # a NOT NULL column without a default: fails on a populated table and breaks inserts from the old release
+    "adding-required-field",
+    # SET NOT NULL on an existing column: a full-table scan under an ACCESS EXCLUSIVE lock
+    "adding-not-nullable-field",
+]
+
+# Noise on a schema drizzle-kit generates for a new product; none of these is about locking or compatibility.
+excluded_rules = [
+    # The timeouts are set on the migration connection at deploy time (apps/api/src/migrate.ts and deploy/deploy.sh:
+    # MIGRATION_LOCK_TIMEOUT_MS / MIGRATION_STATEMENT_TIMEOUT_MS), not repeated as SET statements in every file
+    # drizzle-kit generates. The deprecated alias require-timeout-settings is covered by the two rules below.
+    "require-timeout-settings",
+    # same reason: lock_timeout comes from the connection
+    "require-lock-timeout",
+    # same reason: statement_timeout comes from the connection
+    "require-statement-timeout",
+    # Column types are a design decision made in the Drizzle schema and reviewed there; these fire on every
+    # CREATE TABLE of a brand-new table, where there is nothing to lock or migrate.
+    "prefer-bigint-over-int",
+    # same reason as prefer-bigint-over-int
+    "prefer-bigint-over-smallint",
+    # same reason: drizzle's serial() columns on new tables
+    "prefer-identity",
+    # same reason: varchar(n) columns on new tables
+    "prefer-text-field",
+]
+
+# Migrations reviewed and shipped before this lint existed (or accepted by a ruling) go here, never edited:
+# excluded_paths = ["0003_example.sql"]
