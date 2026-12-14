@@ -61,7 +61,7 @@
     {
       "id": "integration",
       "level": "full",
-      "cmd": "docker compose -f docker/compose.test.yml up -d --wait && pnpm turbo run test:integration --output-logs=errors-only; rc=$?; docker compose -f docker/compose.test.yml down -v; exit $rc",
+      "cmd": "if [ -n \"$FORGE_LOCAL_TEST_DB\" ]; then pnpm turbo run test:integration --output-logs=errors-only; else docker compose -f docker/compose.test.yml up -d --wait && pnpm turbo run test:integration --output-logs=errors-only; rc=$?; docker compose -f docker/compose.test.yml down -v; exit $rc; fi",
       "timeoutSec": 900,
       "when": "apps/api",
       "platform": "api",
@@ -69,7 +69,7 @@
       "minTests": 1,
       "maxSkippedPct": 5,
       "failIfLogMatches": "No tasks were executed",
-      "filesCmd": "docker compose -f docker/compose.test.yml up -d --wait && pnpm --filter {pkg} --fail-if-no-match run test:integration -- {files}; rc=$?; docker compose -f docker/compose.test.yml down -v; exit $rc",
+      "filesCmd": "if [ -n \"$FORGE_LOCAL_TEST_DB\" ]; then pnpm --filter {pkg} --fail-if-no-match run test:integration -- {files}; else docker compose -f docker/compose.test.yml up -d --wait && pnpm --filter {pkg} --fail-if-no-match run test:integration -- {files}; rc=$?; docker compose -f docker/compose.test.yml down -v; exit $rc; fi",
       "filesMatch": "\\.int\\.test\\.[cm]?[jt]sx?$"
     },
     {
@@ -82,14 +82,14 @@
     {
       "id": "e2e",
       "level": "full",
-      "cmd": "docker compose -f docker/compose.test.yml up -d --wait && pnpm --filter ./e2e --fail-if-no-match exec playwright test; rc=$?; docker compose -f docker/compose.test.yml down -v; exit $rc",
+      "cmd": "if [ -n \"$FORGE_LOCAL_TEST_DB\" ]; then pnpm --filter ./e2e --fail-if-no-match exec playwright test; else docker compose -f docker/compose.test.yml up -d --wait && pnpm --filter ./e2e --fail-if-no-match exec playwright test; rc=$?; docker compose -f docker/compose.test.yml down -v; exit $rc; fi",
       "timeoutSec": 1500,
       "when": "e2e/playwright.config.ts",
       "platform": "web",
       "reports": "e2e",
       "minTests": 1,
       "maxSkippedPct": 10,
-      "filesCmd": "docker compose -f docker/compose.test.yml up -d --wait && pnpm --filter ./e2e --fail-if-no-match exec playwright test {files}; rc=$?; docker compose -f docker/compose.test.yml down -v; exit $rc",
+      "filesCmd": "if [ -n \"$FORGE_LOCAL_TEST_DB\" ]; then pnpm --filter ./e2e --fail-if-no-match exec playwright test {files}; else docker compose -f docker/compose.test.yml up -d --wait && pnpm --filter ./e2e --fail-if-no-match exec playwright test {files}; rc=$?; docker compose -f docker/compose.test.yml down -v; exit $rc; fi",
       "filesMatch": "^e2e/.*\\.(test|spec)\\.[cm]?[jt]s$"
     },
     {
@@ -191,5 +191,6 @@
         "docker"
       ]
     }
-  ]
+  ],
+  "_localTestDb": "FORGE_LOCAL_TEST_DB=1 makes the integration and e2e steps use an already running PostgreSQL at TEST_DATABASE_URL instead of docker compose (ruling of 2026-12-14: the build workspace cannot pull images). CI never sets it, so Linux CI keeps the pinned PostgreSQL 17 container."
 }
