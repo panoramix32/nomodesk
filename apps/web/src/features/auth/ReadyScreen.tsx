@@ -21,6 +21,9 @@ function useMarkReadySeen(firstLogin: boolean | undefined) {
     onSuccess: () => {
       queryClient.setQueryData<MeResponse>(ME_QUERY_KEY, (me) => (me ? { ...me, firstLogin: false } : me));
     },
+    // Not recorded: nothing blocks the person (the link to the Today screen keeps working), and the ready screen
+    // simply shows again on the next sign-in. The failure is handled here so it never surfaces as an unhandled error.
+    onError: () => {},
   });
   useEffect(() => {
     if (!firstLogin || sent.current) return;

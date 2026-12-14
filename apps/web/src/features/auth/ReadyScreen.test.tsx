@@ -51,4 +51,23 @@ describe("ReadyScreen", () => {
     await screen.findByRole("list");
     expect(seen).not.toHaveBeenCalled();
   });
+
+  it("keeps the way to the Today screen when recording the visit fails", async () => {
+    installApi(true);
+    const failed = vi.fn();
+    server.use(
+      http.post(`${API_URL}/me/ready-seen`, () => {
+        failed();
+        return HttpResponse.json(
+          { type: "about:blank", title: "x", status: 500, code: "internal", requestId: "r" },
+          { status: 500 },
+        );
+      }),
+    );
+    renderWithProviders(<ReadyScreen />);
+    await waitFor(() => expect(failed).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("list")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: messages.auth.ready.open })).toHaveAttribute("href", "/today");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
