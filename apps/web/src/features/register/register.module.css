@@ -1,0 +1,187 @@
+/* Φάκελοι (S-WEB-6). Class names and values follow the prototype of the selected design; tokens come from ui-tokens. */
+.reg {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 36px;
+}
+
+.kicker {
+  min-height: 1.4em;
+}
+
+.index {
+  position: sticky;
+  top: 86px;
+  align-self: start;
+}
+.index h2 {
+  font-size: 17px;
+  margin-bottom: 10px;
+}
+.index ul {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+}
+.grp {
+  font-size: 12px;
+  color: var(--color-ink-3);
+  font-weight: 600;
+  margin: 12px 0 4px;
+}
+.index button {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 32px;
+  align-items: center;
+  border: 0;
+  background: none;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-family: var(--font-serif);
+  font-size: 15px;
+  text-align: left;
+  color: var(--color-ink);
+}
+.index button:hover {
+  background: var(--color-tint);
+}
+.index button[aria-pressed="true"] {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+.index button span {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: inherit;
+  opacity: 0.75;
+}
+.select {
+  display: none;
+}
+
+.cblock {
+  background: var(--color-sheet);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-lg);
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-1);
+}
+.cblockHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 20px 10px;
+  border-bottom: 1px solid var(--color-rule);
+}
+.cblockHead h2 a {
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.cblockHead h2 a:hover {
+  text-decoration: underline;
+}
+
+.mline {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--color-rule);
+  text-decoration: none;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+.mline:last-child {
+  border-bottom: 0;
+}
+.mline:hover {
+  background: var(--color-tint);
+  color: var(--color-ink);
+}
+.mline:focus-visible {
+  outline-offset: -2px;
+}
+.code {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  color: var(--color-ink-2);
+}
+.cat {
+  font-family: var(--font-serif);
+  font-style: italic;
+  color: var(--color-ink-2);
+}
+.cat::before {
+  content: "§ ";
+  font-style: normal;
+  color: var(--color-ox);
+}
+.client {
+  font-size: 13px;
+  color: var(--color-ink-2);
+}
+.ttl {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  line-height: 1.35;
+}
+.ln {
+  font-size: 13.5px;
+  color: var(--color-ink-2);
+}
+.ln b {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.late {
+  color: var(--color-ox);
+  font-weight: 700;
+}
+.arch {
+  padding: 9px 20px;
+  font-size: 13px;
+  color: var(--color-ink-2);
+  background: var(--color-tint);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+.closing {
+  font-family: var(--font-serif);
+  color: var(--color-ink-2);
+  padding: 4px 2px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 819.98px) {
+  .reg {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .index {
+    position: static;
+  }
+  .index ul,
+  .index h2,
+  .grp {
+    display: none;
+  }
+  .select {
+    display: block;
+    width: 100%;
+  }
+  .mline {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 12px 14px;
+  }
+  .cblockHead {
+    padding: 12px 14px 8px;
+    flex-wrap: wrap;
+  }
+  .arch {
+    padding: 9px 14px;
+  }
+}
