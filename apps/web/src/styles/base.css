@@ -1,0 +1,116 @@
+/* Base elements of the Folio design: paper background, ink text, serif for what lawyers read, oxblood links. */
+@layer base {
+  :root {
+    color-scheme: light;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font: var(--text-base) / var(--leading-base) var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    min-width: 0;
+  }
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  a {
+    color: var(--color-ox);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 2px;
+  }
+  a:hover {
+    color: var(--color-ox-hover);
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    margin: 0;
+    line-height: var(--leading-tight);
+    color: var(--color-ink);
+  }
+  h1 {
+    font-size: var(--text-xl);
+  }
+  h2 {
+    font-size: var(--text-lg);
+  }
+  h3 {
+    font-size: var(--text-md);
+  }
+  p {
+    margin: 0;
+  }
+  main:focus {
+    outline: none;
+  }
+  @media (max-width: 819.98px) {
+    h1 {
+      font-size: 25px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}
+
+@layer components {
+  .lbl {
+    font-size: var(--text-xs);
+    letter-spacing: 0.02em;
+    color: var(--color-ink-3);
+    font-weight: 600;
+  }
+  .kicker {
+    font-size: var(--text-sm);
+    color: var(--color-ink-3);
+    margin-bottom: 6px;
+  }
+  .muted {
+    color: var(--color-ink-2);
+  }
+  .small {
+    font-size: 13px;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  .serif {
+    font-family: var(--font-serif);
+  }
+  /* Page head: title block on the left, actions on the right, hairline below. */
+  .ph {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--color-rule);
+    margin-bottom: 22px;
+  }
+}
