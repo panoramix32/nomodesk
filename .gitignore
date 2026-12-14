@@ -28,6 +28,8 @@ deploy/.deploy.lock/
 .forge-report/
 .claude/worktrees/
 .claude/settings.local.json
+next-env.d.ts
+.data/
 e2e/test-results/
 e2e/playwright-report/
 test-results/

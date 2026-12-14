@@ -1,0 +1,87 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "ui": "stream",
+  "tasks": {
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tsconfig.base.json", "!**/*.md", "!.forge-report/**"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"],
+      "env": ["NEXT_PUBLIC_API_URL", "APP_VERSION"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tsconfig.base.json", "!**/*.md", "!.forge-report/**"],
+      "outputs": []
+    },
+    "lint": {
+      "dependsOn": ["transit"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.mjs", "!**/*.md", "!.forge-report/**"],
+      "outputs": []
+    },
+    "test:unit": {
+      "dependsOn": ["transit"],
+      "inputs": ["src/**", "test/**", "__tests__/**", "package.json", "tsconfig*.json", "vitest.config.*", "!**/*.md"],
+      "outputs": [".forge-report/**"],
+      "env": ["FIXED_NOW"],
+      "passThroughEnv": [
+        "FORGE_AGENT",
+        "FORGE_GATE_LEVEL",
+        "TEST_DATABASE_URL",
+        "FORGE_TEST_WORKERS",
+        "FORGE_TEST_SCHEMA_PREFIX"
+      ]
+    },
+    "test:integration": {
+      "dependsOn": ["transit"],
+      "outputs": [".forge-report/**"],
+      "env": ["TEST_DATABASE_URL", "FORGE_TEST_WORKERS", "FORGE_TEST_SCHEMA_PREFIX", "FIXED_NOW"],
+      "passThroughEnv": ["FORGE_AGENT", "FORGE_GATE_LEVEL"],
+      "cache": false
+    },
+    "dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": [
+        "NODE_ENV",
+        "HOST",
+        "PORT",
+        "WEB_PORT",
+        "APP_VERSION",
+        "LOG_LEVEL",
+        "DATABASE_URL",
+        "PGHOST",
+        "PGPORT",
+        "PGUSER",
+        "PGPASSWORD",
+        "PGDATABASE",
+        "AUTH_SECRET",
+        "PUBLIC_WEB_URL",
+        "PUBLIC_API_URL",
+        "CORS_ORIGINS",
+        "TRUST_PROXY",
+        "SMTP_URL",
+        "MAIL_FROM",
+        "STORAGE_DRIVER",
+        "STORAGE_FS_DIR",
+        "STORAGE_QUOTA_BYTES",
+        "UPLOAD_MAX_BYTES",
+        "S3_ENDPOINT",
+        "S3_REGION",
+        "S3_BUCKET",
+        "S3_ACCESS_KEY_ID",
+        "S3_SECRET_ACCESS_KEY",
+        "S3_FORCE_PATH_STYLE",
+        "AUDIT_RETENTION_MONTHS",
+        "DEMO_MODE",
+        "SEED_USER_PASSWORD",
+        "FIXED_NOW",
+        "NEXT_PUBLIC_API_URL",
+        "API_INTERNAL_URL"
+      ]
+    }
+  }
+}
