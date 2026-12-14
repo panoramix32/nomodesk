@@ -24,6 +24,8 @@ COPY --from=pruner /app/out/json/ .
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store
 COPY --from=pruner /app/out/full/ .
+# turbo prune leaves root-level config out of out/full; every package tsconfig extends this file.
+COPY --from=pruner /app/tsconfig.base.json ./tsconfig.base.json
 RUN pnpm turbo run build --filter=@nomodesk/api
 # Self-contained production bundle (prod deps only, workspace packages copied in).
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \

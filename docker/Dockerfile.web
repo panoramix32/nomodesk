@@ -20,6 +20,8 @@ COPY --from=pruner /app/out/json/ .
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store
 COPY --from=pruner /app/out/full/ .
+# turbo prune leaves root-level config out of out/full; every package tsconfig extends this file.
+COPY --from=pruner /app/tsconfig.base.json ./tsconfig.base.json
 # NEXT_PUBLIC_* is inlined at build time: one image per environment (release.yml passes vars.PUBLIC_API_URL).
 ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
