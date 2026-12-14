@@ -1,0 +1,99 @@
+// Error model (SPEC §5): every failure leaves as RFC 9457 problem+json. Expected failures are AppErrors; Fastify's own
+// client errors (validation, body too large, bad JSON, unsupported media type, rate limit) are mapped to stable codes;
+// anything else is a 500 `internal`. The body never carries an error message, a stack, SQL or the offending value
+// (validation errors keep only the field path and the zod issue code); the full error goes to the log with the
+// request id that the UI shows.
+import type { ProblemFieldError } from "@nomodesk/shared";
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import fp from "fastify-plugin";
+import { AppError, PROBLEM_CODES, PROBLEM_CONTENT_TYPE, problemBody, type ProblemExtra } from "../lib/problem.js";
+
+interface ValidationIssue {
+  instancePath?: string;
+  keyword?: string;
+}
+
+/** `/links/0/url` -> `links.0.url`; the root -> "". */
+export function issuePath(instancePath: string | undefined): string {
+  return (instancePath ?? "")
+    .split("/")
+    .filter((segment) => segment !== "")
+    .join(".");
+}
+
+/** Field errors of a Fastify validation error: path and code only, never the message or the value. */
+export function fieldErrors(validation: ReadonlyArray<ValidationIssue>): ProblemFieldError[] {
+  return validation.map((issue) => ({ path: issuePath(issue.instancePath), code: issue.keyword ?? "invalid" }));
+}
+
+const CLIENT_ERROR_CODES: Record<number, string> = {
+  400: "request.invalid",
+  401: PROBLEM_CODES.unauthenticated,
+  403: PROBLEM_CODES.forbidden,
+  404: PROBLEM_CODES.notFound,
+  405: "request.method-not-allowed",
+  406: "request.not-acceptable",
+  413: PROBLEM_CODES.bodyTooLarge,
+  415: "request.unsupported-media-type",
+  429: PROBLEM_CODES.rateLimited,
+};
+
+export interface ResolvedProblem {
+  status: number;
+  code: string;
+  extra: ProblemExtra;
+  /** A server fault: logged at error level with the full error. */
+  internal: boolean;
+}
+
+/** Maps any thrown value to the problem that is sent. */
+export function resolveProblem(error: unknown): ResolvedProblem {
+  if (error instanceof AppError) {
+    return { status: error.status, code: error.code, extra: error.extra, internal: error.status >= 500 };
+  }
+  const err = (error ?? {}) as Partial<FastifyError> & { validation?: ValidationIssue[] };
+  if (Array.isArray(err.validation)) {
+    return {
+      status: 400,
+      code: PROBLEM_CODES.validation,
+      extra: { errors: fieldErrors(err.validation) },
+      internal: false,
+    };
+  }
+  const status = typeof err.statusCode === "number" ? err.statusCode : 500;
+  if (status >= 400 && status < 500) {
+    return { status, code: CLIENT_ERROR_CODES[status] ?? "request.invalid", extra: {}, internal: false };
+  }
+  return { status: 500, code: PROBLEM_CODES.internal, extra: {}, internal: true };
+}
+
+/** Sends a problem answer on `reply`. */
+export function sendProblem(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  status: number,
+  code: string,
+  extra: ProblemExtra = {},
+): FastifyReply {
+  if (typeof extra.retryAfter === "number") reply.header("retry-after", String(Math.max(1, Math.ceil(extra.retryAfter))));
+  return reply
+    .code(status)
+    .type(PROBLEM_CONTENT_TYPE)
+    .send(problemBody(status, code, request.id, extra));
+}
+
+async function errorsPlugin(app: FastifyInstance): Promise<void> {
+  app.setErrorHandler((error, request, reply) => {
+    const resolved = resolveProblem(error);
+    if (resolved.internal) {
+      request.log.error({ err: error, code: resolved.code }, "request failed");
+    } else {
+      request.log.info({ status: resolved.status, code: resolved.code }, "request rejected");
+    }
+    return sendProblem(request, reply, resolved.status, resolved.code, resolved.extra);
+  });
+
+  app.setNotFoundHandler((request, reply) => sendProblem(request, reply, 404, PROBLEM_CODES.notFound));
+}
+
+export default fp(errorsPlugin, { name: "nomodesk-errors", fastify: "5.x" });
