@@ -5,7 +5,7 @@
     "web"
   ],
   "repo": "panoramix32/nomodesk",
-  "phase": "design",
+  "phase": "spec",
   "mode": "normal",
   "version": "0.0.0",
   "gates": {
@@ -52,8 +52,12 @@
     {
       "phase": "design",
       "startedAt": "2026-12-14T16:34:04.747Z"
+    },
+    {
+      "phase": "spec",
+      "startedAt": "2026-12-14T17:24:43.515Z"
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T17:24:33.210Z"
+  "updatedAt": "2026-12-14T17:24:43.516Z"
 }
