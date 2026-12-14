@@ -1,9 +1,12 @@
 # Weekly, grouped dependency PRs. Each PR runs ci.yml (gate + prod smoke + security) before anyone merges it.
+# PAUSED until the first release (ruling of 2026-12-14 in .forge/DECISIONS.md): every block has
+# open-pull-requests-limit: 0. Remove those lines (npm: back to 10) to resume.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 0
     groups:
       actions: { patterns: ["*"] }
 
@@ -11,6 +14,7 @@ updates:
   - package-ecosystem: docker
     directory: /docker
     schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 0
     groups:
       base-images: { patterns: ["*"] }
 
@@ -19,6 +23,7 @@ updates:
   - package-ecosystem: docker-compose
     directory: /docker
     schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 0
     groups:
       compose-images: { patterns: ["*"], update-types: [minor, patch] }
 
@@ -26,7 +31,7 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: weekly, day: monday }
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 0
     versioning-strategy: increase
     groups:
       production:
