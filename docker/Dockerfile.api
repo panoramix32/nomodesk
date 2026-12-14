@@ -17,17 +17,17 @@ ARG TURBO_VERSION=
 ARG TURBO_FALLBACK=2.11.9
 COPY . .
 RUN TV="${TURBO_VERSION:-$(node -p "((require('./package.json').devDependencies||{}).turbo||'').replace(/^[^0-9]*/,'')")}" \
- && pnpm dlx "turbo@${TV:-$TURBO_FALLBACK}" prune @app/api --docker
+ && pnpm dlx "turbo@${TV:-$TURBO_FALLBACK}" prune @nomodesk/api --docker
 
 FROM base AS builder
 COPY --from=pruner /app/out/json/ .
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm install --frozen-lockfile --store-dir /pnpm/store
 COPY --from=pruner /app/out/full/ .
-RUN pnpm turbo run build --filter=@app/api
+RUN pnpm turbo run build --filter=@nomodesk/api
 # Self-contained production bundle (prod deps only, workspace packages copied in).
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
-    pnpm --filter=@app/api deploy --prod --legacy --store-dir /pnpm/store /prod/api
+    pnpm --filter=@nomodesk/api deploy --prod --legacy --store-dir /pnpm/store /prod/api
 
 FROM node:24.22.0-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS runner
 # HOST=0.0.0.0: Fastify listens on localhost by default -> the container healthcheck passes but Caddy gets 502.
