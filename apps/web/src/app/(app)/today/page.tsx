@@ -7,7 +7,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t("documentTitle") };
 }
 
-/** Σήμερα, the first screen after sign-in. The page only frames the client screen; data comes through the API client. */
+/** The Today screen, the first screen after sign-in. The page only frames the client screen; data comes through the API client. */
 export default function TodayPage() {
   return <TodayScreen />;
 }

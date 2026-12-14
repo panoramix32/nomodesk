@@ -154,7 +154,7 @@ function TodayContent({
   );
 }
 
-/** Σήμερα: the first screen after sign-in. Steps by owner, matter or as a list, one-click time, and what was logged today. */
+/** The Today screen: the first screen after sign-in. Steps by owner, matter or as a list, one-click time, and what was logged today. */
 export function TodayScreen() {
   const [scope, setScope] = useState<TodayScope>("office");
   const [mode, setMode] = useState<GroupMode>("owner");

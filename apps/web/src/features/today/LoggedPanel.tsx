@@ -7,7 +7,7 @@ import { cx } from "@/components/ui";
 
 export const LOGGED_PANEL_ID = "logged-today";
 
-/** "Καταγράφηκαν σήμερα": the entries dated today (newest first) with the two totals. */
+/** The "logged today" panel: the entries dated today (newest first) with the two totals. */
 export function LoggedPanel({ logged, scope, freshEventId }: { logged: TodayResponse["logged"]; scope: TodayResponse["scope"]; freshEventId: string | null }) {
   const t = useTranslations("today.log");
   return (

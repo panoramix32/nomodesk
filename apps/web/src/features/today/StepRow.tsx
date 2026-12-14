@@ -14,7 +14,7 @@ export interface StepRowProps {
   showMatter: boolean;
   /** More buttons after +15′ and +30′ (the composer's pen button arrives with its own card). */
   extraActions?: ReactNode;
-  /** The business date of the answer the row comes from; it decides "εκπρόθεσμο", "σήμερα" and "αύριο". */
+  /** The business date of the answer the row comes from; it decides overdue, today and tomorrow. */
   today?: string;
 }
 
