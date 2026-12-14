@@ -40,7 +40,23 @@
         "doneAt": null
       }
     },
-    "cards": {},
+    "cards": {
+      "T-1": {
+        "fails": 0,
+        "status": "done",
+        "attempts": [],
+        "review": {
+          "result": "pass",
+          "at": "2026-12-14T19:24:01.305Z"
+        },
+        "merge": {
+          "branch": "worktree-agent-a4c4c90c70f90674b",
+          "sha": "525299896df16b113c9006b0ab83166c0517bda5",
+          "at": "2026-12-14T19:24:01.605Z",
+          "files": 31
+        }
+      }
+    },
     "testRepairs": {},
     "worktreeCleanup": [],
     "tasks": {}
@@ -74,5 +90,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T19:06:09.113Z"
+  "updatedAt": "2026-12-14T19:24:01.605Z"
 }
