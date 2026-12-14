@@ -1,0 +1,174 @@
+/* Application shell: skip link, sticky header with the underlined navigation, content wrap. */
+@layer components {
+  .skip {
+    position: absolute;
+    left: -999px;
+    top: 8px;
+    z-index: 99;
+    background: var(--color-sheet);
+    color: var(--color-ox);
+    padding: 8px 12px;
+    border: 2px solid var(--color-ox);
+    border-radius: var(--radius-md);
+  }
+  .skip:focus {
+    left: 8px;
+  }
+
+  .hdr {
+    background: var(--color-paper);
+    border-bottom: 2px solid var(--color-ink);
+    position: sticky;
+    top: 0;
+    z-index: var(--z-header);
+  }
+  .hdr-in {
+    max-width: var(--content-max);
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    padding: 0 28px;
+    height: 62px;
+  }
+  .hdr-sp {
+    flex: 1;
+  }
+  .hdr-end {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .mark {
+    font-family: var(--font-serif);
+    font-size: 23px;
+    color: var(--color-ink);
+    text-decoration: none;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    white-space: nowrap;
+  }
+  .mark:hover {
+    color: var(--color-ink);
+  }
+  .mark small {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: var(--color-ink-3);
+  }
+  .topnav {
+    display: flex;
+    gap: 4px;
+    height: 100%;
+  }
+  .topnav ul {
+    display: flex;
+    gap: 4px;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .topnav li {
+    display: flex;
+  }
+  .topnav a {
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    color: var(--color-ink-2);
+    text-decoration: none;
+    font-weight: 550;
+    border-bottom: 3px solid transparent;
+    margin-bottom: -2px;
+    white-space: nowrap;
+  }
+  .topnav a:hover {
+    color: var(--color-ink);
+  }
+  .topnav a:focus-visible {
+    outline-offset: -4px;
+  }
+  .topnav a[aria-current="page"] {
+    color: var(--color-ink);
+    border-bottom-color: var(--color-ox);
+  }
+  .menu-btn {
+    display: none;
+  }
+
+  .wrap {
+    max-width: var(--content-max);
+    margin: 0 auto;
+    padding: 28px 28px 64px;
+    min-width: 0;
+  }
+
+  /* Centred message page (not found, global error). */
+  .center-page {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 96px 28px;
+  }
+  .center-page h1 {
+    margin-bottom: 12px;
+  }
+  .center-page p {
+    font-family: var(--font-serif);
+    font-size: var(--text-reading);
+    color: var(--color-ink-2);
+    margin-bottom: 20px;
+  }
+
+  /* Below 820px the navigation folds into the "Μενού" disclosure button. */
+  @media (max-width: 819.98px) {
+    .hdr-in {
+      flex-wrap: wrap;
+      height: auto;
+      min-height: 56px;
+      padding: 8px 14px;
+      gap: 8px 12px;
+    }
+    .mark small {
+      display: none;
+    }
+    .menu-btn {
+      display: inline-flex;
+      order: 3;
+    }
+    .hdr-end {
+      order: 2;
+    }
+    .topnav {
+      order: 4;
+      width: 100%;
+      height: auto;
+      display: none;
+    }
+    .topnav[data-open="true"] {
+      display: block;
+    }
+    .topnav ul {
+      flex-direction: column;
+      gap: 0;
+    }
+    .topnav a {
+      width: 100%;
+      min-height: 44px;
+      margin-bottom: 0;
+      border-bottom: 1px solid var(--color-rule);
+      border-left: 3px solid transparent;
+    }
+    .topnav a[aria-current="page"] {
+      border-bottom-color: var(--color-rule);
+      border-left-color: var(--color-ox);
+    }
+    .wrap {
+      padding: 18px 14px 56px;
+    }
+    .center-page {
+      padding: 56px 16px;
+    }
+  }
+}
