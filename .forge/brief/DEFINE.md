@@ -65,3 +65,6 @@ M. Rough estimate 22 to 28 task cards in 3 build waves (scaffold and auth; clien
 
 ## Open questions blocking G1
 None. Waiting for the user's Approve / Amend / Stop.
+
+## Gate G1 sign-off
+Approved by the user on 14 Dec 2026, 18:33 Europe/Athens, in his words: "Προχωράμε".
