@@ -118,7 +118,9 @@ export const ClientMatterSummary = z.object({
   leadPersonId: Id,
   openedOn: IsoDate,
   closedOn: IsoDate.nullable(),
+  /** Latest entry of the matter; its `note` is an excerpt of at most NOTE_EXCERPT_MAX characters (`excerpt`). */
   lastEvent: EventSummary.nullable(),
+  /** Earliest open dated step; null on an archived matter. */
   nextStep: StepSummary.nullable(),
 });
 export type ClientMatterSummary = z.infer<typeof ClientMatterSummary>;
@@ -129,7 +131,7 @@ export const ClientCardResponse = z.object({
   activeMatters: z.array(ClientMatterSummary),
   /** Archived matters, newest closing date first. */
   archivedMatters: z.array(ClientMatterSummary),
-  /** Latest entry over all the client's matters. */
+  /** Latest entry over all the client's matters; `note` is an excerpt, as on the folder cards. */
   lastEvent: EventSummary.nullable(),
   /** Earliest open dated step over the client's active matters. */
   nextStep: StepSummary.nullable(),

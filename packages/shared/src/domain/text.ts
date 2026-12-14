@@ -24,6 +24,40 @@ export function matchesQuery(query: string, ...fields: ReadonlyArray<string | nu
   return fields.some((field) => field != null && normalizeGreek(field).includes(q));
 }
 
+/** Longest note quoted on a client card's folder card, in user-perceived characters, ellipsis included. */
+export const NOTE_EXCERPT_MAX = 170;
+
+const ELLIPSIS = "…";
+
+/** User-perceived characters (grapheme clusters) of a text; code points where Intl.Segmenter is missing. */
+function* graphemes(text: string): Generator<string> {
+  if (typeof Intl !== "undefined" && typeof Intl.Segmenter === "function") {
+    for (const part of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)) yield part.segment;
+    return;
+  }
+  yield* text;
+}
+
+/**
+ * The start of `text` in at most `max` user-perceived characters: the text itself when it fits, otherwise the first
+ * `max - 1` characters (trailing whitespace dropped) and "…". It cuts between grapheme clusters, so a surrogate pair,
+ * an emoji sequence or a letter with its combining accent is never split.
+ */
+export function excerpt(text: string, max: number = NOTE_EXCERPT_MAX): string {
+  if (!Number.isInteger(max) || max < 1) throw new RangeError(`excerpt length must be a positive integer: ${max}`);
+  // A UTF-16 length within the limit means the grapheme count is too.
+  if (text.length <= max) return text;
+  const kept: string[] = [];
+  let count = 0;
+  for (const g of graphemes(text)) {
+    count += 1;
+    if (count > max) break;
+    kept.push(g);
+  }
+  if (count <= max) return text;
+  return kept.slice(0, max - 1).join("").trimEnd() + ELLIPSIS;
+}
+
 /** Minimum number of normalised characters before the duplicate check runs. */
 export const DUPLICATE_MIN_CHARS = 4;
 /** At most this many possible duplicates are shown. */
