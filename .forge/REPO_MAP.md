@@ -62,7 +62,7 @@
 - `apps/web/src/features/calendar/`, `finance/`, `settings/`, `privacy/` — wave 3 features; `calendar/` also holds the iCal subscription panel [T-25, T-26, T-27, T-28]
 - `apps/web/src/lib/` — `api` client instance, `usePublicConfig` (demo and mail flags from `GET /config`), query client, keyboard helpers [T-4]
 - `apps/web/src/i18n/` — next-intl request config and the namespace index [T-4]
-- `apps/web/src/middleware.ts` — nonce CSP [T-4]
+- `apps/web/src/proxy.ts` — nonce CSP (Next 16 renamed middleware.ts to proxy.ts); the policy itself is the pure function in `src/lib/csp.ts` [T-4]
 - `apps/web/src/nav.ts` — navigation registry and enabled items (integration file: T-4, then T-11, then T-25)
 - `apps/web/test/setup/` — jsdom, Testing Library and MSW setup [T-4]
 - `apps/web/test/ac/` — tests-first component tests with AC ids; test-engineer only
@@ -74,6 +74,7 @@
 - `packages/api-client/src/` — typed fetch client derived from the route table, `ApiError`, auth wrappers, upload and download helpers [T-3]
 - `packages/ui-tokens/` — `tokens.json` (copy of the design tokens of record), build script, generated CSS variables and Tailwind theme, light only [T-4]
 - `packages/repo-checks/` — repository-level static tests: README scripts, Greek literals outside the catalogue, compose environment coverage [T-1; tests by the test-engineer in `test/`]
+- `packages/repo-checks/src/dev.mjs` — launcher behind the root `pnpm dev` script: runs `turbo run dev`, forwards stop signals as SIGTERM, force-kills the whole tree after the grace period [T-1 fix for AC-SCAF-5]
 
 ## e2e — Playwright (`@nomodesk/e2e`)
 - `e2e/playwright.config.ts`, `global-setup.ts`, `fixtures/` — built standalone web server plus API on the test database, fixed clock, migrate and seed, `signInAs`, axe helper; projects `chromium` and `webkit-smoke` [T-4, T-10]
