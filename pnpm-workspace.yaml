@@ -1,0 +1,22 @@
+packages:
+  - apps/*
+  - packages/*
+  - e2e
+
+# Release-age cooldown (SEC-3). pnpm refuses to resolve a version until it has been published for minimumReleaseAge
+# minutes, transitive dependencies included. Compromised releases are usually yanked within hours to days; three days
+# lets that happen before a lockfile can pick one up. Setting the value explicitly also makes resolution strict: when no
+# version in the requested range is old enough, install fails instead of silently taking a younger one.
+# Needs pnpm >= 10.16 (exact-version exclusions need >= 10.19); package.json pins pnpm through "packageManager".
+minimumReleaseAge: 4320
+
+# The way to take an urgent release (a security fix) before the cooldown is over: list the package at that exact
+# version, record why with `forge-state ruling`, and remove the entry once the version is older than three days.
+#   minimumReleaseAgeExclude:
+#     - next@16.2.7
+minimumReleaseAgeExclude: []
+
+# Dependency install scripts are blocked by default (pnpm 10). esbuild (through tsx) only uses its install script to
+# verify the platform binary it already gets from an optional dependency.
+onlyBuiltDependencies:
+  - esbuild

@@ -1,0 +1,37 @@
+{
+  "name": "nomodesk",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test:unit": "turbo run test:unit",
+    "test:integration": "turbo run test:integration",
+    "test:e2e": "pnpm --filter @nomodesk/e2e test:e2e",
+    "db:migrate": "pnpm --filter @nomodesk/api db:migrate",
+    "db:seed": "pnpm --filter @nomodesk/api db:seed",
+    "db:generate": "pnpm --filter @nomodesk/api db:generate",
+    "set-password": "pnpm --filter @nomodesk/api set-password",
+    "format": "prettier --write \"apps/**/*.{ts,tsx,mts,mjs,js,json,css}\" \"packages/**/*.{ts,tsx,mts,mjs,js,json,css}\" \"e2e/**/*.{ts,mts,mjs,json}\" \"*.{json,mjs}\"",
+    "format:check": "prettier --check \"apps/**/*.{ts,tsx,mts,mjs,js,json,css}\" \"packages/**/*.{ts,tsx,mts,mjs,js,json,css}\" \"e2e/**/*.{ts,mts,mjs,json}\" \"*.{json,mjs}\""
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "eslint": "^9.39.5",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "turbo": "^2.11.14",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}

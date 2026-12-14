@@ -1,0 +1,14 @@
+{
+  "name": "@nomodesk/ui-tokens",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./tokens.json": "./tokens.json",
+    "./*": "./dist/*"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "lint": "eslint ."
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "name": "@nomodesk/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../../.env -e \"const{spawn}=require('node:child_process');const c=spawn(process.execPath,[require.resolve('next/dist/bin/next'),'dev','--port',process.env.WEB_PORT||'3000'],{stdio:'inherit'});for(const s of['SIGINT','SIGTERM','SIGHUP'])process.on(s,()=>c.kill(s));c.on('exit',(code,sig)=>process.exit(code??(sig?1:0)))\"",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^7.0.13",
+    "@nomodesk/api-client": "workspace:*",
+    "@nomodesk/shared": "workspace:*",
+    "@nomodesk/ui-tokens": "workspace:*",
+    "@tanstack/react-query": "^5.108.7",
+    "next": "^16.5.1",
+    "next-intl": "^4.17.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-hook-form": "^7.93.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.1.0",
+    "msw": "^3.0.10",
+    "postcss": "^8.5.34",
+    "tailwindcss": "^4.3.5",
+    "vitest": "^5.1.2"
+  }
+}
