@@ -31,20 +31,43 @@
     "allowedTestEdits": [],
     "waves": {
       "0": {
-        "status": "tests",
+        "status": "building",
         "startSha": "b7d1a3ab2996318a20b30b4566bbcfcee2b393e7",
-        "testsSha": null,
+        "testsSha": "b7d1a3ab2996318a20b30b4566bbcfcee2b393e7",
         "sha": null,
         "startedAt": "2026-12-14T19:06:09.110Z",
         "committedAt": null,
-        "doneAt": null
+        "doneAt": null,
+        "testsAt": "2026-12-14T19:49:49.732Z",
+        "testsProof": {
+          "report": null,
+          "failed": [],
+          "wrongReason": [],
+          "note": "no tests-first files"
+        }
       }
     },
     "cards": {
       "T-1": {
-        "fails": 0,
-        "status": "done",
-        "attempts": [],
+        "fails": 3,
+        "status": "escalated",
+        "attempts": [
+          {
+            "at": "2026-12-14T22:20:16.234Z",
+            "step": "review",
+            "hypothesis": "reproduced by the reviewer: SIGINT sent to the dev launcher without a TTY is forwarded to the turbo npm wrapper, whose POSIX SIGINT handler is a no-op, so nothing stops; after 10 s the launcher SIGKILLs only the wrapper and native turbo plus the tasks are orphaned; fix: forward SIGINT as SIGTERM, make the forced kill reach native turbo, exit non-zero after a forced kill"
+          },
+          {
+            "at": "2026-12-14T22:25:20.535Z",
+            "step": "review",
+            "hypothesis": "reproduced by the reviewer on HEAD 1916311: the parent-loss poll is never cleared when a stop begins, so 500 ms after the intermediate shell dies it calls stop() a second time, which the new second-signal rule treats as a force request; the graceful stop in the main SIGTERM-to-pnpm path is cut to about 0.5 s, the tree is SIGKILLed and the launcher exits 1; fix: stop polling once stopping is true, and add a test that kills the parent and asserts the stop stays graceful"
+          },
+          {
+            "at": "2026-12-14T22:31:35.937Z",
+            "step": "gate",
+            "hypothesis": "reproduced: gate full --only unit fails 2 runs in 3 with the gate's own 'turbo run test:unit' killed by SIGKILL; pid_max is 32768 and pids are wrapping (live pids at 31665 and 32380), so cleanup code that SIGKILLs remembered pids hits reused pids of unrelated processes: dev.test.ts afterAll kills every pid in its strays set long after those processes exited, and scaffold.test.ts's finally block kills every still-running pid from its known set by pid alone; fix: kill only when the pid is still the same process (compare the recorded command line and start time), and never kill a remembered pid after it was seen to exit"
+          }
+        ],
         "review": {
           "result": "pass",
           "at": "2026-12-14T19:24:01.305Z"
@@ -91,6 +114,36 @@
           "at": "2026-12-14T19:48:20.905Z",
           "files": 41
         }
+      },
+      "T-4": {
+        "fails": 0,
+        "status": "done",
+        "attempts": [],
+        "review": {
+          "result": "pass",
+          "at": "2026-12-14T21:53:09.107Z"
+        },
+        "merge": {
+          "branch": "worktree-agent-a371fb962f9860940",
+          "sha": "a6b50eef456e0451c6bfcc7647d93c4bd3debd47",
+          "at": "2026-12-14T21:53:10.829Z",
+          "files": 105
+        }
+      },
+      "T-5": {
+        "fails": 0,
+        "status": "done",
+        "attempts": [],
+        "review": {
+          "result": "pass",
+          "at": "2026-12-14T21:53:55.951Z"
+        },
+        "merge": {
+          "branch": "worktree-agent-a60130266b8c08c06",
+          "sha": "19f3284c57938f250ae784685ee74d1c53f09ade",
+          "at": "2026-12-14T21:53:57.365Z",
+          "files": 34
+        }
       }
     },
     "testRepairs": {},
@@ -126,5 +179,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T19:48:20.905Z"
+  "updatedAt": "2026-12-14T22:31:35.937Z"
 }
