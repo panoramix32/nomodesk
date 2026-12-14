@@ -4,8 +4,8 @@
   "platforms": [
     "web"
   ],
-  "repo": null,
-  "phase": "intake",
+  "repo": "panoramix32/nomodesk",
+  "phase": "research",
   "mode": "normal",
   "version": "0.0.0",
   "gates": {
@@ -38,8 +38,12 @@
     {
       "phase": "intake",
       "startedAt": "2026-12-14T16:20:00.799Z"
+    },
+    {
+      "phase": "research",
+      "startedAt": "2026-12-14T16:25:20.188Z"
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T16:20:00.799Z"
+  "updatedAt": "2026-12-14T16:25:20.188Z"
 }
