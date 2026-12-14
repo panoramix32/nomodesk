@@ -31,12 +31,12 @@
     "allowedTestEdits": [],
     "waves": {
       "0": {
-        "status": "building",
+        "status": "committed",
         "startSha": "b7d1a3ab2996318a20b30b4566bbcfcee2b393e7",
         "testsSha": "b7d1a3ab2996318a20b30b4566bbcfcee2b393e7",
-        "sha": null,
+        "sha": "04502f2505e505706f77fbd6ac110fadbd04704f",
         "startedAt": "2026-12-14T19:06:09.110Z",
-        "committedAt": null,
+        "committedAt": "2026-12-14T22:33:23.712Z",
         "doneAt": null,
         "testsAt": "2026-12-14T19:49:49.732Z",
         "testsProof": {
@@ -50,7 +50,7 @@
     "cards": {
       "T-1": {
         "fails": 3,
-        "status": "escalated",
+        "status": "done",
         "attempts": [
           {
             "at": "2026-12-14T22:20:16.234Z",
@@ -70,7 +70,8 @@
         ],
         "review": {
           "result": "pass",
-          "at": "2026-12-14T19:24:01.305Z"
+          "at": "2026-12-14T22:33:23.613Z",
+          "summary": "VERDICT: PASS"
         },
         "merge": {
           "branch": "worktree-agent-a4c4c90c70f90674b",
@@ -179,5 +180,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T22:31:35.937Z"
+  "updatedAt": "2026-12-14T22:33:23.758Z"
 }
