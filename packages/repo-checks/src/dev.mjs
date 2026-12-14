@@ -11,11 +11,13 @@
 //  2. A second signal while stopping, or turbo not stopping within the grace period, forces the stop: the launcher
 //     SIGKILLs the whole tree below turbo (found by walking parent pids, because turbo gives every task a process
 //     group of its own, so a group kill would miss them; `taskkill /T` on Windows) and exits with code 1.
-//  3. If this process loses its parent (pnpm's intermediate shell was killed) it starts a graceful stop. The check
-//     compares process.ppid, which only changes on POSIX: on Windows it never fires, and it only covers the case
-//     where the intermediate shell dies; a launcher whose own terminal or supervisor vanishes is out of its reach.
-//  4. Exit code: turbo's own code when it ends by itself; 0 after a requested stop that turbo completed; 1 after a
-//     forced stop or when turbo cannot be started or signalled.
+//  3. If this process loses its parent (pnpm's intermediate shell was killed) it starts a graceful stop, once: the
+//     watcher is cleared when any stop begins, so only a real second signal can force it. The check compares
+//     process.ppid, which only changes on POSIX: on Windows it never fires, and it only covers the case where the
+//     intermediate shell dies; a launcher whose own terminal or supervisor vanishes is out of its reach.
+//  4. Exit code: turbo's own exit code, whether it ends by itself or after a requested stop (turbo exits 0 on a clean
+//     SIGTERM stop, so a non-zero code during a stop is a real failure); 0 if turbo is ended by the SIGTERM of a
+//     requested stop; 1 after a forced stop, when turbo dies of another signal, or cannot be started or signalled.
 //
 // Test seams (read only for that purpose, see dev.test.ts): NOMODESK_DEV_TURBO_BIN is a script run with node instead
 // of turbo's wrapper (its arguments are still "run dev"), and NOMODESK_DEV_GRACE_MS overrides the grace period.
@@ -84,18 +86,25 @@ const child = spawn(process.execPath, [turboBin, "run", "dev", ...process.argv.s
 let stopping = false;
 let forced = false;
 let killTimer = null;
+let watcher = null;
 
 function force() {
   if (forced) return;
   forced = true;
   if (killTimer) clearTimeout(killTimer);
+  if (watcher) clearInterval(watcher);
   if (child.pid) killTree(child.pid);
   process.exit(1);
 }
 
+/** Starts a graceful stop. Called once by the parent-loss watcher (which ends itself here) or by each signal. */
 function stop() {
+  // Only a real second signal may arrive here while stopping: the watcher is cleared on the first call.
+  if (watcher) clearInterval(watcher);
+  watcher = null;
   if (stopping) {
     // A second request while turbo is still shutting down: give up waiting.
+    console.error("dev: second stop request; killing the process tree");
     force();
     return;
   }
@@ -117,8 +126,8 @@ function stop() {
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, stop);
 
 const parent = process.ppid;
-const watcher = setInterval(() => {
-  if (process.ppid !== parent) stop();
+watcher = setInterval(() => {
+  if (!stopping && process.ppid !== parent) stop();
 }, PARENT_POLL_MS);
 
 child.on("error", (error) => {
@@ -132,9 +141,12 @@ child.on("error", (error) => {
 });
 
 child.on("exit", (code, signal) => {
-  clearInterval(watcher);
+  if (watcher) clearInterval(watcher);
   if (killTimer) clearTimeout(killTimer);
   if (forced) return;
-  if (code !== null) process.exit(stopping ? 0 : code);
-  process.exit(stopping ? 0 : signal ? 1 : 0);
+  // turbo 2.11 exits 0 after a clean SIGTERM stop (even when its tasks exit non-zero on the way down) and with the
+  // failing task's code when a task crashes, so its code is passed on as is, during a requested stop too.
+  if (code !== null) process.exit(code);
+  // Ended by a signal: clean only if it is the SIGTERM this launcher sent for a requested stop.
+  process.exit(stopping && signal === "SIGTERM" ? 0 : 1);
 });
