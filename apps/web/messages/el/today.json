@@ -1,1 +1,69 @@
-{}
+{
+  "documentTitle": "Σήμερα",
+  "kicker": "Ημερήσιο σημείωμα",
+  "title": "Σήμερα, {date}",
+  "summary": "{overdue} εκπρόθεσμα, {today} για σήμερα και {upcoming} τις επόμενες 4 ημέρες, {who}.",
+  "who": {
+    "office": "σε όλο το γραφείο",
+    "me": "σας"
+  },
+  "stepsRegion": "Βήματα",
+  "scope": {
+    "label": "Εύρος",
+    "office": "Όλο το γραφείο",
+    "me": "Μόνο εμένα"
+  },
+  "group": {
+    "label": "Ομαδοποίηση",
+    "owner": "Ανά υπεύθυνο",
+    "matter": "Ανά φάκελο",
+    "list": "Λίστα"
+  },
+  "sections": {
+    "overdue": "Εκπρόθεσμα",
+    "today": "Σήμερα",
+    "upcoming": "Επόμενες 4 ημέρες"
+  },
+  "empty": {
+    "overdueOffice": "Κανένα εκπρόθεσμο βήμα.",
+    "overdueMe": "Κανένα εκπρόθεσμο βήμα σας.",
+    "today": "Τίποτα για σήμερα.",
+    "upcoming": "Τίποτα προγραμματισμένο."
+  },
+  "row": {
+    "deadline": "Προθεσμία",
+    "complete": "Ολοκληρώθηκε: {title}",
+    "quickLabel": "Καταγραφή {minutes} λεπτών: {title}",
+    "quickShort": "+{minutes}′",
+    "chainStep": "βήμα {position}",
+    "overdueSince": "εκπρόθεσμο από {date}",
+    "dueToday": "σήμερα",
+    "dueTomorrow": "αύριο",
+    "noDate": "χωρίς ημερομηνία",
+    "logged": "καταγράφηκαν {minutes} σήμερα",
+    "unrecorded": "Δεν καταγράφηκαν {minutes} σε αυτό το βήμα. Δοκιμάστε ξανά.",
+    "retry": "Δοκιμή ξανά",
+    "retryLabel": "Δοκιμή ξανά: καταγραφή {minutes}",
+    "dismissFailure": "Κλείσιμο"
+  },
+  "log": {
+    "title": "Καταγράφηκαν σήμερα",
+    "jump": "Καταγράφηκαν σήμερα: εγώ {minutes}",
+    "me": "Εγώ",
+    "office": "Γραφείο",
+    "empty": "Τίποτα ακόμη.",
+    "noTime": "χωρίς ώρα",
+    "timeRange": "{from}–{to}",
+    "entryMeta": "{minutes} · {initials}",
+    "note": "Τα +15′ και +30′ γράφονται εδώ και στο χρονολόγιο του φακέλου, ως χρεώσιμος χρόνος."
+  },
+  "toast": {
+    "quick": "+{minutes}′ στον {code}",
+    "quickTitled": "+{minutes}′ στον {code} · {title}",
+    "completed": "Ολοκληρώθηκε: {title}",
+    "undo": "Αναίρεση",
+    "reopened": "Άνοιξε ξανά",
+    "completeFailed": "Το βήμα δεν σημειώθηκε ως ολοκληρωμένο. Δοκιμάστε ξανά.",
+    "reopenFailed": "Το βήμα δεν άνοιξε ξανά. Δοκιμάστε ξανά."
+  }
+}
