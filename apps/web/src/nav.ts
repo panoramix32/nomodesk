@@ -1,4 +1,4 @@
-// Navigation registry (integration file: T-4 creates it with no destination enabled, T-11 enables Σήμερα, T-25 the
+// Navigation registry (integration file: T-4 creates it with no destination enabled, T-11 enables the Today screen, T-25 the
 // rest). The shell shows `NAV_ITEMS` in this order, filtered by `ENABLED_NAV`, so a link never points at a page that does
 // not exist yet. `labelKey` is a key of the `common.nav` namespace.
 export const NAV_ITEMS = [
