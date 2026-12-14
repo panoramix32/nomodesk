@@ -70,6 +70,18 @@
     color: var(--color-ox);
     font-weight: 700;
   }
+  .td-fail {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    margin-top: 6px;
+    padding: 6px 10px;
+    font-size: 13px;
+    color: var(--color-ox);
+    background: var(--color-ox-soft);
+    border-left: 3px solid var(--color-ox);
+  }
   .td-ok {
     color: var(--color-sage);
   }

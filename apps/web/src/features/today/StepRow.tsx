@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import type { MouseEvent, ReactNode } from "react";
 import { Button, Checkbox, WhoBadge } from "@/components/ui";
 import { describeDue } from "./due";
+import { useQuickFailures } from "./failures";
 import { useCompleteStep, useQuickTime } from "./mutations";
 
 export interface StepRowProps {
@@ -33,6 +34,7 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
   const t = useTranslations("today.row");
   const quick = useQuickTime();
   const complete = useCompleteStep();
+  const { failures, dismiss } = useQuickFailures(action.id);
   const due = describeDue(action.dueOn, today);
 
   const log = (minutes: 15 | 30) => (event: MouseEvent<HTMLButtonElement>) => {
@@ -41,7 +43,7 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
       { actionId: action.id, minutes },
       {
         // The button keeps focus: a keyboard user can press it again for the next quarter hour.
-        onSuccess: () => {
+        onSettled: () => {
           if (button.isConnected) button.focus();
         },
       },
@@ -73,14 +75,14 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
         disabled={complete.isPending}
         onChange={(event) => {
           const box = event.currentTarget;
-          complete.mutate(
-            { actionId: action.id },
-            {
-              onSuccess: () => {
-                if (document.activeElement === box || document.activeElement === document.body) neighbourCheckbox(box)?.focus();
-              },
+          // The neighbour is picked now, while the row is still there; focus moves once the server accepted the step.
+          const next = neighbourCheckbox(box);
+          complete.mutate({
+            actionId: action.id,
+            onCompleted: () => {
+              if (document.activeElement === box || document.activeElement === document.body) next?.focus();
             },
-          );
+          });
         }}
       />
       <div className="td-main">
@@ -108,6 +110,14 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
             </>
           ) : null}
         </div>
+        {failures.map((failure) => (
+          <div key={failure.minutes} role="alert" className="td-fail">
+            <span>{t("unrecorded", { minutes: formatMinutes(failure.minutes * failure.count) })}</span>
+            <Button variant="link" size="sm" onClick={() => dismiss(failure.minutes)}>
+              {t("dismissFailure")}
+            </Button>
+          </div>
+        ))}
       </div>
       <div className="td-actions">
         {showOwner ? <WhoBadge initials={action.ownerInitials} name={action.ownerName} /> : null}
