@@ -77,6 +77,46 @@
         "pkg": "yaml",
         "in": "packages/repo-checks",
         "dev": true
+      },
+      {
+        "pkg": "@types/node",
+        "in": ".",
+        "dev": true
+      },
+      {
+        "pkg": "eslint-plugin-react-hooks",
+        "in": ".",
+        "dev": true
+      },
+      {
+        "pkg": "eslint-plugin-jsx-a11y",
+        "in": ".",
+        "dev": true
+      },
+      {
+        "pkg": "vitest",
+        "in": "apps/api",
+        "dev": true
+      },
+      {
+        "pkg": "vitest",
+        "in": "apps/web",
+        "dev": true
+      },
+      {
+        "pkg": "vitest",
+        "in": "packages/shared",
+        "dev": true
+      },
+      {
+        "pkg": "vitest",
+        "in": "packages/api-client",
+        "dev": true
+      },
+      {
+        "pkg": "vitest",
+        "in": "packages/repo-checks",
+        "dev": true
       }
     ],
     "dependsOn": [],
@@ -85,14 +125,15 @@
         "workspace packages `@nomodesk/api`, `@nomodesk/web`, `@nomodesk/shared`, `@nomodesk/api-client`, `@nomodesk/ui-tokens`, `@nomodesk/repo-checks`, `@nomodesk/e2e`",
         "root scripts `dev`, `build`, `lint`, `typecheck`, `test:unit`, `test:integration`, `db:migrate`, `db:seed` (the last two delegate to `@nomodesk/api`)",
         "`.env.example` with every variable of SPEC §17 and development values only",
-        "vitest configs per package: tests-first files under `test/ac/**`, builder tests under `src/**`, `.claude/` excluded, reports in `.forge-report/`"
+        "vitest configs per package: tests-first files under `test/ac/**`, builder tests under `src/**`, `.claude/` excluded, reports in `.forge-report/`",
+        "root script `dev` starts the api on `PORT` (default 8080) and the web on `WEB_PORT` (default 3000) from one command and stops both on SIGTERM"
       ],
       "consumes": []
     },
     "reviewFocus": [
       "turbo.json declares `TEST_DATABASE_URL`, `FORGE_TEST_WORKERS`, `FORGE_TEST_SCHEMA_PREFIX`, `FIXED_NOW` in the env of the test tasks (turbo strips undeclared variables)",
       "no `--passWithNoTests` anywhere; a package without tests fails loudly",
-      "`.env.example` holds no value that could pass the production secret check"
+      "`.env.example` holds no value that could pass the production secret check; `pnpm dev` works from a fresh clone with only the documented steps"
     ]
   },
   {
@@ -142,7 +183,7 @@
     ],
     "interfaces": {
       "produces": [
-        "Drizzle tables exported from `apps/api/src/db/schema/index.ts`: `practices`, `authUser`, `authSession`, `authAccount`, `authVerification`, `people`, `categories`, `templates`, `templateAnchors`, `templateSteps`, `clients`, `matters`, `matterCounters`, `matterPeople`, `matterAnchorDates`, `chains`, `actions`, `events`, `eventLinks`, `attachments`, `invoices`, `payments`, `auditLog`",
+        "Drizzle tables exported from `apps/api/src/db/schema/index.ts`: `practices`, `authUser`, `authSession`, `authAccount`, `authVerification`, `people`, `categories`, `templates`, `templateAnchors`, `templateSteps`, `clients`, `matters`, `matterCounters`, `matterPeople`, `matterAnchorDates`, `chains`, `actions`, `events`, `eventLinks`, `attachments`, `invoices`, `payments`, `calendarFeeds`, `auditLog`",
         "`runMigrations(databaseUrl: string): Promise<void>` (apps/api/src/db/migrate.ts) and the CLI `apps/api/src/migrate.ts` → `dist/migrate.js`"
       ],
       "consumes": []
@@ -150,7 +191,7 @@
     "reviewFocus": [
       "migrations use unqualified table names (tests run in a per-worker schema via search_path); the triggers must not hard-code `public`",
       "the partial unique index for quick events and the deferrable unique on `template_steps(template_id, position)` exist in the generated SQL",
-      "`audit_log` has no foreign key (client deletion must not cascade into it)"
+      "`audit_log` has no foreign key; its DELETE trigger compares `at` with the database's `now()`; `calendar_feeds` has no column that could hold a token in clear"
     ]
   },
   {
@@ -200,8 +241,8 @@
     ],
     "interfaces": {
       "produces": [
-        "route table `routes` and type `RouteDef` (packages/shared/src/routes.ts) with keys: `routes.health`, `routes.config`, `routes.me`, `routes.meReadySeen`, `routes.meExport`, `routes.practiceSummary`, `routes.peopleList`, `routes.categoriesList`, `routes.templatesList`, `routes.register`, `routes.clientsList`, `routes.clientDuplicates`, `routes.clientCard`, `routes.clientCreate`, `routes.clientUpdate`, `routes.clientExport`, `routes.clientDelete`, `routes.matterNextCode`, `routes.matterOpen`, `routes.matterPage`, `routes.matterUpdate`, `routes.matterArchive`, `routes.matterReopen`, `routes.matterAnchorDates`, `routes.chainReplaceSteps`, `routes.timeline`, `routes.eventCreate`, `routes.eventUpdate`, `routes.eventDelete`, `routes.attachmentUpload`, `routes.attachmentDownload`, `routes.attachmentDelete`, `routes.today`, `routes.actionCreate`, `routes.actionUpdate`, `routes.actionDelete`, `routes.actionComplete`, `routes.actionReopen`, `routes.actionQuickTime`, `routes.lookup`, `routes.calendar`, `routes.financeStatement`, `routes.invoicesList`, `routes.invoiceRecord`, `routes.invoiceDelete`, `routes.paymentRecord`, `routes.paymentDelete`, `routes.categoryCreate`, `routes.categoryUpdate`, `routes.templateCreate`, `routes.templateSave`, `routes.templateReview`, `routes.templateArchive`, `routes.usersList`, `routes.userInvite`, `routes.userUpdate`, `routes.userResendInvite`, `routes.userRemove`, `routes.externalCreate`, `routes.externalUpdate`, `routes.auditList`",
-        "zod schemas and inferred types named in SPEC §5, one file per domain: `common.ts`, `auth.ts`, `people.ts`, `taxonomy.ts`, `clients.ts`, `matters.ts`, `actions.ts`, `events.ts`, `attachments.ts`, `search.ts`, `calendar.ts`, `finance.ts`, `admin.ts`, `audit.ts`, `privacy.ts`; `ProblemSchema` in `problem.ts`; enums `EVENT_KINDS`, `CLIENT_TYPES`",
+        "route table `routes` and type `RouteDef` (packages/shared/src/routes.ts) with keys: `routes.health`, `routes.config`, `routes.me`, `routes.meReadySeen`, `routes.meExport`, `routes.calendarFeedStatus`, `routes.calendarFeedCreate`, `routes.calendarFeedRevoke`, `routes.practiceSummary`, `routes.peopleList`, `routes.categoriesList`, `routes.templatesList`, `routes.register`, `routes.clientsList`, `routes.clientDuplicates`, `routes.clientCard`, `routes.clientCreate`, `routes.clientUpdate`, `routes.clientExport`, `routes.clientDelete`, `routes.matterNextCode`, `routes.matterOpen`, `routes.matterPage`, `routes.matterUpdate`, `routes.matterArchive`, `routes.matterReopen`, `routes.matterAnchorDates`, `routes.chainReplaceSteps`, `routes.timeline`, `routes.eventCreate`, `routes.eventUpdate`, `routes.eventDelete`, `routes.attachmentUpload`, `routes.attachmentDownload`, `routes.attachmentDelete`, `routes.today`, `routes.actionCreate`, `routes.actionUpdate`, `routes.actionDelete`, `routes.actionComplete`, `routes.actionReopen`, `routes.actionQuickTime`, `routes.lookup`, `routes.calendar`, `routes.calendarFeedIcs`, `routes.financeStatement`, `routes.invoicesList`, `routes.invoiceRecord`, `routes.invoiceDelete`, `routes.paymentRecord`, `routes.paymentDelete`, `routes.categoryCreate`, `routes.categoryUpdate`, `routes.templateCreate`, `routes.templateSave`, `routes.templateReview`, `routes.templateArchive`, `routes.usersList`, `routes.userInvite`, `routes.userUpdate`, `routes.userResendInvite`, `routes.userRemove`, `routes.externalCreate`, `routes.externalUpdate`, `routes.auditList`",
+        "zod schemas and inferred types named in SPEC §5, one file per domain: `common.ts`, `auth.ts`, `people.ts`, `taxonomy.ts`, `clients.ts`, `matters.ts`, `actions.ts`, `events.ts`, `attachments.ts`, `search.ts`, `calendar.ts`, `finance.ts`, `admin.ts`, `audit.ts`, `privacy.ts`; `ProblemSchema` in `problem.ts`; enums `EVENT_KINDS`, `CLIENT_TYPES`; includes `InviteUserResponse` `{ user, inviteSent }`, `PublicConfigResponse` `{ demoMode, mailEnabled, version }` (the only carrier of those flags), `CalendarFeedStatus`, `CalendarFeedCreated`",
         "`rollToWorkingDay(date: string): string`",
         "`addOffset(base: string, value: number, unit: \"days\" | \"months\"): string`",
         "`instantiateTemplate(template: Template, input: { openedOn: string; leadPersonId: string; anchorDates: Record<string, string | null> }): InstantiatedStep[]`",
@@ -246,8 +287,7 @@
       "packages/ui-tokens/tokens.json",
       "e2e/playwright.config.ts",
       "e2e/global-setup.ts",
-      "e2e/fixtures/**",
-      "e2e/lighthouse.mjs"
+      "e2e/fixtures/**"
     ],
     "acs": [
       "AC-SEC-4",
@@ -257,7 +297,8 @@
       "AC-UX-3",
       "AC-UX-4",
       "AC-A11Y-1",
-      "AC-I18N-1"
+      "AC-I18N-1",
+      "AC-SCAF-5"
     ],
     "deps": [
       {
@@ -361,9 +402,9 @@
         "dev": true
       },
       {
-        "pkg": "lighthouse",
-        "in": "e2e",
-        "dev": true
+        "pkg": "zod",
+        "in": "apps/web",
+        "dev": false
       }
     ],
     "dependsOn": [
@@ -381,7 +422,8 @@
         "`NAV_ITEMS` and `ENABLED_NAV: NavKey[]` (apps/web/src/nav.ts)",
         "message namespaces as files `apps/web/messages/el/<ns>.json`: common, errors, auth, account, today, register, client, matter, timeline, steps, composer, lookup, newClient, newMatter, calendar, finance, settings, privacy, legal",
         "CSS variables `--color-*`, `--font-*`, `--space-*`, `--radius-*` and the Tailwind theme generated from tokens.json (packages/ui-tokens)",
-        "e2e harness: `e2e/playwright.config.ts` (built standalone server + API on the test database, `FIXED_NOW`, projects `chromium` and `webkit-smoke`), fixtures `signInAs(page, key)` and `expectNoAxeViolations(page)`"
+        "e2e harness: `e2e/playwright.config.ts` (built standalone server + API on the test database, `FIXED_NOW`, projects `chromium` and `webkit-smoke`), fixtures `signInAs(page, key)` and `expectNoAxeViolations(page)`",
+        "`usePublicConfig(): UseQueryResult<PublicConfigResponse>` (apps/web/src/lib/config.ts), the only reader of `demoMode` and `mailEnabled`"
       ],
       "consumes": [
         "`createApiClient…` from T-3",
@@ -424,7 +466,8 @@
       "AC-SEC-2",
       "AC-SEC-3",
       "AC-SEC-5",
-      "AC-PERM-1"
+      "AC-PERM-1",
+      "AC-SCAF-5"
     ],
     "deps": [
       {
@@ -476,6 +519,11 @@
         "pkg": "zod",
         "in": "apps/api",
         "dev": false
+      },
+      {
+        "pkg": "fastify-plugin",
+        "in": "apps/api",
+        "dev": false
       }
     ],
     "dependsOn": [
@@ -509,7 +557,7 @@
     "reviewFocus": [
       "`trustProxy` comes from `TRUST_PROXY` and is never `true`; the rate-limit key falls back to the IP only when there is no person",
       "a zod validation error never echoes the offending value (a password, a note) in the problem body",
-      "HEAD and OPTIONS are exempt from the Origin check; a missing Origin on POST is rejected unless the request has no cookie"
+      "a module that registers a route without `defineRoute` still falls under the default-deny hook; no log line contains a raw request URL"
     ]
   },
   {
@@ -544,7 +592,9 @@
       "AC-MAIL-1",
       "AC-SEC-8",
       "AC-AUDIT-5",
-      "AC-NFR-2"
+      "AC-NFR-2",
+      "AC-AUTH-21",
+      "AC-AUTH-22"
     ],
     "deps": [
       {
@@ -574,7 +624,7 @@
     "interfaces": {
       "produces": [
         "the real `SessionResolver`, registered by the auth module (a person with `active = false` resolves to null)",
-        "`AuthAdmin` (apps/api/src/modules/auth/admin.ts): `createUserWithPassword(tx, input: { email: string; name: string; password: string }): Promise<{ authUserId: string }>`, `createInvitedUser(tx, input: { email: string; name: string }): Promise<{ authUserId: string }>`, `sendInvite(personId: string): Promise<void>`, `revokeSessions(authUserId: string): Promise<void>`, `deleteAuthUser(tx, authUserId: string): Promise<void>`",
+        "`AuthAdmin` (apps/api/src/modules/auth/admin.ts): `createUserWithPassword(tx, input: { email: string; name: string; password: string }): Promise<{ authUserId: string }>`, `createInvitedUser(tx, input: { email: string; name: string }): Promise<{ authUserId: string }>`, `sendInvite(personId: string): Promise<{ sent: boolean }>` (false when mail is disabled; never throws for that reason), `setPassword(authUserId: string, password: string): Promise<void>` (revokes sessions), `revokeSessions(authUserId: string): Promise<void>`, `deleteAuthUser(tx, authUserId: string): Promise<void>`",
         "`Mailer` `{ send(message: { to: string; template: \"reset\" | \"invite\"; data: object }): Promise<void>; enabled: boolean }` and `CapturingMailer` for tests (apps/api/src/modules/mail/)",
         "implementation of `routes.me` and `routes.meReadySeen`; Better Auth endpoints under `/auth/*`",
         "CLI `apps/api/src/cli/set-password.ts` → `dist/cli/set-password.js <email>` (password from stdin)"
@@ -595,7 +645,7 @@
     "reviewFocus": [
       "timing and body of the sign-in answer are the same for an unknown email and a wrong password; the reset request never reveals whether the email exists",
       "the reset link and the session token never appear in logs (pino redaction covers Better Auth's own logging)",
-      "an invited user without a password cannot sign in, and a deactivated person's valid session is rejected on the next request"
+      "an invited user without a password cannot sign in; a deactivated person's valid session is rejected on the next request; the absolute lifetime is checked on `created_at`, which a session refresh must not rewrite"
     ]
   },
   {
@@ -644,7 +694,7 @@
     "wave": 1,
     "agent": "api-builder",
     "size": "M",
-    "risk": "normal",
+    "risk": "high",
     "scope": [
       "apps/api/src/modules/clients/**",
       "apps/api/src/modules/matters/**",
@@ -824,7 +874,8 @@
       "apps/web/src/nav.ts",
       "apps/web/messages/el/auth.json",
       "apps/web/messages/el/account.json",
-      "apps/web/messages/el/common.json"
+      "apps/web/messages/el/common.json",
+      "e2e/lighthouse.mjs"
     ],
     "acs": [
       "AC-AUTH-14",
@@ -845,9 +896,16 @@
       "AC-MAGIC-1",
       "AC-MAGIC-2",
       "AC-A11Y-2",
-      "AC-RESP-1"
+      "AC-RESP-1",
+      "AC-NFR-5"
     ],
-    "deps": [],
+    "deps": [
+      {
+        "pkg": "lighthouse",
+        "in": "e2e",
+        "dev": true
+      }
+    ],
     "dependsOn": [
       "T-4"
     ],
@@ -855,7 +913,8 @@
       "produces": [
         "routes `/signin`, `/forgot-password`, `/reset-password?token=`, `/ready`, `/account`",
         "post-sign-in rule: first login → `/ready`, otherwise the `next` parameter (same-origin paths only) or `/today`",
-        "`AccountMenu` and `MobileMenu` in the shell; `DemoNotice`"
+        "`AccountMenu` and `MobileMenu` in the shell; `DemoNotice`",
+        "`runLighthouse(url: string, options: { port: number }): Promise<{ performance: number; accessibility: number; bestPractices: number }>` (e2e/lighthouse.mjs; also runnable as the gate step, auditing `/signin` with thresholds of 90)"
       ],
       "consumes": [
         "auth wrappers `signIn…` from T-3",
@@ -867,7 +926,8 @@
         "`routes.me` from T-3",
         "`routes.meReadySeen` from T-3",
         "`routes.config` from T-3",
-        "`routes.practiceSummary` from T-3"
+        "`routes.practiceSummary` from T-3",
+        "`usePublicConfig()…` from T-4"
       ]
     },
     "reviewFocus": [
@@ -1110,7 +1170,8 @@
       "AC-FILE-8",
       "AC-FILE-10",
       "AC-SEED-7",
-      "AC-TL-10"
+      "AC-TL-10",
+      "AC-AUDIT-10"
     ],
     "deps": [
       {
@@ -1210,7 +1271,7 @@
     "wave": 2,
     "agent": "api-builder",
     "size": "L",
-    "risk": "normal",
+    "risk": "high",
     "scope": [
       "apps/api/src/modules/matters/**",
       "apps/api/src/modules/actions/**",
@@ -1320,8 +1381,8 @@
         "`routes.eventDelete` from T-3",
         "`routes.attachmentDelete` from T-3",
         "`routes.peopleList` from T-3",
-        "`routes.lookup` from T-3",
-        "`routes.matterPage` from T-3"
+        "`routes.matterPage` from T-3",
+        "`routes.register` from T-3"
       ]
     },
     "reviewFocus": [
@@ -1498,7 +1559,8 @@
       "AC-FIN-6",
       "AC-FIN-9",
       "AC-PERM-2",
-      "AC-PERM-4"
+      "AC-PERM-4",
+      "AC-AUDIT-11"
     ],
     "deps": [],
     "dependsOn": [
@@ -1554,7 +1616,9 @@
       "AC-ADMIN-9",
       "AC-ADMIN-10",
       "AC-PERM-2",
-      "AC-PERM-4"
+      "AC-PERM-4",
+      "AC-ADMIN-13",
+      "AC-AUDIT-11"
     ],
     "deps": [],
     "dependsOn": [
@@ -1564,7 +1628,7 @@
     "interfaces": {
       "produces": [
         "implementations of `routes.categoryCreate`, `routes.categoryUpdate`, `routes.templateCreate`, `routes.templateSave`, `routes.templateReview`, `routes.templateArchive`, `routes.usersList`, `routes.userInvite`, `routes.userUpdate`, `routes.userResendInvite`, `routes.externalCreate`, `routes.externalUpdate`",
-        "`peopleService.assertNotLastAdmin(tx, practiceId: string, personId: string): Promise<void>`"
+        "`peopleService.assertNotLastAdmin(tx, practiceId: string, personId: string): Promise<void>` (apps/api/src/modules/people/service.ts): locks the admin rows and throws 409 `people.last-admin` when the change would leave no active admin; called by the user-update route of this card and by the user-removal route of T-24"
       ],
       "consumes": [
         "`AuthAdmin` from T-6",
@@ -1588,7 +1652,7 @@
     },
     "reviewFocus": [
       "two admins demoting each other at the same moment cannot leave the practice without an admin (row lock in `assertNotLastAdmin`)",
-      "inviting an email that already belongs to a user, active or removed, answers 409 without revealing more",
+      "inviting an email that already belongs to a user, active or removed, answers 409 without revealing more; with mail disabled the answer is 201 with `inviteSent: false` and no mail is attempted",
       "replacing a template's steps never touches matters already opened from it"
     ]
   },
@@ -1612,7 +1676,9 @@
       "AC-GDPR-9",
       "AC-ADMIN-12",
       "AC-PERM-2",
-      "AC-PERM-4"
+      "AC-PERM-4",
+      "AC-ADMIN-9",
+      "AC-AUDIT-11"
     ],
     "deps": [
       {
@@ -1635,20 +1701,25 @@
       "T-6",
       "T-7",
       "T-16",
-      "T-22"
+      "T-22",
+      "T-23"
     ],
     "interfaces": {
       "produces": [
         "implementations of `routes.clientExport`, `routes.clientDelete`, `routes.meExport`, `routes.userRemove`"
       ],
       "consumes": [
-        "`attachmentsService.deleteForEvent…` from T-16",
+        "`attachmentsService.deleteForClient…` from T-16",
         "`attachmentsRepo.listForClient…` from T-16",
         "`ObjectStore` from T-16",
         "`financeRepo.listForClient…` from T-22",
+        "`financeRepo.deleteForClient…` from T-22",
         "`auditRepo.listForClient…` from T-7",
+        "`auditRepo.listForActor…` from T-7",
         "`AuthAdmin` from T-6",
+        "`peopleService.assertNotLastAdmin…` from T-23",
         "`clientsRepo.getById…` from T-8",
+        "`calendarFeeds` from T-2",
         "rate-limit helper `limit…` from T-5",
         "`AuditRecorder` from T-5",
         "`routes.clientExport` from T-3",
@@ -1658,18 +1729,18 @@
       ]
     },
     "reviewFocus": [
-      "deletion order: rows are deleted in one transaction, objects after commit; a failed object delete is logged with the key and retried, and never rolls the client back into existence",
+      "`DELETE /users/:personId` calls `assertNotLastAdmin` before anything is deleted, so the last admin cannot remove herself by this route either; deletion order for a client: rows in one transaction, objects after commit, a failed object delete is logged with the key and retried",
       "file names inside the ZIP are made unique and safe (two attachments named alike; names with slashes)",
       "the export of a client with no matters and no files is still a valid ZIP"
     ]
   },
   {
     "id": "T-25",
-    "title": "Web: Ημερολόγιο (month and week)",
+    "title": "Web: Ημερολόγιο (month and week) and the iCal subscription panel",
     "wave": 3,
     "agent": "web-builder",
     "size": "M",
-    "risk": "normal",
+    "risk": "high",
     "scope": [
       "apps/web/src/app/(app)/calendar/**",
       "apps/web/src/features/calendar/**",
@@ -1684,7 +1755,8 @@
       "AC-CAL-5",
       "AC-NAV-3",
       "AC-A11Y-4",
-      "AC-RESP-3"
+      "AC-RESP-3",
+      "AC-ICAL-7"
     ],
     "deps": [],
     "dependsOn": [
@@ -1700,12 +1772,16 @@
         "`NAV_ITEMS` from T-4",
         "`QueryBoundary` from T-4",
         "`formatDateLong` from T-3",
-        "`routes.calendar` from T-3"
+        "`routes.calendar` from T-3",
+        "`routes.calendarFeedStatus` from T-3",
+        "`routes.calendarFeedCreate` from T-3",
+        "`routes.calendarFeedRevoke` from T-3",
+        "`Dialog` from T-4"
       ]
     },
     "reviewFocus": [
-      "arrow keys across a month edge load the neighbouring month and keep focus on the new day",
-      "months that span 6 weeks, and the week that contains 1 January, render complete",
+      "arrow keys across a month edge load the neighbouring month and keep focus on the new day; months that span 6 weeks render complete",
+      "the feed URL lives only in component state: it is not written to the query cache, to storage or to the address bar, and it is gone after a reload",
       "days with many steps show a count, not an overflowing list, and the text alternative carries the same information"
     ]
   },
@@ -1811,7 +1887,7 @@
       ]
     },
     "reviewFocus": [
-      "with mail disabled the invite button explains why it is unavailable instead of failing after submit",
+      "after an invitation with mail disabled the dialog says that no email was sent and how the first password is set (SPEC §6); it does not pretend the invitation went out",
       "the tablist uses `role=\"tab\"` with arrow keys and `aria-selected` only (the prototype also set `aria-pressed`, which is wrong)",
       "editing a reviewed template warns that the review mark will be cleared"
     ]
@@ -1884,8 +1960,7 @@
       "README.md"
     ],
     "acs": [
-      "AC-OPS-1",
-      "AC-OPS-2"
+      "AC-OPS-1"
     ],
     "deps": [],
     "dependsOn": [
@@ -1904,8 +1979,56 @@
     },
     "reviewFocus": [
       "`deploy/smoke-local.sh` still boots from `.env.example` alone (storage `off`, mail off) and the placeholder-secret refusal is not bypassed",
-      "no secret value is written into any committed file; `SEED_USER_PASSWORD` is documented as set-then-remove",
-      "the Dockerfile's runtime image contains `dist/seed.js`, the seed fixtures and `dist/cli/`"
+      "no secret value is written into any committed file; `SEED_USER_PASSWORD` is documented as set-then-remove; the runtime image contains `dist/seed.js`, the seed fixtures and `dist/cli/`",
+      "the Caddy log filter is verified against the pinned Caddy version's syntax and a sample request, not assumed"
+    ]
+  },
+  {
+    "id": "T-30",
+    "title": "iCal feed API: token, feed, revocation",
+    "wave": 3,
+    "agent": "api-builder",
+    "size": "M",
+    "risk": "high",
+    "scope": [
+      "apps/api/src/modules/ical/**"
+    ],
+    "acs": [
+      "AC-ICAL-1",
+      "AC-ICAL-2",
+      "AC-ICAL-3",
+      "AC-ICAL-4",
+      "AC-ICAL-5",
+      "AC-ICAL-6",
+      "AC-PERM-4"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-5"
+    ],
+    "interfaces": {
+      "produces": [
+        "implementations of `routes.calendarFeedStatus`, `routes.calendarFeedCreate`, `routes.calendarFeedRevoke`, `routes.calendarFeedIcs`",
+        "`buildIcs(input: { events: IcsEvent[]; generatedAt: Date; webUrl: string }): string` (apps/api/src/modules/ical/ics.ts), a pure function"
+      ],
+      "consumes": [
+        "`calendarFeeds` from T-2",
+        "`actions` from T-2",
+        "`defineRoute…` from T-5",
+        "`AuthContext` from T-5",
+        "`AuditRecorder` from T-5",
+        "`Clock` from T-5",
+        "rate-limit helper `limit…` from T-5",
+        "`routes.calendarFeedStatus` from T-3",
+        "`routes.calendarFeedCreate` from T-3",
+        "`routes.calendarFeedRevoke` from T-3",
+        "`routes.calendarFeedIcs` from T-3"
+      ]
+    },
+    "reviewFocus": [
+      "the token is generated with `crypto.randomBytes(32)`, compared only through its hash, returned once, and absent from logs, audit rows, error bodies and the response of the status route",
+      "a step title containing commas, semicolons, backslashes, line breaks or emoji produces a valid, correctly folded SUMMARY (folding counts octets, not characters, and never splits a UTF-8 sequence)",
+      "the 404 for a revoked token and for an unknown token are indistinguishable in body, headers and timing class; a feed with zero events is still a valid VCALENDAR"
     ]
   }
 ]

@@ -3,15 +3,17 @@
 > Sources: `.forge/brief/DEFINE.md` (G1), `.forge/design/DECISION.md` (G2), `.forge/design/web/selected/` (README, SCREENS, tokens, prototype), `.forge/DECISIONS.md`, the fixed decisions in the G3 brief. Where this spec and the prototype disagree, this spec wins and the difference is listed in §13 or §14.
 
 ## 1. Summary for sign-off
-- **What exists after v1:** a Greek, responsive web application for one small law office. Sign-in, Σήμερα (every step due across all matters, one-click time), Φάκελοι (register by client or legal category), the client card (all matters, last event, next step), the matter page (timeline, steps, people, time), a composer for timeline entries with time, links and uploaded files, new client, new matter opened from a procedure template, step editing, the lookup palette, Ημερολόγιο, Οικονομικά (billable time, recorded invoices, receipts) and Ευρετήριο (categories, templates, users, rates, externals, access log).
+- **What exists after v1:** a Greek, responsive web application for one small law office. Sign-in, Σήμερα (every step due across all matters, one-click time), Φάκελοι (register by client or legal category), the client card (all matters, last event, next step), the matter page (timeline, steps, people, time), a composer for timeline entries with time, links and uploaded files, new client, new matter opened from a procedure template, step editing, the lookup palette, Ημερολόγιο (month and week) with an iCal feed for Mac Calendar, Οικονομικά (billable time, recorded invoices, receipts), Ευρετήριο (categories, templates, users, rates, externals, access log), client export and deletion, and legal pages.
 - **For whom:** one practice, 5 to 10 users on Mac browsers. One admin role. External associates are records without login.
 - **Deliverable:** a working application with login and database, seeded with the prototype's fictional data (11 clients, 18 matters, 37 events, 33 steps), dates relative to the day of seeding. **Not cleared for real client data** (§11.4 lists what must happen first).
-- **Out of v1:** mobile app, multi-tenancy, sign-up, billing, issuing invoices or myDATA, AI, recording, court diary, KYC, client portal, dark theme, Dropbox API sync, mailbox integration, iCal feed (first candidate for a change request), malware scanning of uploads, Greek public holidays in date proposals, English catalogue.
-- **Security baseline even in the demo:** cookie sessions, Argon2id, rate-limited auth, default-deny API, audit log of reads and writes on client and matter data, per-client export and deletion, TLS at the edge, secrets only from environment variables, no third-party requests of any kind.
-- **Build size:** 29 task cards in 4 waves (wave 0 scaffold: 5; wave 1: 9; wave 2: 7; wave 3: 8). Sizes: 8 L, 21 M, 0 S. 10 cards are high risk. Up to 3 builders in parallel.
-- **Token budget:** 39.4 M effective tokens from `.forge/budget.json` card values (8 × 2.3 M + 21 × 1.0 M). The fallback build budget was 15 M: the selected design scored 2 of 5 on build cost and this is what it costs. §12.3 lists what can be deferred to bring it down.
-- **Acceptance criteria:** 231 (230 v1, 1 later): 40 in wave 0, 72 in wave 1, 73 in wave 2, 45 in wave 3. 56 of them come from NFRs and limits (§12.3).
-- **Top risks:** (1) template content is legal advice in product form and no lawyer has reviewed it; (2) the user has not seen the design, so the wave 1 direction check can cause UI rework; (3) the build is unpaid and larger than DEFINE assumed; (4) someone enters real client data into the demo.
+- **Full scope, no cuts.** The user decided on 14 Dec 2026, 20:12 Europe/Athens: "Προχώρησε δίχως περικοπές μέχρι το τέλος και αυξάνοντας το token budget σε κάθε περίπτωση που απαιτείται." (ruling 2026-12-14T18:12:24.692Z). This supersedes the proportionality cut, the iCal deferral and the wave-by-wave budget rulings. The only item deferred by a ruling still in force is the backup restore drill (ruling 2026-12-14T18:08:23.947Z).
+- **Out of v1:** mobile app, multi-tenancy, sign-up, billing, issuing invoices or myDATA, AI, recording, court diary, KYC, client portal, dark theme, Dropbox API sync, mailbox integration, malware scanning of uploads, Greek public holidays in date proposals, English catalogue.
+- **Security baseline even in the demo:** cookie sessions (12 hours idle, 7 days absolute), Argon2id, rate-limited auth with six allowed auth paths, default-deny API, audit log of reads and writes on client and matter data, per-client export and deletion, a hashed and revocable calendar-feed token, TLS at the edge, secrets only from environment variables, no third-party requests of any kind.
+- **Build size:** 30 task cards in 4 waves (wave 0 scaffold: 5; wave 1: 9; wave 2: 7; wave 3: 9). Sizes: 8 L, 22 M, 0 S. 14 cards are high risk. Up to 3 builders in parallel.
+- **Token budget:** 40.4 M effective tokens from `.forge/budget.json` card values (8.9 M, 10.3 M, 10.9 M and 10.3 M per wave), against a 15 M fallback. All waves are built in sequence with no budget stop; the orchestrator raises the phase budget citing the user's words (ruling 2026-12-14T18:12:24.692Z).
+- **After wave 1:** the built screens are shown to the user (design direction check). It informs him and no longer blocks wave 2 (ruling 2026-12-14T18:12:24.692Z). The commercial and IP conversation with Maria is due before wave 2 starts (ruling 2026-12-14T18:08:23.996Z).
+- **Acceptance criteria:** 242 in v1 (40 in wave 0, 75 in wave 1, 73 in wave 2, 54 in wave 3) plus 1 deferred. 64 of the v1 criteria come from NFRs and limits (§12.3).
+- **Top risks:** (1) template content is legal advice in product form and no lawyer has reviewed it; (2) the user has not seen the design and the build no longer waits for him, so a late objection reworks UI of two waves instead of one; (3) about 40 M tokens are spent on an unpaid build with no agreement on IP or running cost; (4) someone enters real client data into the demo.
 
 ## 2. Architecture
 
@@ -43,8 +45,8 @@ flowchart LR
 ### 2.3 Background jobs (pg-boss, no Redis)
 | Job | Schedule | Effect |
 |---|---|---|
-| `audit.retention` | daily 03:10 Europe/Athens | deletes audit rows older than `AUDIT_RETENTION_MONTHS` (24) |
-| `auth.cleanup` | daily 03:20 | deletes expired sessions and verification tokens |
+| `audit.retention` | daily 03:10 Europe/Athens | deletes audit rows whose `at` is older than the database's `now()` minus `AUDIT_RETENTION_MONTHS` (24) |
+| `auth.cleanup` | daily 03:20 | deletes expired sessions, sessions older than 7 days and expired verification tokens |
 
 Job handlers are plain functions tested directly; tests do not start pg-boss.
 
@@ -52,10 +54,12 @@ Job handlers are plain functions tested directly; tests do not start pg-boss.
 - Logs: pino JSON to stdout. `redact` covers `req.headers.authorization`, `req.headers.cookie`, `res.headers["set-cookie"]`, `*.password`, `*.token`, `*.newPassword`, `*.currentPassword`, and query strings on `/auth/*`. Request logs carry method, route pattern, status, duration, request id and person id. They never carry request bodies, client names, matter titles, note text or search terms.
 - No error tracker and no analytics (fixed decision 5). Errors are in the logs with a request id that the UI shows to the user.
 - `GET /health` → `{"status":"ok","db":"ok","storage":"ok"|"off","version":"x.y.z"}`; 503 with `"status":"degraded"` when the database or a configured storage is unreachable.
-- Backup, restore and rollback use the scaffold scripts (`deploy/backup.sh`, `restore.sh`, `restore-drill.sh`, `deploy.sh`). With profile `storage` on, the backup includes the Garage volumes.
+- Backup, restore and rollback use the scaffold scripts (`deploy/backup.sh`, `restore.sh`, `restore-drill.sh`, `deploy.sh`). With profile `storage` on, the backup includes the Garage volumes. The restore drill with its RPO and RTO targets is deferred (ruling 2026-12-14T18:08:23.947Z) and is required before real client data; losing the demo database means seeding again.
 
 ### 2.5 Clock
-All "today" logic uses one `Clock` (`apps/api/src/lib/clock.ts`). The civil date is taken in `Europe/Athens`. `FIXED_NOW` (ISO instant) pins the clock for tests and e2e; the API refuses to boot with `FIXED_NOW` set when `NODE_ENV=production`.
+There are two clocks, and each rule uses exactly one.
+- **Business clock:** one `Clock` (`apps/api/src/lib/clock.ts`) gives the civil date in `Europe/Athens` for Σήμερα, the seed, matter codes, calendar and finance months. `FIXED_NOW` (ISO instant) pins it for tests and e2e; the API refuses to boot with `FIXED_NOW` set when `NODE_ENV=production`.
+- **Real clock:** session and token lifetimes (Better Auth and the session resolver) use the system time, and audit retention (trigger and job) uses the database's `now()`. `FIXED_NOW` never affects them, so a test that pins the business clock cannot make a retention or expiry test fail as real time passes.
 
 ## 3. Data model
 Postgres. Ids are `uuid` (`gen_random_uuid()`), except Better Auth tables (text ids). Instants are `timestamptz`; civil dates are `date`; money is integer cents; rates are cents per hour. **Every business table has `practice_id uuid not null references practices(id)`** and every repository query filters on it (fixed decision 2). Queries use the Drizzle SQL builder, not the relational query API. Sorting of Greek names uses the normalised `*_search` columns, so no ICU collation is required.
@@ -83,6 +87,7 @@ PII classes: **I** identity or contact data, **P** privileged matter content (ma
 | `attachments` | `event_id` (cascade), `matter_id`, `client_id`, `file_name` (≤ 255), `mime_type` (sniffed), `size_bytes`, `sha256`, `storage_key` (unique), `uploaded_by`, `created_at` | idx `(event_id)`, `(practice_id)` | P |
 | `invoices` | `client_id` (restrict), `external_number` (≤ 40), `issued_on`, `net_cents` (> 0), `vat_rate_bp` (default 2400), `gross_cents`, `note`, `created_by`, `created_at` | unique `(practice_id, external_number)`; idx `(practice_id, client_id)` | F |
 | `payments` | `invoice_id` (cascade), `received_on`, `amount_cents` (> 0), `created_by`, `created_at` | idx `(practice_id, received_on)` | F |
+| `calendar_feeds` | `person_id` (unique; one feed per person), `token_hash` (SHA-256 hex, unique; the token itself is never stored), `created_at`, `last_used_at` | unique `(person_id)`, unique `(token_hash)` | A (credential) |
 | `audit_log` | `at`, `actor_person_id` (null = system), `action`, `entity_type`, `entity_id`, `client_id`, `matter_id`, `ip`, `request_id`, `meta` jsonb. **No foreign keys.** | idx `(practice_id, at desc)`, `(practice_id, client_id, at desc)`, `(practice_id, actor_person_id, at desc)`; triggers in §7 | I (actor, ip) |
 
 ### 3.1 Enumerations (stable keys in `packages/shared`, Greek labels in the catalogue)
@@ -95,9 +100,10 @@ PII classes: **I** identity or contact data, **P** privileged matter content (ma
 |---|---|
 | Client, matter, event, step, file, invoice | until an admin deletes the client (§11.2). No automatic expiry in v1. |
 | Audit log | 24 months, then deleted by `audit.retention` |
-| Sessions | 12 hours idle; expired rows deleted daily |
+| Sessions | 12 hours idle and 7 days absolute, whichever comes first; expired rows deleted daily |
 | Password reset token | 60 minutes, single use |
 | Invitation token | 7 days, single use |
+| Calendar-feed token | until its owner revokes or regenerates it, or the user is deactivated or removed |
 | Rate-limit counters | in memory, at most 60 minutes |
 
 ## 4. Behaviour rules
@@ -128,13 +134,14 @@ These are the rules a builder must not guess. Pure functions live in `packages/s
 - The server computes the steps itself when a matter is opened; it does not accept steps from the client.
 - **Reordering** (`moveStep`): moving a step exchanges its position with its neighbour. If both steps are ordinary, they also exchange due dates, so dates stay in sequence. **If either step is marked Προθεσμία, both keep their own dates.** A deadline date changes only by an explicit edit of the date field.
 - Step editing is a draft in the browser. "Τέλος επεξεργασίας" sends the whole list of open steps in one `PUT`; the removal undo exists only until then. The request carries the chain `version`; a stale version is rejected with 409 and nothing is written.
-- Seeded templates are stored with `reviewed_at = null`. An unreviewed template shows "Το πρότυπο δεν έχει ελεγχθεί ακόμη από δικηγόρο του γραφείου." in the new-matter preview and in Ευρετήριο. An admin marks a template reviewed; any later edit of its steps clears the mark (open design issue 1; the review itself is a human task, §11.4).
+- Seeded templates are stored with `reviewed_at = null`. An unreviewed template shows "Το πρότυπο δεν έχει ελεγχθεί ακόμη από δικηγόρο του γραφείου." in the new-matter preview and in Ευρετήριο. An admin marks a template reviewed in Ευρετήριο; any later edit of its steps clears the mark (open design issue 1; the review itself is a human task, §11.4).
 
 ### 4.5 Matter codes
 `Φ-<year>/<seq>`, `seq` zero-padded to 3 digits, per practice and year, allocated from `matter_counters` under a row lock in the same transaction as the insert. The year is the Athens year of the opening date. `GET /matters/next-code` is a preview and reserves nothing.
 
 ### 4.6 Logging an entry (open design issue 4)
 **One way to pick a matter:** the combobox on Σήμερα (S-WEB-4). The header button "Νέα εγγραφή" navigates to `/today?log=1`, which opens that picker with focus in it. The separate "Σε ποιον φάκελο;" page (S-WEB-9) is not built. On a matter page the inline composer needs no picker.
+- The picker reads the active matters from `GET /register` and filters in the browser with `normalizeGreek` over code, title and client name. Order: matters whose next step is overdue or due today first (earliest due date, then matter code), then the other active matters by code.
 - The composer creates the event, its links, an optional next step and an optional "mark this step done" in one transaction.
 - The composer has an author field (default: me; options: active users and the matter's external associates) and a "Προθεσμία" checkbox on the next step. Both are additions to the prototype (§13).
 - Files are uploaded after the event is saved, one request per file. A failed upload leaves the entry in place with "Το αρχείο δεν ανέβηκε" and a retry.
@@ -147,7 +154,7 @@ These are the rules a builder must not guess. Pure functions live in `packages/s
 - **`/` opens the lookup when focus is not in a text field**; it is matched on `event.key === "/"`. Inside a field it types a slash.
 - The header button "Πελάτης ή φάκελος" opens the same palette.
 - Search covers clients (name, short name) and matters (code, title, client, category). It is accent-, case- and final-sigma-insensitive (`normalizeGreek`). It does not search timeline text.
-- Results: at most 5 clients (names that start with the query first, then by name) and 6 matters (active before archived, then newest opening date). With an empty query: the 4 clients with the most recent events and up to 4 matters that have steps overdue or due today.
+- Results: at most 5 clients (names that start with the query first, then by name) and 6 matters (active before archived, then newest opening date). With an empty query: the 4 clients with the most recent events (by event date, then start time, then creation time, newest first) and up to 4 matters that have steps overdue or due today (earliest due date, then matter code).
 - **Possible duplicates** (Νέος πελάτης): checked from 4 typed characters. A client matches when its normalised name or short name contains the query, or when a query word of at least 4 characters is the start of a word in its name. At most 3 are shown. The hint never blocks saving.
 - **Φάκελοι** lists active matters only. In the by-client view, clients that have no active matter are listed in a closing line "Πελάτες χωρίς ενεργό φάκελο", so every client is reachable from the register.
 
@@ -156,6 +163,14 @@ Below 820 px the five navigation items collapse into a "Μενού" disclosure b
 
 ### 4.9 Dark theme (open design issue 7)
 Not built. `packages/ui-tokens` emits the light palette only and the app sets `color-scheme: light`.
+
+### 4.10 iCal feed (DEFINE integrations; in v1 by ruling 2026-12-14T18:12:24.692Z)
+- Every user can create one secret feed URL, `PUBLIC_API_URL/ical/<token>/nomodesk.ics`, on the Ημερολόγιο page (panel "Συνδρομή iCal"). Mac Calendar subscribes to it; a `webcal://` link is offered next to the copy button.
+- **The token is a credential.** 32 random bytes, base64url. It is shown once, when created; only its SHA-256 hash is stored. "Νέος σύνδεσμος" replaces it (the old URL answers 404 at once); "Κατάργηση" deletes it. A deactivated or removed user's feed answers 404. An unknown, revoked or malformed token answers the same 404.
+- **Content:** the owner's open steps that have a due date, plus every open step marked Προθεσμία in the practice, on active matters, due between 30 days ago and 365 days ahead. One all-day `VEVENT` per step: `UID` `<step id>@nomodesk`, `DTSTART;VALUE=DATE`, `SUMMARY` "‹Προθεσμία · ›‹step title› — ‹matter code›", `DESCRIPTION` with the owner's name and `URL` of the matter page. **Never** a client name, a timeline note, a "Πώς" note, a counterparty or a file name. RFC 5545 escaping and folding at 75 octets; `Content-Type: text/calendar; charset=utf-8`; `Cache-Control: private, max-age=300`.
+- **Limits:** 12 fetches per hour per token; 30 requests per hour per IP with unknown tokens (both answer 429).
+- **Audit:** creation, regeneration, revocation and every successful fetch write an audit row for the feed's owner. The token never appears in the audit log or in application logs (request logs carry the route pattern, not the URL), and Caddy's access log is configured not to write the token segment.
+- **Residual exposure, stated in the panel:** whoever holds the URL reads those titles without a password, and step titles are free text. If the calendar is added to iCloud instead of "Στο Mac μου", Apple's servers fetch the feed. With real data this needs a decision (§11.4).
 
 ## 5. API contract
 - Source of truth: `packages/shared`. Every route is one entry in `packages/shared/src/routes.ts` (`method`, `path`, `auth: "public" | "user" | "admin"`, zod `params`, `query`, `body`, `response`). The Fastify routes are registered from these entries (`defineRoute`), `@fastify/swagger` emits OpenAPI from the same schemas, and `packages/api-client` is a typed fetch client derived from the same table (ADR-3).
@@ -169,11 +184,19 @@ Schema names below are exports of the listed file in `packages/shared/src/`.
 | Method and path | Auth | Request | Response | File |
 |---|---|---|---|---|
 | `GET /health` | public | | `HealthResponse` | `common.ts` |
-| `GET /config` | public | | `PublicConfigResponse` `{ demoMode, mailEnabled, version }` | `common.ts` |
-| `ALL /auth/*` | public | Better Auth handler: sign-in, sign-out, request-password-reset, reset-password, change-password, get-session | Better Auth | `auth.ts` (input schemas) |
-| `GET /me` | user | | `MeResponse` | `auth.ts` |
+| `GET /config` | public | | `PublicConfigResponse` `{ demoMode, mailEnabled, version }` (the only source of these two flags) | `common.ts` |
+| `POST /auth/sign-in/email` | public | Better Auth (`SignInInput`) | Better Auth | `auth.ts` |
+| `POST /auth/sign-out` | public | Better Auth | Better Auth | `auth.ts` |
+| `POST /auth/request-password-reset` | public | Better Auth (`RequestResetInput`) | Better Auth | `auth.ts` |
+| `POST /auth/reset-password` | public | Better Auth (`ResetPasswordInput`) | Better Auth | `auth.ts` |
+| `POST /auth/change-password` | public (Better Auth checks the session) | Better Auth (`ChangePasswordInput`) | Better Auth | `auth.ts` |
+| `GET /auth/get-session` | public | Better Auth | Better Auth | `auth.ts` |
+| `GET /me` | user | | `MeResponse` `{ person, practice, firstLogin }` | `auth.ts` |
 | `POST /me/ready-seen` | user | | 204 | `auth.ts` |
 | `GET /me/export` | user | | `MyDataExport` | `privacy.ts` |
+| `GET /me/calendar-feed` | user | | `CalendarFeedStatus` `{ active, createdAt, lastUsedAt }` | `calendar.ts` |
+| `POST /me/calendar-feed` | user | | `CalendarFeedCreated` `{ url, createdAt }` (201; creates or regenerates) | `calendar.ts` |
+| `DELETE /me/calendar-feed` | user | | 204 | `calendar.ts` |
 | `GET /practice/summary` | user | | `PracticeSummaryResponse` | `people.ts` |
 | `GET /people` | user | | `PeopleListResponse` | `people.ts` |
 | `GET /categories` | user | | `CategoryListResponse` | `taxonomy.ts` |
@@ -210,6 +233,7 @@ Schema names below are exports of the listed file in `packages/shared/src/`.
 | `POST /actions/:actionId/quick-time` | user | `QuickTimeRequest` `{ minutes: 15 or 30 }` | `QuickTimeResponse` | `actions.ts` |
 | `GET /lookup` | user | `LookupQuery` `{ q }` | `LookupResponse` | `search.ts` |
 | `GET /calendar` | user | `CalendarQuery` `{ from, to }` | `CalendarResponse` | `calendar.ts` |
+| `GET /ical/:token/nomodesk.ics` | public (the token is the credential) | `CalendarFeedParams` | `text/calendar` | `calendar.ts` |
 | `GET /finance/statement` | user | | `FinanceStatementResponse` | `finance.ts` |
 | `GET /invoices` | user | `InvoiceListQuery` `{ clientId? }` | `InvoiceListResponse` | `finance.ts` |
 | `POST /invoices` | user | `RecordInvoiceRequest` | `InvoiceSchema` (201) | `finance.ts` |
@@ -223,15 +247,17 @@ Schema names below are exports of the listed file in `packages/shared/src/`.
 | `POST /templates/:templateId/review` | admin | | `TemplateSchema` | `admin.ts` |
 | `DELETE /templates/:templateId` | admin | | 204 (archives) | `admin.ts` |
 | `GET /users` | admin | | `UserListResponse` | `admin.ts` |
-| `POST /users` | admin | `InviteUserRequest` | `UserSchema` (201) | `admin.ts` |
+| `POST /users` | admin | `InviteUserRequest` | `InviteUserResponse` `{ user, inviteSent }` (201) | `admin.ts` |
 | `PATCH /users/:personId` | admin | `UpdateUserRequest` | `UserSchema` | `admin.ts` |
 | `POST /users/:personId/resend-invite` | admin | | 204 | `admin.ts` |
-| `DELETE /users/:personId` | admin | | 204 (removes credentials, §11.2) | `privacy.ts` |
+| `DELETE /users/:personId` | admin | | 204 (removes credentials, §11.2; guarded by the last-admin rule, §6.1) | `privacy.ts` |
 | `POST /externals` | admin | `SaveExternalRequest` | `PersonSchema` (201) | `admin.ts` |
 | `PATCH /externals/:personId` | admin | `SaveExternalRequest` | `PersonSchema` | `admin.ts` |
 | `GET /audit` | admin | `AuditQuery` `{ clientId?, actorId?, from?, to?, cursor? }` | `AuditListResponse` | `audit.ts` |
 
-**Route keys** (`routes.<key>` in `packages/shared/src/routes.ts`), in the order of the table above: `health`, `config`, `me`, `meReadySeen`, `meExport`, `practiceSummary`, `peopleList`, `categoriesList`, `templatesList`, `register`, `clientsList`, `clientDuplicates`, `clientCard`, `clientCreate`, `clientUpdate`, `clientExport`, `clientDelete`, `matterNextCode`, `matterOpen`, `matterPage`, `matterUpdate`, `matterArchive`, `matterReopen`, `matterAnchorDates`, `chainReplaceSteps`, `timeline`, `eventCreate`, `eventUpdate`, `eventDelete`, `attachmentUpload`, `attachmentDownload`, `attachmentDelete`, `today`, `actionCreate`, `actionUpdate`, `actionDelete`, `actionComplete`, `actionReopen`, `actionQuickTime`, `lookup`, `calendar`, `financeStatement`, `invoicesList`, `invoiceRecord`, `invoiceDelete`, `paymentRecord`, `paymentDelete`, `categoryCreate`, `categoryUpdate`, `templateCreate`, `templateSave`, `templateReview`, `templateArchive`, `usersList`, `userInvite`, `userUpdate`, `userResendInvite`, `userRemove`, `externalCreate`, `externalUpdate`, `auditList`.
+**Route keys** (`routes.<key>` in `packages/shared/src/routes.ts`), in the order of the table above (the six `/auth/…` rows are served by Better Auth and have no key): `health`, `config`, `me`, `meReadySeen`, `meExport`, `calendarFeedStatus`, `calendarFeedCreate`, `calendarFeedRevoke`, `practiceSummary`, `peopleList`, `categoriesList`, `templatesList`, `register`, `clientsList`, `clientDuplicates`, `clientCard`, `clientCreate`, `clientUpdate`, `clientExport`, `clientDelete`, `matterNextCode`, `matterOpen`, `matterPage`, `matterUpdate`, `matterArchive`, `matterReopen`, `matterAnchorDates`, `chainReplaceSteps`, `timeline`, `eventCreate`, `eventUpdate`, `eventDelete`, `attachmentUpload`, `attachmentDownload`, `attachmentDelete`, `today`, `actionCreate`, `actionUpdate`, `actionDelete`, `actionComplete`, `actionReopen`, `actionQuickTime`, `lookup`, `calendar`, `calendarFeedIcs`, `financeStatement`, `invoicesList`, `invoiceRecord`, `invoiceDelete`, `paymentRecord`, `paymentDelete`, `categoryCreate`, `categoryUpdate`, `templateCreate`, `templateSave`, `templateReview`, `templateArchive`, `usersList`, `userInvite`, `userUpdate`, `userResendInvite`, `userRemove`, `externalCreate`, `externalUpdate`, `auditList`.
+
+The auth module routes exactly those six `/auth/…` paths to Better Auth; any other path under `/auth/` answers 404 before Better Auth is called (§6).
 
 ### 5.0 Web routes
 | Path | Screen | Wave |
@@ -244,7 +270,7 @@ Schema names below are exports of the listed file in `packages/shared/src/`.
 | `/clients/new?name=` | S-WEB-10 | 2 |
 | `/matters/<matterId>` (`?opened=1` shows the notice and starts in step edit mode) | S-WEB-8, S-WEB-12 | 1 (`?opened=1` in 2) |
 | `/matters/new?clientId=` | S-WEB-11 | 2 |
-| `/calendar`, `/finance`, `/settings?tab=` | S-WEB-13 to S-WEB-16, S-WEB-19 | 3 |
+| `/calendar` (`?view=month` or `week`; panel "Συνδρομή iCal"), `/finance`, `/settings?tab=` | S-WEB-13 to S-WEB-16, S-WEB-19, S-WEB-23 | 3 |
 | `/account` | S-WEB-17 | 1 |
 | `/legal/terms`, `/legal/privacy`, `/legal/cookies` | S-WEB-20 | 3 |
 
@@ -254,6 +280,8 @@ Schema names below are exports of the listed file in `packages/shared/src/`.
 | Sign-in | 5 failed attempts per 15 minutes | email + IP | 429 with `Retry-After` |
 | Password reset request | 3 per hour | email + IP | 429 |
 | Client export | 5 per hour | person | 429 |
+| Calendar feed fetch | 12 per hour | token | 429 |
+| Calendar feed, unknown token | 30 per hour | IP | 429 |
 | Any authenticated request | 300 per minute | person | 429 |
 
 `trustProxy` is set to the Caddy network range from `TRUST_PROXY`, never `true`.
@@ -278,14 +306,16 @@ Schema names below are exports of the listed file in `packages/shared/src/`.
 | JSON request body | ≤ 1 MB |
 
 ## 6. Auth, session and permissions
-- **Library:** Better Auth, self-hosted, Postgres through the Drizzle adapter, mounted as a catch-all on `/auth/*`. The builder verifies option names against the current docs before coding (`disableSignUp`, `minPasswordLength`, `resetPasswordTokenExpiresIn`, `revokeSessionsOnPasswordReset`, `password.hash/verify`, `session.expiresIn/updateAge`, `trustedOrigins`).
-- **No sign-up.** The sign-up endpoint is disabled. Users exist only through the seed or an admin invitation.
+- **Library:** Better Auth, self-hosted, Postgres through the Drizzle adapter, mounted under `/auth`.
+- **Allow-list.** Only six paths are routed to Better Auth: `POST /auth/sign-in/email`, `POST /auth/sign-out`, `POST /auth/request-password-reset`, `POST /auth/reset-password`, `POST /auth/change-password`, `GET /auth/get-session`. Every other path under `/auth/` answers 404 before Better Auth sees it: sign-up, user update, email change, user deletion, session listing, social sign-in, and whatever a later library version adds. The builder verifies the six path names and the option names against the current docs before coding (`disableSignUp`, `minPasswordLength`, `maxPasswordLength`, `resetPasswordTokenExpiresIn`, `revokeSessionsOnPasswordReset`, `password.hash/verify`, `session.expiresIn/updateAge`, `trustedOrigins`); if the pinned version names a path differently, the allow-list uses that name and the row in §5 is corrected by a ruling.
+- **No sign-up.** Users exist only through the seed or an admin invitation.
 - **Passwords:** 12 to 128 characters, hashed with **Argon2id** (`@node-rs/argon2`, memory 19 MiB, 2 iterations, parallelism 1) through Better Auth's custom hash hooks (ADR-5).
-- **Session:** opaque token in a cookie: `HttpOnly`, `SameSite=Lax`, `Path=/`, host-only, `Secure` in production. Stored in `auth_session`. Idle timeout 12 hours (`expiresIn` 12 h, `updateAge` 1 h). Password reset and password change revoke the user's other sessions.
+- **Session:** opaque token in a cookie: `HttpOnly`, `SameSite=Lax`, `Path=/`, host-only, `Secure` in production. Stored in `auth_session`. **Idle timeout 12 hours** (`expiresIn` 12 h, `updateAge` 1 h). **Absolute lifetime 7 days:** the session resolver rejects and deletes a session whose `created_at` is more than 7 days old, however recently it was used (ADR-17). Both limits run on the real clock (§2.5). Password reset, password change and `set-password` revoke the user's other sessions.
 - **CSRF:** SameSite=Lax plus an `Origin` check: any request with a method other than GET, HEAD or OPTIONS whose `Origin` is not in `CORS_ORIGINS` is rejected with 403 before the handler runs. A request that carries a cookie but no `Origin` is rejected as well; a request with neither (a non-browser client) goes on to normal authentication.
 - **Recovery:** "Ξεχάσατε τον κωδικό;" sends a single-use link valid 60 minutes. The response is the same whether or not the email exists.
-- **Invitation:** an admin creates a user; the user receives a single-use link valid 7 days and sets a password. Receiving the link is the proof of the mailbox; there is no separate email verification step.
-- **Mail disabled:** when `SMTP_URL` is empty, `GET /config` reports `mailEnabled: false`, the forgot-password page tells the user to contact the office's admin, and invitations answer 409 `mail.disabled`. `node dist/cli/set-password.js <email>` (password read from stdin) is the operator fallback.
+- **Invitation:** an admin creates a user (`POST /users`). With mail enabled the user receives a single-use link valid 7 days and sets a password; receiving the link is the proof of the mailbox, so there is no separate email verification step.
+- **Mail disabled** (`SMTP_URL` empty; expected on the demo): the invitation **still creates the user** and answers 201 with `inviteSent: false`; no mail is attempted. The admin screen then says that no email was sent and that the operator sets the first password with `node dist/cli/set-password.js <email>` (password read from standard input, 12 to 128 characters, never echoed or logged). That is how real colleagues get accounts on a demo without SMTP. `resend-invite` answers 409 `mail.disabled`, and the forgot-password page tells the user to contact the office's admin.
+- **Public flags:** `GET /config` is the single source of `demoMode` and `mailEnabled`; `GET /me` carries neither.
 - **AuthContext:** `{ personId, practiceId, isAdmin, authUserId }`, resolved from the session; a person with `active = false` is treated as signed out.
 
 ### 6.1 Permissions
@@ -293,17 +323,18 @@ Schema names below are exports of the listed file in `packages/shared/src/`.
 |---|---|---|
 | Read every client, matter, event, step, file, calendar and financial view | yes | yes |
 | Create and edit clients, matters, events (own), steps, links, uploads, recorded invoices, payments | yes | yes |
+| Create, regenerate and revoke the own calendar feed; download the own data | yes | yes |
 | Edit or delete another user's event; change any rate; delete invoices and payments | no | yes |
 | Categories, templates, users, externals, access log | read (no access log) | yes |
 | Client export, client deletion, user removal | no | yes |
 
-The last active admin cannot be demoted, deactivated or removed. An admin cannot deactivate themself.
+**Last-admin guard (one place, every path).** The practice must always have an active admin. `peopleService.assertNotLastAdmin(tx, practiceId, personId)` (people module, T-23) locks the admin rows and throws 409 `people.last-admin` when the change would leave none. It is called, in the same transaction as the change, by every route that can take an admin away: `PATCH /users/:personId` when it clears the admin flag or the active flag (T-23), and `DELETE /users/:personId` (T-24, which consumes the function from T-23 and depends on it). No other route changes those flags. An admin cannot deactivate or remove themself while they are the last one; with a second active admin they can.
 
 ## 7. Audit log
-- **What is recorded, one row each:** every detail read (client card, matter page, timeline page, attachment download), every aggregate view (Σήμερα, Φάκελοι, lookup, calendar, finance; `action = view`, `entity_type` = the view name), every write (create, update, delete, complete, reopen, archive, quick time, upload), every export and deletion, sign-in, failed sign-in, sign-out, and every admin action.
+- **What is recorded, one row each:** every detail read (client card, matter page, timeline page, attachment download), every aggregate view (Σήμερα, Φάκελοι, lookup, calendar, finance; `action = view`, `entity_type` = the view name), every write (create, update, delete, complete, reopen, archive, quick time, upload), every export and deletion, every calendar-feed creation, regeneration, revocation and fetch, sign-in, failed sign-in, sign-out, and every admin action (category, template, invite, user edit, rate change, deactivation, removal, external associate).
 - **Row content:** time, actor, action, entity type and id, client id, matter id, IP, request id, and `meta` with changed **field names** and counts only. No names, titles, note text, search terms or attempted passwords. A failed sign-in stores the IP and nothing about the attempted account.
 - **Fail closed:** a write is audited in the same transaction. A read is audited before the response is sent; if the audit insert fails, the request fails with 500 and returns no data.
-- **Immutability:** a trigger rejects every `UPDATE`. A trigger rejects `DELETE` of rows younger than 24 months. There is no API to change or delete audit rows. Client deletion does not remove audit rows.
+- **Immutability:** a trigger rejects every `UPDATE`. A trigger rejects `DELETE` of rows whose `at` is younger than the database's `now()` minus 24 months; the retention job compares against the same database clock, never against `FIXED_NOW`. There is no API to change or delete audit rows, and the table has no foreign key, so client deletion does not remove audit rows.
 - **Viewer:** `GET /audit` (admin), newest first, filter by client, actor and date range, 100 rows per page. Shown in Ευρετήριο › Καταγραφή πρόσβασης.
 
 ## 8. File storage
@@ -324,7 +355,7 @@ The last active admin cannot be demoted, deactivated or removed. An admin cannot
 - **Finance figures are computed, not copied.** The prototype's finance tables were typed by hand and do not follow from its 37 events. With the seed on 14/12/2026 the statement shows: December 19 ώ 50′ billable worth €2.309,17, non-billable 0′, receipts €5.844,00, outstanding €7.647,20 with VAT.
 - **Users and passwords:** all six users get the password from `SEED_USER_PASSWORD` (at least 12 characters; the seed refuses to run without it). No password is written in the repository. The sign-in form is never prefilled.
 - **Guards:** the seed refuses to run when the practice already has clients, unless `--reset` is given; `--reset` deletes all business data and re-seeds, and is refused unless `DEMO_MODE=true`.
-- **Demo marker:** with `DEMO_MODE=true` every signed-in page shows "Περιβάλλον επίδειξης: μην καταχωρίζετε πραγματικά στοιχεία πελατών."
+- **Demo marker:** with `DEMO_MODE=true`, `GET /config` reports `demoMode: true` and every signed-in page shows "Περιβάλλον επίδειξης: μην καταχωρίζετε πραγματικά στοιχεία πελατών."
 
 ## 10. Internationalisation and formats
 - One locale in v1: `el`. `<html lang="el">`. next-intl without locale routing. All UI text comes from `apps/web/messages/el/<namespace>.json`; no Greek literal appears in a `.tsx` file. An English catalogue can be added later without touching components; it is not delivered in v1.
@@ -346,8 +377,9 @@ The last active admin cannot be demoted, deactivated or removed. An admin cannot
 | Access and portability (a client) | Admin downloads `GET /clients/:id/export`: a ZIP with `client.json` (client, matters, people, steps, events, links, invoices, payments, attachment metadata), `access-log.json` (audit rows for that client) and `files/<matter code>/<file name>`. |
 | Erasure (a client) | Admin deletes the client after typing its exact name. Removes the client, its matters, steps, events, links, attachments (rows and objects), invoices and payments. One audit row remains with the client id and row counts, without the name. The practice's accounting system remains the record for tax documents. |
 | Access (a staff user) | `GET /me/export`: own profile and own audit entries. |
-| Erasure (a staff user) | Admin removes the user: login credentials, sessions and email are deleted and the person is set inactive. The name stays on authored entries, which are the practice's business record. |
+| Erasure (a staff user) | Admin removes the user: login credentials, sessions, calendar feed and email are deleted and the person is set inactive. The name stays on authored entries, which are the practice's business record. Guarded by the last-admin rule (§6.1). |
 | Rectification | Clients, matters, events and people are editable. |
+| Information | `/legal/privacy`, `/legal/terms`, `/legal/cookies`. |
 
 ### 11.3 Roles, lawful basis, DPIA
 - Controller: the law office. Processor: the hosting operator. The office's clients and third parties named in matters are the data subjects.
@@ -356,15 +388,16 @@ The last active admin cannot be demoted, deactivated or removed. An admin cannot
 
 ### 11.4 Before any real client data (manual, not acceptance criteria)
 1. A lawyer reviews the 9 templates (step order, "Πώς" notes, deadlines) and marks them reviewed.
-2. Commercial agreement and IP ownership settled (DEFINE risk 1).
+2. Commercial agreement and IP ownership settled. By ruling (ruling 2026-12-14T18:08:23.996Z) this conversation is due **before wave 2 starts**, not before the build as DEFINE said.
 3. Data-processing agreement signed; subprocessor list fixed (`docs/dpa-template.md`, `docs/subprocessors.md`).
-4. EU-owned host chosen; disk encryption at rest on the VPS; encrypted off-host backups (`AGE_RECIPIENT`, `RCLONE_REMOTE`) and one passed restore drill.
+4. EU-owned host chosen; disk encryption at rest on the VPS; encrypted off-host backups (`AGE_RECIPIENT`, `RCLONE_REMOTE`) and one passed restore drill with RPO 24 h and RTO 2 h (AC-OPS-2, deferred by ruling 2026-12-14T18:08:23.947Z).
 5. EU mail provider for `SMTP_URL`.
 6. DPIA screening; the bar association asked about cloud storage of client files.
 7. Decision on malware scanning of uploads; external security review against OWASP ASVS level 1.
 8. The accountant confirms that recording invoices sits outside the myDATA obligation.
 9. Name and trademark check (Nomodesk is rated risky).
-10. `DEMO_MODE=false` and a fresh database.
+10. Decision on the iCal feed with real data: step titles leave the server to every device that holds a feed URL, and to Apple when a calendar is subscribed through iCloud (§4.10).
+11. `DEMO_MODE=false` and a fresh database.
 
 ## 12. Platform matrix, baseline, NFRs, delivery
 ### 12.1 Platform matrix
@@ -381,70 +414,77 @@ The last active admin cannot be demoted, deactivated or removed. An admin cannot
 |---|---|---|
 | Sign-up | no | Single practice, no sign-up (DEFINE scope; fixed decision 2). AC-AUTH-6 proves it is closed. |
 | Sign-in · **sign-out** | yes | AC-AUTH-1, AC-AUTH-2, AC-AUTH-4, AC-ACCT-1 |
-| Password recovery | yes | AC-AUTH-7 to AC-AUTH-9, AC-AUTH-13, AC-AUTH-18 |
-| Email verification | by invitation | The set-password link proves the mailbox: AC-ADMIN-6 |
+| Password recovery | yes | AC-AUTH-7 to AC-AUTH-9, AC-AUTH-13, AC-AUTH-18, AC-AUTH-22 |
+| Email verification | by invitation | The set-password link proves the mailbox: AC-ADMIN-6. Without SMTP: AC-ADMIN-13. |
 | Account settings | yes | AC-ACCT-2, AC-ACCT-3 |
 | Account deletion · data export (GDPR) | yes | AC-ADMIN-12 (staff user), AC-GDPR-6 (own data), AC-GDPR-1 to AC-GDPR-5 (client) |
-| Roles and permissions | yes | AC-PERM-1 to AC-PERM-5, AC-ADMIN-1 |
+| Roles and permissions | yes | AC-PERM-1 to AC-PERM-5, AC-ADMIN-1, AC-ADMIN-9 |
 | Tenant isolation | no | Fixed decision 2. Hedge only: AC-DATA-1. |
 | Empty / loading / error states · 404 / 500 | yes | AC-UX-1 to AC-UX-4, AC-TODAY-3, AC-CLIENT-2, AC-MATTER-7, AC-NEWC-1, AC-LOOKUP-6, AC-NEWM-4 |
 | Legal pages (terms, privacy, cookies) | yes | AC-LEGAL-1, AC-LEGAL-2 |
 | Transactional emails | yes | AC-MAIL-1, AC-ADMIN-6 |
-| Admin audit log | yes | AC-AUDIT-1 to AC-AUDIT-10, AC-ADMIN-11 |
-| Local run (`pnpm dev`) and README quickstart | yes | AC-SCAF-5 |
+| Admin audit log | yes | AC-AUDIT-1 to AC-AUDIT-11, AC-ADMIN-11 |
+| Local run (`pnpm dev`) and README quickstart | yes | AC-SCAF-5 (starts both servers) |
 
 ### 12.3 Non-functional requirements (each line maps to an AC)
 | NFR / limit | Target | AC |
 |---|---|---|
-| p95 server latency of `/today`, `/register`, `/clients/:id`, `/matters/:id` on seeded data | ≤ 300 ms | AC-NFR-1 |
+| p95 server latency of `/today`, `/register`, `/clients/:id`, `/matters/:id` on seeded data | ≤ 300 ms, measured through `app.inject` after 10 warm-up calls, 50 timed calls, one worker | AC-NFR-1 |
 | Authenticated request rate | 300 per minute per person | AC-NFR-2 |
 | JavaScript transferred | ≤ 250 kB on `/signin`, ≤ 450 kB on `/today` (compressed) | AC-NFR-3 |
 | Safari engine | smoke journey passes on WebKit | AC-NFR-4 |
+| Lighthouse on `/signin` | performance, accessibility, best practices ≥ 90 (desktop, median of 3) | AC-NFR-5; the gate step `lighthouse` runs the same `e2e/lighthouse.mjs` |
 | Time to the magic moments | client card ≤ 3 clicks and ≤ 10 s after first sign-in; Σήμερα ≤ 3 s after sign-in; lookup to client card ≤ 3 s; stepped new matter in 3 clicks and 1 field | AC-MAGIC-1 to AC-MAGIC-4 |
-| Lighthouse on `/signin` | performance, accessibility, best practices ≥ 90 | gate step `lighthouse` (`e2e/lighthouse.mjs`); backed by AC-NFR-3 and AC-A11Y-2 |
 | WCAG 2.2 AA | zero axe violations on every screen; keyboard models as designed | AC-A11Y-1 to AC-A11Y-4, AC-LOOKUP-7, AC-CAL-2, AC-STEP-2, AC-STEP-4 |
 | Small screens | no horizontal scroll at 390 px; all destinations reachable | AC-RESP-1 to AC-RESP-3, AC-NAV-2 |
 | Sign-in attempts | 5 failures per 15 minutes per email and IP | AC-AUTH-3 |
 | Password reset requests | 3 per hour per email and IP | AC-AUTH-13 |
 | Client exports | 5 per hour per person | AC-GDPR-9 |
+| Calendar feed | 12 fetches per hour per token; 30 unknown-token requests per hour per IP | AC-ICAL-5 |
+| Calendar feed token | at least 43 URL-safe characters, stored as a hash, 404 once revoked | AC-ICAL-1, AC-ICAL-3 |
 | Session idle timeout | 12 hours | AC-AUTH-5 |
+| Session absolute lifetime | 7 days | AC-AUTH-21 |
 | Password length | 12 to 128 characters | AC-AUTH-10 |
 | Reset link lifetime | 60 minutes, single use | AC-AUTH-8, AC-AUTH-9 |
 | Invitation lifetime | 7 days, single use | AC-ADMIN-6 |
+| Auth surface | six allowed paths, 404 for the rest | AC-AUTH-6 |
 | Upload size | 20 MB per file | AC-FILE-2 |
 | Upload types | allow-list by content | AC-FILE-3, AC-FILE-4 |
 | Files per event | 10 | AC-FILE-6 |
 | Storage quota | 5 GiB per practice | AC-FILE-5 |
 | JSON body size | 1 MB | AC-SEC-5 |
-| Field lengths (§5.2) | as listed | AC-LIM-1 |
+| Field lengths (§5.2), template size | as listed | AC-LIM-1, AC-ADMIN-4 |
 | Links per event, URL length and scheme | 10; 2 048; https, http, message | AC-DOM-13, AC-LINK-2 |
 | Timeline page size | 50 default, 100 maximum | AC-MATTER-2 |
 | Audit page size | 100 | AC-AUDIT-8 |
-| Audit retention | 24 months | AC-AUDIT-2, AC-AUDIT-9 |
-| Calendar range | 62 days | AC-CAL-6 |
+| Audit retention | 24 months, on the database clock | AC-AUDIT-2, AC-AUDIT-9 |
+| Calendar range | 62 days (API); feed window 30 days back to 365 days ahead | AC-CAL-6, AC-ICAL-6 |
 | Lookup results | 5 clients and 6 matters; query ≤ 100 characters | AC-LOOKUP-8 |
 | One-click time | 15 or 30 minutes; one event per step, author and day | AC-TIME-2, AC-TIME-3 |
 | Matter code uniqueness under concurrency | no duplicates | AC-NEWM-7 |
+| Last active admin | cannot be demoted, deactivated or removed | AC-ADMIN-9 |
 | Security baseline · weak secrets rejected in production | as §11.1 | AC-SEC-1 to AC-SEC-8, AC-PERM-1 |
-| Production environment wiring | every required variable reaches the api service | AC-OPS-1 |
-| Backups RPO 24 h / RTO 2 h · restore drill | required before real data, not for the demo | AC-OPS-2 (later) |
+| Production environment wiring · feed token kept out of the edge log | every required variable reaches the api service | AC-OPS-1 |
+| Backups RPO 24 h / RTO 2 h · restore drill | deferred by ruling 2026-12-14T18:08:23.947Z; required before real data | AC-OPS-2 (later) |
 | Crash-free rate (mobile) | not applicable | no mobile app |
 
 ### 12.4 Delivery
 - **CI mode:** off (as in `.forge/state.json`). The local `full` gate is the authority until CI is switched on; Linux remains the reference platform.
-- **Tests:** tests-first files carry the AC ids and live in `apps/api/test/ac/`, `apps/web/test/ac/`, `packages/shared/test/ac/`, `packages/repo-checks/test/` and `e2e/tests/`. Builder tests are co-located next to the source and carry no AC id. Unless a criterion says otherwise, tests run with `FIXED_NOW=2026-12-14T09:00:00+02:00` and the demo seed.
+- **Tests:** tests-first files carry the AC ids and live in `apps/api/test/ac/`, `apps/web/test/ac/`, `packages/shared/test/ac/`, `packages/repo-checks/test/` and `e2e/tests/`. Builder tests are co-located next to the source and carry no AC id. Unless a criterion says otherwise, tests run with `FIXED_NOW=2026-12-14T09:00:00+02:00` and the demo seed; expiry, rate-limit and retention tests use the real clock (§2.5).
 - **Waves:**
 
-| Wave | Demonstrable outcome | Cards | L / M | High risk |
-|---|---|---|---|---|
-| 0 Scaffold | `pnpm dev` runs web and api; health, error model, default-deny, schema, contract, tokens and shell are in place | T-1 to T-5 | 3 / 2 | T-2, T-3, T-5 |
-| 1 First look (**design direction check**) | Sign in on seeded data: Σήμερα with one-click time, Φάκελοι, client card, matter page with timeline and steps; audit log running | T-6 to T-14 | 1 / 8 | T-6, T-7, T-11 |
-| 2 Daily work | Log entries with time, links and files; lookup palette; new client; new matter from a template; step editing | T-15 to T-21 | 3 / 4 | T-16 |
-| 3 Office and compliance | Ημερολόγιο, Οικονομικά, Ευρετήριο with admin functions, client export and deletion, legal pages, production wiring | T-22 to T-29 | 1 / 7 | T-23, T-24, T-28 |
+| Wave | Demonstrable outcome | Cards | L / M / S | High risk | Budget |
+|---|---|---|---|---|---|
+| 0 Scaffold | `pnpm dev` runs web and api; health, error model, default-deny, schema, contract, tokens and shell are in place | T-1 to T-5 | 3 / 2 / 0 | T-2, T-3, T-5 | 8.9 M |
+| 1 First look (**design direction check**) | Sign in on seeded data: Σήμερα with one-click time, Φάκελοι, client card, matter page with timeline and steps; audit log running | T-6 to T-14 | 1 / 8 / 0 | T-6, T-7, T-8, T-11 | 10.3 M |
+| 2 Daily work | Log entries with time, links and files; lookup palette; new client; new matter from a template; step editing | T-15 to T-21 | 3 / 4 / 0 | T-16, T-18 | 10.9 M |
+| 3 Office and compliance | Ημερολόγιο with the iCal feed, Οικονομικά, Ευρετήριο with admin functions, client export and deletion, legal pages, production wiring | T-22 to T-30 | 1 / 8 / 0 | T-23, T-24, T-25, T-28, T-30 | 10.3 M |
+| **Total** | | 30 cards | 8 / 22 / 0 | 14 | **40.4 M** |
 
-- **Parallelism:** up to 3 builders in every wave. Wave 0: T-1, then T-2 and T-3, then T-4 and T-5. Later cards depend only on earlier waves, except T-10 (after T-6), T-16 (after T-15), T-20 (after T-19 and T-21) and T-24 (after T-22).
-- **Direction check:** after wave 1 the built screens are shown to the user; wave 2 UI cards start only after his answer (DECISION.md).
-- **Budget levers, if 39.4 M is too much:** (a) defer the template and category editors in Ευρετήριο to a change request and ship that screen read-only with user management only (T-27 L → M, T-23 smaller: about −2 M); (b) defer the week view and month navigation (T-25: about −0.5 M); (c) defer the WebKit smoke and the bundle budget. None of these changes the wave 1 direction check.
+- **No budget stop.** By the user's decision (ruling 2026-12-14T18:12:24.692Z) all four waves are built in sequence and the orchestrator raises the phase budget when needed, citing his words. None of the levers of the first draft is applied.
+- **Direction check after wave 1.** The built screens of wave 1 are shown to the user and his words are recorded. It informs him; **it no longer blocks wave 2** (ruling 2026-12-14T18:12:24.692Z). If he objects after wave 2 has started, the UI of both waves is reworked.
+- **Commercial and IP checkpoint** (ruling 2026-12-14T18:08:23.996Z): the conversation with Maria is due before wave 2 starts. It is the user's action and is reported at the direction check; under the later ruling it does not stop the build.
+- **Parallelism:** up to 3 builders in every wave. Wave 0: T-1, then T-2 and T-3, then T-4 and T-5. Later cards depend only on earlier waves, except T-10 (after T-6), T-16 (after T-15), T-20 (after T-19 and T-21) and T-24 (after T-22 and T-23).
 - **Expo Go flags:** none; there is no mobile app.
 
 ## 13. Screens: additions and exclusions against SCREENS.md
@@ -457,15 +497,16 @@ The last active admin cannot be demoted, deactivated or removed. An admin cannot
 | S-WEB-20 | Legal pages (`/legal/terms`, `/legal/privacy`, `/legal/cookies`) | baseline |
 | S-WEB-21 | 404 and error pages | baseline |
 | S-WEB-22 | Client "Διαχείριση δεδομένων" section on the client card: export, delete with typed confirmation (admin) | fixed decision 10 |
+| S-WEB-23 | "Συνδρομή iCal" panel on Ημερολόγιο: create, copy once, regenerate, revoke | DEFINE integrations; the prototype showed a fixed iCal line on S-WEB-16c |
 
-**Additions inside designed screens:** author field and "Προθεσμία" checkbox in the composer; "Προθεσμία" checkbox in step editing; named-date fields on Νέος φάκελος and on the matter page; "not yet reviewed" notice on templates; "Καταγραφή είσπραξης" on an invoice row; month navigation on Ημερολόγιο; "Μενού" button below 820 px; demo-environment notice; edit forms for client and matter details; archive and reopen on the matter page.
+**Additions inside designed screens:** author field and "Προθεσμία" checkbox in the composer; "Προθεσμία" checkbox in step editing; named-date fields on Νέος φάκελος and on the matter page; "not yet reviewed" notice and "mark reviewed" on templates; "Καταγραφή είσπραξης" on an invoice row; month navigation on Ημερολόγιο; "Μενού" button below 820 px; demo-environment notice; edit forms for client and matter details; archive and reopen on the matter page; invite, edit and deactivate on the users tab; the closing line "Πελάτες χωρίς ενεργό φάκελο" on Φάκελοι; "Αναίρεση" on the step-completed toast.
 
 **Excluded:**
 | Screen or state | Reason |
 |---|---|
 | S-WEB-1 "demo credentials prefilled" | A prefilled password on a public page is an open door. The form is empty; credentials are handed over separately. |
 | S-WEB-9 (a and b) | Open design issue 4: one way to pick a matter. The header button opens the Σήμερα picker (AC-TL-7). |
-| iCal line on S-WEB-16c | Fixed decision 7. |
+| The fixed iCal line on S-WEB-16c | Replaced by the per-user panel S-WEB-23: a feed URL is a credential and must not sit on a page every user can read. |
 
 ## 14. Decisions (ADR log)
 | # | Decision | Alternatives | Why | Revisit when |
@@ -484,30 +525,44 @@ The last active admin cannot be demoted, deactivated or removed. An admin cannot
 | ADR-12 | Finance figures are computed from events and payments; the prototype's typed totals are not reproduced | Seed aggregate tables | A demo whose totals do not follow from its entries would be caught in the first session | — |
 | ADR-13 | Archived matters are read-only and a matter with open steps cannot be archived | Allow both | Keeps Σήμερα and the archive consistent without hidden steps | Users find it obstructive |
 | ADR-14 | No prefilled credentials; seeded users get `SEED_USER_PASSWORD` | Prefill as in the prototype | Security baseline applies to the demo | — |
+| ADR-15 | Two clocks: `FIXED_NOW` pins the business calendar only; expiry uses system time and audit retention uses database `now()` | One injectable clock for everything | Better Auth and the database trigger cannot see an injected clock; mixing them made a retention test turn red as real time passed (panel finding B2) | Better Auth accepts an injected clock |
+| ADR-16 | Only six Better Auth paths are routed; the rest of `/auth/*` answers 404 | Mount the catch-all and rely on library options | The library ships endpoints this product does not offer (sign-up, delete user, change email); an allow-list fails closed when the library grows | — |
+| ADR-17 | Absolute session lifetime of 7 days enforced in the session resolver | Idle timeout only | A session kept warm must still end; the library has no absolute cap | — |
+| ADR-18 | The last-admin guard is one function, `peopleService.assertNotLastAdmin` (T-23), called by `PATCH /users/:personId` and by `DELETE /users/:personId` (T-24, which depends on T-23) | Each route with its own check | The removal route sat in a different card from the guard, so the last admin could delete herself (panel finding B3) | — |
+| ADR-19 | Full scope stays in v1: GDPR tooling, legal pages, editors, week view, p95 and bundle budgets, Lighthouse, iCal feed | The proportionality cut recorded earlier the same day | User decision ruling 2026-12-14T18:12:24.692Z, which supersedes the cut | — |
+| ADR-20 | With mail disabled an invitation still creates the user; the operator sets the first password with the CLI | Refuse invitations without SMTP | Real colleagues must be able to get accounts on a demo that has no mail provider | SMTP is configured |
+| ADR-21 | The iCal feed is a per-user URL with a random token stored only as a hash, on a public route that answers 404 for anything it does not recognise; content is limited to step titles and matter codes | HTTP basic auth (Mac Calendar supports it, but the password would be the account password); one office-wide feed; signed expiring URLs (calendar clients cannot refresh them) | A subscription URL is the only thing calendar clients handle well; hashing, one-time display, rate limits, audit and instant revocation bound the damage of a leaked link | Real data: §11.4 item 10 |
+| ADR-22 | Lighthouse runs through `runLighthouse` in `e2e/lighthouse.mjs`, created in wave 1 with the sign-in page, and is proven by a Playwright test with its own AC id | A gate step only; creating the script in wave 0 | ac-trace reads test titles, not gate steps; in wave 0 there is no `/signin` to audit | — |
 
 ## 15. Risks and mitigations
 | Risk | Mitigation |
 |---|---|
 | Template content is wrong in law | Unreviewed notice on every seeded template; review is item 1 of §11.4; dates are labelled as proposals |
-| Design not seen by the user | Wave 1 is exactly the screens he needs to judge; wave 2 UI waits for his words |
-| Cost: 39.4 M tokens for an unpaid demo | Levers in §12.4; settle the commercial model before wave 2 |
+| Design not seen by the user, and the build no longer waits for his answer | Wave 1 is exactly the screens he needs to judge; the check is still held after wave 1 and his words are recorded; accepted by ruling 2026-12-14T18:12:24.692Z: a late objection reworks the UI of waves 1 and 2 |
+| No agreement on IP or running cost while about 40 M tokens are spent | Accepted by the user's decision (ruling 2026-12-14T18:12:24.692Z). The commercial and IP checkpoint is due before wave 2 starts (ruling 2026-12-14T18:08:23.996Z); only the user can hold that conversation with Maria |
+| Cost: 40.4 M tokens against a 15 M fallback | The user's words authorise the raises; each raise is reported to him with the amount and the reason |
 | Real data entered into the demo | `DEMO_MODE` notice on every page; §11.4 checklist; `.example` mail domains in the seed |
-| Better Auth API differs from what this spec names | T-6 verifies against current docs first; T-6 owns the only wave 1 migration slot if the auth tables need a correction |
+| A calendar-feed URL leaks | Token stored as a hash, shown once, revocable at once, rate-limited, every fetch audited, kept out of logs; content limited to titles and codes; warning in the panel |
+| The demo database is lost | Accepted by ruling 2026-12-14T18:08:23.947Z: re-seed. The restore drill is required before real data |
+| Better Auth API differs from what this spec names | T-6 verifies against current docs first; the allow-list is by exact path; T-6 owns the only wave 1 migration slot if the auth tables need a correction |
 | `/` or ⌘K behaves differently on a Greek Mac keyboard | Two independent triggers plus a button; the criteria simulate the Greek layout; one manual check on a Mac during the direction check |
-| Audit volume | Tens of users, hundreds of rows a day; indexed; 24-month purge |
-| Two domains must be same-site | Stated in §2.2 and in the deploy notes; the smoke test signs in through both hosts |
+| Audit volume, now including feed fetches (up to 12 an hour per user) | Indexed; 24-month purge; the viewer filters by action |
+| Two domains must be same-site | Stated in §2.2 and in the deploy notes |
 
 ## 16. Assumptions and exclusions
 **Assumptions**
 1. The demo runs on a VPS with two subdomains of one domain and the `storage` compose profile enabled.
-2. SMTP may be absent on the demo; password recovery and invitations then show the "contact your admin" path.
+2. SMTP may be absent on the demo; invitations then create users without mail and the operator sets passwords with the CLI.
 3. Opening date of a new matter is the day it is created.
 4. A step owner is always a user with login; external associates can author events and be listed on a matter, not own steps.
 5. VAT on recorded invoices defaults to 24 % and is stored per invoice.
 6. The user who logs an event may name another person as its author; the audit log keeps who entered it.
+7. Mac Calendar polls a subscribed feed no more often than every 5 minutes.
+
+**Deferred by a ruling still in force:** the backup restore drill with RPO 24 h and RTO 2 h (AC-OPS-2, ruling 2026-12-14T18:08:23.947Z); required before real client data.
 
 **Exclusions (v1)**
-Everything in fixed decision 7; multi-tenancy and sign-up; issuing, numbering or sending invoices; invoices per matter; editing event kinds; timeline full-text search; Greek public holidays and working-day offsets in templates; notifications and reminders by email; deleting a single matter (only whole-client deletion); malware scanning; encryption at rest inside the application (it is a hosting precondition, §11.4); automated backup tests in the gate; English UI; per-user visibility rules; drag-and-drop reordering.
+Fixed decision 7 except the iCal feed (AI, recording, court diary, KYC, client portal, dark theme, Dropbox API sync, mailbox integration); multi-tenancy and sign-up; issuing, numbering or sending invoices; invoices per matter; editing event kinds; timeline full-text search; Greek public holidays and working-day offsets in templates; notifications and reminders by email; deleting a single matter (only whole-client deletion); malware scanning; encryption at rest inside the application (a hosting precondition, §11.4); English UI; per-user visibility rules; drag-and-drop reordering; calendar feeds per matter or per office, and two-way calendar sync.
 
 ## 17. Environment variables
 All are listed in `.env.example` and passed explicitly to the service in `docker/compose.prod.yml`.
@@ -524,3 +579,4 @@ All are listed in `.env.example` and passed explicitly to the service in `docker
 | `DEMO_MODE`, `SEED_USER_PASSWORD` | api | demo notice, seed |
 | `FIXED_NOW` | api | tests only; refused in production |
 | `NEXT_PUBLIC_API_URL` (build time), `API_INTERNAL_URL`, `APP_VERSION` | web | API origin |
+| `WEB_PORT` | web (development only) | port of `pnpm dev`, default 3000; the api uses `PORT`, default 8080 |

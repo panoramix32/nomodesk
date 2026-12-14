@@ -14,14 +14,14 @@
 - `apps/api/src/config/` — zod environment schema, production refusals [T-5]
 - `apps/api/src/plugins/` — helmet, CORS, Origin check, body limit, rate limit, error handler, default-deny auth hook, swagger, jobs (pg-boss), health registry [T-5]
 - `apps/api/src/lib/` — clock, problem and AppError, `defineRoute`, audit recorder interface, pagination helpers [T-5]
-- `apps/api/src/db/` — `client.ts` (pool, `withTransaction`) [T-5]; `schema/` Drizzle tables, `migrate.ts` [T-2]
+- `apps/api/src/db/` — `client.ts` (pool, `withTransaction`) [T-5]; `schema/` Drizzle tables including `calendar_feeds`, `migrate.ts` [T-2]
 - `apps/api/src/migrate.ts`, `seed.ts` — CLI entrypoints built to `dist/migrate.js`, `dist/seed.js` [T-2, T-10]
 - `apps/api/src/cli/` — operator commands (`set-password`) [T-6]
 - `apps/api/src/modules/system/` — `/health`, `/config` [T-5]
-- `apps/api/src/modules/auth/` — Better Auth mount, session resolver, `/me`, `AuthAdmin`, cleanup job [T-6]
+- `apps/api/src/modules/auth/` — Better Auth behind a six-path allow-list, session resolver (12 h idle, 7 days absolute), `/me`, `AuthAdmin`, cleanup job [T-6]
 - `apps/api/src/modules/mail/` — mailer, capturing transport, Greek templates in `templates/el/` [T-6]
 - `apps/api/src/modules/audit/` — Postgres recorder, `GET /audit`, retention job [T-7]
-- `apps/api/src/modules/people/` — users and external associates: list [T-8], admin writes [T-23]
+- `apps/api/src/modules/people/` — users and external associates: list [T-8], admin writes and the last-admin guard `assertNotLastAdmin` [T-23]
 - `apps/api/src/modules/taxonomy/` — categories and procedure templates: lists [T-8], admin writes [T-23]
 - `apps/api/src/modules/practice/` — practice summary for the ready screen [T-8]
 - `apps/api/src/modules/clients/` — client list and card [T-8]; create, edit, duplicates [T-17]
@@ -32,6 +32,7 @@
 - `apps/api/src/modules/attachments/` — upload, download, delete, quota; `storage/` holds the `s3`, `fs` and `off` drivers [T-16]
 - `apps/api/src/modules/search/` — `GET /lookup` [T-17]
 - `apps/api/src/modules/calendar/` — `GET /calendar` [T-22]
+- `apps/api/src/modules/ical/` — per-user calendar feed: token create, status, revoke, public `.ics` route, `buildIcs` [T-30]
 - `apps/api/src/modules/finance/` — statement, recorded invoices, payments [T-22]
 - `apps/api/src/modules/privacy/` — client export and deletion, own-data export, user removal [T-24]
 - `apps/api/src/seed/` — seed runner; `data/` prototype data as typed constants; `steps/` ordered seed steps; `fixtures/` placeholder PDF and DOCX [T-10, T-16]
@@ -58,8 +59,8 @@
 - `apps/web/src/features/composer/` — `Composer`, `MatterPicker`, uploads with retry [T-19]
 - `apps/web/src/features/lookup/`, `new-client/` — palette and shortcuts, new-client form [T-20]
 - `apps/web/src/features/new-matter/` — category index, template choice, live preview [T-21]
-- `apps/web/src/features/calendar/`, `finance/`, `settings/`, `privacy/` — wave 3 features [T-25, T-26, T-27, T-28]
-- `apps/web/src/lib/` — `api` client instance, query client, keyboard helpers [T-4]
+- `apps/web/src/features/calendar/`, `finance/`, `settings/`, `privacy/` — wave 3 features; `calendar/` also holds the iCal subscription panel [T-25, T-26, T-27, T-28]
+- `apps/web/src/lib/` — `api` client instance, `usePublicConfig` (demo and mail flags from `GET /config`), query client, keyboard helpers [T-4]
 - `apps/web/src/i18n/` — next-intl request config and the namespace index [T-4]
 - `apps/web/src/middleware.ts` — nonce CSP [T-4]
 - `apps/web/src/nav.ts` — navigation registry and enabled items (integration file: T-4, then T-11, then T-25)
@@ -78,7 +79,7 @@
 - `e2e/playwright.config.ts`, `global-setup.ts`, `fixtures/` — built standalone web server plus API on the test database, fixed clock, migrate and seed, `signInAs`, axe helper; projects `chromium` and `webkit-smoke` [T-4, T-10]
 - `e2e/tests/` — tests-first journeys and `@a11y` checks with AC ids; test-engineer only
 - `e2e/regression/` — visual baselines and golden responses, added after the user accepts the screens
-- `e2e/lighthouse.mjs` — Lighthouse budget on `/signin` (gate step) [T-4]
+- `e2e/lighthouse.mjs` — `runLighthouse`, used by the Lighthouse acceptance test and by the gate step, auditing `/signin` [T-11]
 
 ## Infrastructure (Forge scaffold, completed by T-29)
 - `docker/` — Dockerfiles for api and web, Caddyfile, compose files for dev, test, prod and smoke, Garage config
