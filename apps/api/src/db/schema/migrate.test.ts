@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { describeMigrationError, MIGRATIONS_FOLDER, migrationClientConfig, timeoutMs } from "./migrate.js";
+import { describeMigrationError, MIGRATIONS_FOLDER, migrationClientConfig, timeoutMs } from "../migrate.js";
 
 describe("timeoutMs", () => {
   it("returns the fallback when the variable is unset or empty", () => {

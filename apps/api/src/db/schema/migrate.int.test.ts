@@ -2,7 +2,7 @@
 // test/setup): it migrates an empty schema, migrates it again, and exercises the constraints the SQL adds by hand.
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { runMigrations } from "./migrate.js";
+import { runMigrations } from "../migrate.js";
 
 const base = process.env.TEST_DATABASE_URL || "postgres://app:app@127.0.0.1:55432/app_test";
 const schema = `t2_migrate_${process.env.VITEST_POOL_ID ?? "1"}_${process.pid}`;
