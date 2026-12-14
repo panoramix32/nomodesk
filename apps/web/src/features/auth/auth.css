@@ -1,0 +1,197 @@
+/* Sign-in (S-WEB-1), password recovery (S-WEB-18) and the ready screen (S-WEB-2), after the selected prototype
+   (`.signin`, `.ready`). Unlayered: every rule names a class of these screens only. */
+
+/* The public layout's main: no content width or padding of its own (each page lays itself out). */
+.pub.wrap {
+  max-width: none;
+  padding: 0;
+  margin: 0;
+}
+
+/* S-WEB-1 */
+.signin {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+}
+.signin-l {
+  background: var(--color-ink);
+  color: var(--color-paper);
+  padding: 56px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+}
+.signin-l :focus-visible {
+  outline-color: var(--color-paper);
+}
+.signin-mark {
+  font-family: var(--font-serif);
+  font-size: 23px;
+  color: var(--color-paper);
+}
+.signin-l h1 {
+  color: var(--color-paper);
+  font-size: 38px;
+  max-width: 520px;
+  line-height: 1.2;
+}
+.signin-q {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  color: var(--color-on-ink-2);
+  max-width: 480px;
+  line-height: 1.6;
+  margin-top: 18px;
+}
+.signin-q + .signin-q {
+  margin-top: 12px;
+}
+.signin-r {
+  display: grid;
+  place-items: center;
+  padding: 32px;
+}
+.auth-form,
+.signin-r > form {
+  width: 100%;
+  max-width: 380px;
+}
+.signin .input {
+  height: 42px;
+}
+
+/* Shared by the auth forms */
+.auth-title {
+  margin-bottom: 6px;
+}
+.signin .auth-title {
+  font-size: var(--text-lg);
+}
+.auth-lead {
+  font-size: 13px;
+  color: var(--color-ink-2);
+  margin: 0 0 20px;
+}
+.auth-alert {
+  border-left: 3px solid var(--color-ox);
+  background: var(--color-ox-soft);
+  color: var(--color-ink);
+  padding: 10px 12px;
+  margin: 0 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.auth-done {
+  border-left: 3px solid var(--color-sage);
+  background: var(--color-sage-soft);
+  color: var(--color-ink);
+  padding: 10px 12px;
+  margin: 0 0 16px;
+  font-size: 14px;
+}
+.auth-submit {
+  width: 100%;
+  margin-top: 6px;
+}
+.auth-aside {
+  font-size: 13px;
+  color: var(--color-ink-2);
+  margin-top: 14px;
+}
+.auth-aside a {
+  display: inline-block;
+  padding: 4px 0;
+}
+
+/* S-WEB-18: one centred column on paper */
+.auth-card {
+  width: 100%;
+  max-width: 428px;
+  margin: 0 auto;
+  padding: 96px 24px 64px;
+}
+.auth-card .auth-title {
+  font-size: var(--text-xl);
+  margin-bottom: 10px;
+}
+.auth-card .auth-lead {
+  font-size: 14.5px;
+}
+
+/* S-WEB-2 */
+.ready {
+  max-width: 880px;
+  margin: 0 auto;
+  padding: 20px 0 32px;
+}
+.ready-lead {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  line-height: 1.55;
+  margin: 14px 0 0;
+  max-width: 720px;
+}
+.ready-cols {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+  margin: 28px 0;
+  padding: 0;
+  list-style: none;
+}
+.ready-panel {
+  background: var(--color-sheet);
+  border: 1px solid var(--color-rule);
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  font-size: var(--text-xs);
+  letter-spacing: 0.02em;
+  color: var(--color-ink-3);
+  font-weight: 600;
+}
+.ready-big {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: 40px;
+  line-height: 1;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--color-ink);
+  margin-bottom: 6px;
+}
+.ready-cta {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 819.98px) {
+  .signin {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+  .signin-l {
+    padding: 28px 22px;
+  }
+  .signin-l h1 {
+    font-size: 26px;
+  }
+  .signin-q {
+    display: none;
+  }
+  .signin-r {
+    padding: 40px 22px 56px;
+  }
+  .auth-card {
+    padding: 48px 16px 56px;
+  }
+  .ready {
+    padding: 8px 0 24px;
+  }
+  .ready-cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

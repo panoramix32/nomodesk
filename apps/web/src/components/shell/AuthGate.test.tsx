@@ -8,7 +8,7 @@ import { server } from "../../../test/setup/server";
 import { AuthGate, signInUrl } from "./AuthGate";
 
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("next/navigation", () => ({ useRouter: () => router, usePathname: () => "/today" }));
 
 const me = {
   person: {
@@ -62,5 +62,12 @@ describe("AuthGate", () => {
     renderWithProviders(<AuthGate>inside</AuthGate>);
     expect(await screen.findByRole("button", { name: messages.errors.retry })).toBeInTheDocument();
     expect(screen.queryByText("inside")).toBeNull();
+    expect(screen.getByRole("main")).toContainElement(screen.getByRole("button", { name: messages.errors.retry }));
+  });
+
+  it("shows the loading state inside the main landmark", () => {
+    server.use(http.get(`${API_URL}/me`, () => new Promise<never>(() => {})));
+    renderWithProviders(<AuthGate>inside</AuthGate>);
+    expect(screen.getByRole("main")).toContainElement(screen.getByTestId("skeleton"));
   });
 });
