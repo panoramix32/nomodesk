@@ -8,7 +8,8 @@ import styles from "./client.module.css";
 
 export interface FolderCardProps {
   matter: ClientMatterSummary;
-  today: string;
+  /** The business date from the API; undefined while it is unknown. */
+  today: string | undefined;
   /** Name of the matter's lead, when known. */
   leadName: string | undefined;
 }

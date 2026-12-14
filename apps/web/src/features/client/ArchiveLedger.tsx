@@ -2,13 +2,13 @@
 import { formatDate, type ClientMatterSummary } from "@nomodesk/shared";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { Ledger } from "@/components/ui";
+import { EmptyState, Ledger } from "@/components/ui";
 import styles from "./client.module.css";
 
 /** Archived matters, newest closing first, as a ruled table (it scrolls inside its own wrapper on small screens). */
 export function ArchiveLedger({ matters }: { matters: ClientMatterSummary[] }) {
   const t = useTranslations("client.archive");
-  if (matters.length === 0) return <p className="muted">{t("empty")}</p>;
+  if (matters.length === 0) return <EmptyState>{t("empty")}</EmptyState>;
   return (
     <Ledger
       caption={t("caption")}

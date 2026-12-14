@@ -6,8 +6,8 @@ import styles from "./register.module.css";
 
 export interface DueTextProps {
   dueOn: string | null;
-  /** The business date the due date is compared with. */
-  today: string;
+  /** The business date (from the API) the due date is compared with. Unknown: the plain date is written, with no overdue, today or tomorrow claim. */
+  today: string | undefined;
   /** Write the overdue date with its year (the client card's sentence); lists use the short form. */
   fullDate?: boolean;
 }
@@ -16,6 +16,7 @@ export interface DueTextProps {
 export function DueText({ dueOn, today, fullDate = false }: DueTextProps) {
   const t = useTranslations("register.due");
   if (!dueOn) return <span>—</span>;
+  if (today === undefined) return <span>{formatDate(dueOn)}</span>;
   const kind = dueKind(dueOn, today);
   if (kind === "late") {
     return <span className={styles.late}>{t("late", { date: fullDate ? formatDate(dueOn) : formatDateShort(dueOn) })}</span>;

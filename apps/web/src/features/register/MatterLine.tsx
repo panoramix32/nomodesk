@@ -8,7 +8,8 @@ import styles from "./register.module.css";
 
 export interface MatterLineProps {
   line: RegisterLine;
-  today: string;
+  /** The business date from the API; undefined while it is unknown (no date-relative wording then). */
+  today: string | undefined;
   /** Category grouping: the client name goes above the title. */
   showClient: boolean;
 }

@@ -5,6 +5,10 @@
   gap: 36px;
 }
 
+.kicker {
+  min-height: 1.4em;
+}
+
 .index {
   position: sticky;
   top: 86px;

@@ -6,7 +6,7 @@ import styles from "./client.module.css";
 
 export interface ClientSummaryProps {
   card: ClientCardResponse;
-  today: string;
+  today: string | undefined;
 }
 
 /** The status sentence: counts, the latest entry over all matters, and the earliest open dated step. */

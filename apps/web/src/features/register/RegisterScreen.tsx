@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { EmptyState, QueryBoundary, ToggleGroup } from "@/components/ui";
+import { BusinessDateNotice } from "./BusinessDateNotice";
 import { MatterLine } from "./MatterLine";
 import { RegisterIndex } from "./RegisterIndex";
 import { useBusinessDate, useOfficeToday, useRegister } from "./queries";
@@ -24,10 +25,11 @@ export function RegisterScreen() {
     <>
       <div className="ph">
         <div>
-          <div className="kicker">
-            {formatDateLong(today)}
+          {/* The line keeps its height while the business date is unknown, so nothing below it jumps. */}
+          <div className={`kicker ${styles.kicker}`}>
             {office.data ? (
               <>
+                {formatDateLong(office.data.date)}
                 {" · "}
                 <Link href="/today">
                   {t("kicker.steps", { today: office.data.today.length, late: office.data.overdue.length })}
@@ -47,6 +49,7 @@ export function RegisterScreen() {
           ]}
         />
       </div>
+      <BusinessDateNotice />
       <QueryBoundary query={query}>
         {(data) => (
           <div className={styles.reg}>
@@ -61,7 +64,7 @@ export function RegisterScreen() {
   );
 }
 
-function RegisterBody({ data, today, filtered }: { data: RegisterResponse; today: string; filtered: boolean }) {
+function RegisterBody({ data, today, filtered }: { data: RegisterResponse; today: string | undefined; filtered: boolean }) {
   const t = useTranslations("register");
   const byClient = data.groupBy === "client";
   return (
@@ -86,7 +89,7 @@ function RegisterBody({ data, today, filtered }: { data: RegisterResponse; today
   );
 }
 
-function GroupBlock({ group, byClient, today }: { group: RegisterGroup; byClient: boolean; today: string }) {
+function GroupBlock({ group, byClient, today }: { group: RegisterGroup; byClient: boolean; today: string | undefined }) {
   const t = useTranslations("register");
   return (
     <section className={styles.cblock}>

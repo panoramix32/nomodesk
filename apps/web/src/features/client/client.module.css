@@ -31,10 +31,6 @@
   max-width: 880px;
   overflow-wrap: anywhere;
 }
-.late {
-  color: var(--color-ox);
-  font-weight: 700;
-}
 
 .cgrid {
   display: grid;
@@ -46,9 +42,6 @@
 }
 .archiveTitle {
   margin: 24px 0 12px;
-}
-.noActive {
-  margin-bottom: 14px;
 }
 
 .folder {
