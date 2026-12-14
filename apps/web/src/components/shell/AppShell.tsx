@@ -39,6 +39,17 @@ export function AppShell({ children, enabled = ENABLED_NAV }: AppShellProps) {
           <Link className="mark" href="/today">
             {t("appName")}
           </Link>
+          {/* Before the navigation it controls, so on a narrow screen the tab order is button, links, account items. */}
+          {items.length > 0 ? (
+            <Button
+              className="menu-btn"
+              aria-expanded={open}
+              aria-controls={menuId}
+              onClick={() => setOpenFor(open ? null : pathname)}
+            >
+              {t("nav.menu")}
+            </Button>
+          ) : null}
           {items.length > 0 ? (
             <>
               <nav className="topnav" id={menuId} aria-label={t("nav.label")} data-open={open ? "true" : "false"}>
@@ -60,16 +71,6 @@ export function AppShell({ children, enabled = ENABLED_NAV }: AppShellProps) {
           <div className="hdr-end">
             <HeaderEnd />
           </div>
-          {items.length > 0 ? (
-            <Button
-              className="menu-btn"
-              aria-expanded={open}
-              aria-controls={menuId}
-              onClick={() => setOpenFor(open ? null : pathname)}
-            >
-              {t("nav.menu")}
-            </Button>
-          ) : null}
         </div>
       </header>
       <ShellNotices />

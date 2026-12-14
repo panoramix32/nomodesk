@@ -1,8 +1,10 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { configHandler, meHandler } from "@/features/auth/testing";
 import { messages } from "@/i18n/messages";
 import { renderWithProviders } from "../../../test/setup/render";
+import { server } from "../../../test/setup/server";
 import { AppShell } from "./AppShell";
 
 const navigation = vi.hoisted(() => ({ pathname: "/register/x" }));
@@ -11,6 +13,10 @@ vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }));
 const ALL = ["today", "register", "calendar", "finance", "settings"] as const;
 
 describe("AppShell", () => {
+  beforeEach(() => {
+    server.use(meHandler(), configHandler());
+  });
+
   it("lists the enabled destinations in the design's order and marks the current one", () => {
     navigation.pathname = "/register/x";
     renderWithProviders(<AppShell enabled={[...ALL].reverse()}>content</AppShell>);

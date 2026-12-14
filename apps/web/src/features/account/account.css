@@ -1,0 +1,70 @@
+/* S-WEB-17, my account: built from the existing page head, panels and form fields (SPEC §13, no new visual language).
+   Unlayered: every rule names a class of this screen only. */
+
+.acct-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px 28px;
+  align-items: start;
+  max-width: 960px;
+}
+.acct-section {
+  background: var(--color-sheet);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px 20px;
+  min-width: 0;
+}
+.acct-section h2 {
+  margin-bottom: 4px;
+}
+.acct-form {
+  max-width: 380px;
+}
+.acct-lead {
+  font-size: 13px;
+  color: var(--color-ink-2);
+  margin: 0 0 16px;
+}
+.acct-dl {
+  margin: 0;
+}
+.acct-dl > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--color-rule);
+}
+.acct-dl dt {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-ink-3);
+  padding-top: 2px;
+}
+.acct-dl dd {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.acct-status {
+  margin-top: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-sage);
+}
+.acct-status:empty {
+  margin: 0;
+}
+
+@media (max-width: 819.98px) {
+  .acct-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .acct-dl > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}

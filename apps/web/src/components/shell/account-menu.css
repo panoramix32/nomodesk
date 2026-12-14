@@ -1,0 +1,149 @@
+/* Account menu, the account part of the narrow-screen "Menu" panel, and the demo notice (T-11). Unlayered on purpose:
+   these rules only name classes of their own, plus the narrow-screen override of `.hdr-end` from shell.css. */
+
+.acct-menu {
+  position: relative;
+}
+.acct-trigger {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.acct-trigger .me {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--color-ink);
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-ink);
+  background: var(--color-paper);
+}
+.acct-trigger:hover .me,
+.acct-trigger[aria-expanded="true"] .me {
+  background: var(--color-tint);
+}
+.acct-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  min-width: 240px;
+  background: var(--color-sheet);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-overlay);
+  padding: 6px 0;
+  z-index: var(--z-palette);
+}
+.acct-pop[hidden] {
+  display: none;
+}
+.acct-who {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 16px 10px;
+  border-bottom: 1px solid var(--color-rule);
+  margin-bottom: 4px;
+}
+.acct-name {
+  font-family: var(--font-serif);
+  font-size: 16px;
+}
+.acct-mail {
+  font-size: 13px;
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.acct-pop ul,
+.mmenu ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.acct-pop a,
+.acct-pop button,
+.mmenu a,
+.mmenu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  font-weight: 550;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.acct-pop a:hover,
+.acct-pop button:hover,
+.mmenu a:hover,
+.mmenu button:hover {
+  background: var(--color-tint);
+  color: var(--color-ink);
+}
+.acct-pop a:focus-visible,
+.acct-pop button:focus-visible,
+.mmenu a:focus-visible,
+.mmenu button:focus-visible {
+  outline-offset: -3px;
+}
+
+/* The narrow-screen block exists only inside the open "Menu" panel. */
+.mmenu {
+  display: none;
+}
+
+.shell-notices {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 14px 28px 0;
+}
+.shell-notices .notice {
+  margin: 0;
+}
+
+@media (max-width: 819.98px) {
+  /* The children of the header end become items of the header row, so the account block can take a full-width line
+     of its own under the navigation. */
+  .hdr-end {
+    display: contents;
+  }
+  .acct-menu {
+    display: none;
+  }
+  .topnav[data-open="true"] ~ .hdr-end .mmenu {
+    display: block;
+    order: 5;
+    width: 100%;
+    border-top: 1px solid var(--color-rule-strong);
+    padding: 6px 0 8px;
+  }
+  .mmenu-who {
+    padding: 4px 12px 6px;
+    font-size: 13px;
+    color: var(--color-ink-3);
+  }
+  .mmenu a,
+  .mmenu button {
+    min-height: 44px;
+    padding: 0 12px;
+    border-left: 3px solid transparent;
+  }
+  .mmenu a[aria-current="page"] {
+    border-left-color: var(--color-ox);
+  }
+  .shell-notices {
+    padding: 10px 14px 0;
+  }
+}
