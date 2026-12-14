@@ -4,7 +4,7 @@
 # .git and host node_modules out of the context).
 # Base image pinned to an exact version + index digest (verified with `docker buildx imagetools inspect`).
 # Dependabot (docker ecosystem, directory /docker) proposes bumps; keep both FROM lines identical.
-FROM node:24.22.0-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS base
+FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS base
 # corepack provisions the exact pnpm version from package.json "packageManager".
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 TURBO_TELEMETRY_DISABLED=1
 RUN corepack enable
@@ -29,7 +29,7 @@ RUN pnpm turbo run build --filter=@app/api
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     pnpm --filter=@app/api deploy --prod --legacy --store-dir /pnpm/store /prod/api
 
-FROM node:24.22.0-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS runner
+FROM node:26.15.0-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS runner
 # HOST=0.0.0.0: Fastify listens on localhost by default -> the container healthcheck passes but Caddy gets 502.
 # The API must read HOST and PORT from env (stack-api: `app.listen({ host: env.HOST, port: env.PORT })`).
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080
