@@ -58,7 +58,7 @@
       },
       "T-2": {
         "fails": 1,
-        "status": "todo",
+        "status": "done",
         "attempts": [
           {
             "at": "2026-12-14T19:34:43.140Z",
@@ -66,7 +66,16 @@
             "hypothesis": "reproduced: card check refuses 2 of 22 files; cause: the builder co-located migrate.test.ts and migrate.int.test.ts next to src/db/migrate.ts, but the card scope names that file exactly, so its sibling tests fall outside; fix: move both tests under apps/api/src/db/schema/ (in scope) and update imports"
           }
         ],
-        "review": null
+        "review": {
+          "result": "pass",
+          "at": "2026-12-14T19:37:16.041Z"
+        },
+        "merge": {
+          "branch": "worktree-agent-a8000df1f991a0020",
+          "sha": "6ad360fea2f495e0cdf8c92ef4fcd3e5cef4cd36",
+          "at": "2026-12-14T19:37:17.725Z",
+          "files": 22
+        }
       }
     },
     "testRepairs": {},
@@ -102,5 +111,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T19:34:43.140Z"
+  "updatedAt": "2026-12-14T19:37:17.725Z"
 }
