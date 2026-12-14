@@ -3,7 +3,7 @@ import type { TodayAction } from "@nomodesk/shared";
 import { formatMinutes } from "@nomodesk/shared";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import type { MouseEvent, ReactNode } from "react";
+import { useRef, type MouseEvent, type ReactNode } from "react";
 import { Button, Checkbox, WhoBadge } from "@/components/ui";
 import { describeDue } from "./due";
 import { useQuickFailures } from "./failures";
@@ -34,7 +34,8 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
   const t = useTranslations("today.row");
   const quick = useQuickTime();
   const complete = useCompleteStep();
-  const { failures, dismiss } = useQuickFailures(action.id);
+  const { groups: failures, dismiss } = useQuickFailures(action.id);
+  const rowRef = useRef<HTMLDivElement>(null);
   const due = describeDue(action.dueOn, today);
 
   const log = (minutes: 15 | 30) => (event: MouseEvent<HTMLButtonElement>) => {
@@ -45,6 +46,22 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
         // The button keeps focus: a keyboard user can press it again for the next quarter hour.
         onSettled: () => {
           if (button.isConnected) button.focus();
+        },
+      },
+    );
+  };
+
+  const retry = (button: HTMLButtonElement, minutes: 15 | 30, entryId: string | undefined) => {
+    if (!entryId) return;
+    quick.mutate(
+      { actionId: action.id, minutes, retryOf: entryId },
+      {
+        // A pending retry is disabled (focus drops to the page); afterwards focus returns to the retry control, or to the
+        // matching quick button when a successful retry removed the alert.
+        onSettled: () => {
+          if (document.activeElement !== document.body && button.isConnected) return;
+          const target = button.isConnected ? button : rowRef.current?.querySelector<HTMLElement>(`[data-testid="quick-${minutes}"]`);
+          target?.focus();
         },
       },
     );
@@ -68,7 +85,7 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
   const clientLabel = action.clientShortName ?? action.clientName;
 
   return (
-    <div className="td-row">
+    <div className="td-row" ref={rowRef}>
       <Checkbox
         aria-label={t("complete", { title: action.title })}
         checked={false}
@@ -112,7 +129,16 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
         </div>
         {failures.map((failure) => (
           <div key={failure.minutes} role="alert" className="td-fail">
-            <span>{t("unrecorded", { minutes: formatMinutes(failure.minutes * failure.count) })}</span>
+            <span>{t("unrecorded", { minutes: formatMinutes(failure.totalMinutes) })}</span>
+            <Button
+              variant="link"
+              size="sm"
+              disabled={failure.retryEntry === null}
+              aria-label={t("retryLabel", { minutes: formatMinutes(failure.minutes) })}
+              onClick={(event) => retry(event.currentTarget, failure.minutes, failure.retryEntry?.id)}
+            >
+              {t("retry")}
+            </Button>
             <Button variant="link" size="sm" onClick={() => dismiss(failure.minutes)}>
               {t("dismissFailure")}
             </Button>

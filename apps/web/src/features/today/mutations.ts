@@ -13,7 +13,12 @@ import { quickFailuresOf } from "./failures";
 import { useFreshEntry } from "./fresh";
 import { findCachedStepTitle } from "./queries";
 
-type QuickVariables = { actionId: string; minutes: 15 | 30 };
+type QuickVariables = {
+  actionId: string;
+  minutes: 15 | 30;
+  /** Id of the failure entry this request retries: it is removed on success and kept (not duplicated) on failure. */
+  retryOf?: string;
+};
 type CompleteVariables = {
   actionId: string;
   /** Runs as soon as the server accepted the completion, before the lists are refetched and the row disappears. */
@@ -28,8 +33,11 @@ export function useQuickTime(): UseMutationResult<QuickTimeResponse, ApiError, Q
   const { markFresh } = useFreshEntry();
   return useMutation<QuickTimeResponse, ApiError, QuickVariables>({
     mutationFn: ({ actionId, minutes }) => api.request("actionQuickTime", { params: { actionId }, body: { minutes } }),
-    onSuccess: (answer, { actionId, minutes }) => {
-      quickFailuresOf(queryClient).succeed(actionId, minutes);
+    onMutate: ({ actionId, retryOf }) => {
+      if (retryOf) quickFailuresOf(queryClient).setRetrying(actionId, retryOf, true);
+    },
+    onSuccess: (answer, { actionId, minutes, retryOf }) => {
+      if (retryOf) quickFailuresOf(queryClient).resolve(actionId, retryOf);
       markFresh(answer.eventId);
       const title = findCachedStepTitle(queryClient, actionId);
       const message = title
@@ -39,7 +47,11 @@ export function useQuickTime(): UseMutationResult<QuickTimeResponse, ApiError, Q
       announce(message);
     },
     // The failure is kept on the row (see failures.ts); a toast would be replaced by the next one.
-    onError: (_error, { actionId, minutes }) => quickFailuresOf(queryClient).fail(actionId, minutes),
+    onError: (_error, { actionId, minutes, retryOf }) => {
+      const store = quickFailuresOf(queryClient);
+      if (retryOf) store.setRetrying(actionId, retryOf, false);
+      else store.fail(actionId, minutes);
+    },
     // A step changed: Σήμερα, the matter pages and the register read it, so everything cached is refreshed.
     onSettled: () => queryClient.invalidateQueries(),
   });

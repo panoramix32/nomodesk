@@ -11,48 +11,131 @@ vi.mock("next/navigation", async () => (await import("../../../test/fixtures/rou
 
 const TITLE = "Τελικό σχέδιο σύμβασης εκτελούντος — εργαστήριο αναλύσεων";
 
-describe("step row failures", () => {
-  it("keeps a failed +15′ on the row after a later click succeeds, and drops it when the same amount is recorded", async () => {
-    installDemoApi();
-    const path = `${API}/actions/${ids.action(actionByTitle(TITLE).id)}/quick-time`;
-    let calls = 0;
-    server.use(
-      http.post(path, () => {
-        calls += 1;
-        return calls === 1 ? HttpResponse.json({ code: "internal" }, { status: 500 }) : undefined;
-      }),
-    );
-    await renderRoute("/today");
-    const quick15 = await screen.findByRole("button", { name: `Καταγραφή 15 λεπτών: ${TITLE}` });
-    const quick30 = screen.getByRole("button", { name: `Καταγραφή 30 λεπτών: ${TITLE}` });
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+}
 
+type Outcome = "fail" | "ok";
+const failure = () => HttpResponse.json({ code: "internal" }, { status: 500 });
+
+/** The quick-time endpoint of the step, answering each call as the test decides; calls are numbered from 0. */
+function scriptQuickTime(outcomes: Array<Outcome | ReturnType<typeof deferred<Outcome>>>) {
+  const path = `${API}/actions/${ids.action(actionByTitle(TITLE).id)}/quick-time`;
+  const state = { calls: 0 };
+  server.use(
+    http.post(path, async () => {
+      const outcome = outcomes[state.calls] ?? "ok";
+      state.calls += 1;
+      const settled = typeof outcome === "string" ? outcome : await outcome.promise;
+      return settled === "fail" ? failure() : undefined;
+    }),
+  );
+  return state;
+}
+
+const quickButton = (minutes: 15 | 30) => screen.findByRole("button", { name: `Καταγραφή ${minutes} λεπτών: ${TITLE}` });
+
+describe("step row failures", () => {
+  it.each([
+    ["the failing request answers first", true],
+    ["the succeeding request answers first", false],
+  ])("keeps the alert for 15′ when two overlapping clicks end with one failure (%s)", async (_name, failFirst) => {
+    installDemoApi();
+    const gates = [deferred<Outcome>(), deferred<Outcome>()];
+    const state = scriptQuickTime(gates);
+    await renderRoute("/today");
+    const quick15 = await quickButton(15);
     await userEvent.click(quick15);
+    await userEvent.click(quick15);
+    await waitFor(() => expect(state.calls).toBe(2));
+
+    if (failFirst) {
+      gates[0].resolve("fail");
+      await screen.findByRole("alert");
+      gates[1].resolve("ok");
+    } else {
+      gates[1].resolve("ok");
+      await waitFor(() => expect(screen.getByText("καταγράφηκαν 15′ σήμερα")).toBeInTheDocument());
+      gates[0].resolve("fail");
+    }
+    await waitFor(() => expect(screen.getByText("καταγράφηκαν 15′ σήμερα")).toBeInTheDocument());
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("15′");
+  });
 
-    // A second click of another amount succeeds: its toast must not hide the failure.
-    await userEvent.click(quick30);
-    await waitFor(() => expect(screen.getByText("καταγράφηκαν 30′ σήμερα")).toBeInTheDocument());
+  it("does not clear a failure when an ordinary +15′ click later succeeds", async () => {
+    installDemoApi();
+    scriptQuickTime(["fail", "ok"]);
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    await screen.findByRole("alert");
+    await userEvent.click(await quickButton(15));
+    await waitFor(() => expect(screen.getByText("καταγράφηκαν 15′ σήμερα")).toBeInTheDocument());
     expect(screen.getByRole("alert")).toHaveTextContent("15′");
+  });
 
-    // The same amount recorded later clears its own failure.
-    await userEvent.click(quick15);
+  it("shows every failed amount of one row, summed per amount, and lets the user dismiss them", async () => {
+    installDemoApi();
+    scriptQuickTime(["fail", "fail", "fail"]);
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    await userEvent.click(await quickButton(15));
+    await userEvent.click(await quickButton(30));
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(2));
+    const texts = screen.getAllByRole("alert").map((a) => a.textContent ?? "");
+    expect(texts[0]).toContain("30′");
+    expect(texts[1]).toContain("30′");
+
+    await userEvent.click(within(screen.getAllByRole("alert")[0] as HTMLElement).getByRole("button", { name: "Κλείσιμο" }));
+    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(1));
+  });
+
+  it("removes the entry when its own retry succeeds and the refetch shows the recorded minutes", async () => {
+    installDemoApi();
+    scriptQuickTime(["fail", "ok"]);
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    const alert = await screen.findByRole("alert");
+    await userEvent.click(within(alert).getByRole("button", { name: /Δοκιμή ξανά.*15′/ }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByText("καταγράφηκαν 15′ σήμερα")).toBeInTheDocument();
+  });
+
+  it("keeps one entry, still visible, when its retry fails again, and allows another retry", async () => {
+    installDemoApi();
+    scriptQuickTime(["fail", "fail", "ok"]);
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    const retry = () => within(screen.getByRole("alert")).getByRole("button", { name: /Δοκιμή ξανά.*15′/ });
+    await screen.findByRole("alert");
+    await userEvent.click(retry());
+    await waitFor(() => expect(within(screen.getByRole("alert")).getByRole("button", { name: /Δοκιμή ξανά/ })).toBeEnabled());
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert")).toHaveTextContent("15′");
+    expect(screen.getByRole("alert")).not.toHaveTextContent("30′");
+
+    await userEvent.click(retry());
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
-  it("shows every failed amount of one row and lets the user dismiss them", async () => {
+  it("sends a retry once while it is pending and does not take focus when the alert appears", async () => {
     installDemoApi();
-    const path = `${API}/actions/${ids.action(actionByTitle(TITLE).id)}/quick-time`;
-    server.use(http.post(path, () => HttpResponse.json({ code: "internal" }, { status: 500 })));
+    const gate = deferred<Outcome>();
+    const state = scriptQuickTime(["fail", gate]);
     await renderRoute("/today");
-    await userEvent.click(await screen.findByRole("button", { name: `Καταγραφή 15 λεπτών: ${TITLE}` }));
-    await screen.findByRole("alert");
-    await userEvent.click(screen.getByRole("button", { name: `Καταγραφή 30 λεπτών: ${TITLE}` }));
-    await waitFor(() => expect(screen.getAllByRole("alert").map((a) => a.textContent).join(" ")).toMatch(/15′.*30′|30′.*15′/));
-
-    const alerts = screen.getAllByRole("alert");
-    await userEvent.click(within(alerts[0] as HTMLElement).getByRole("button", { name: "Κλείσιμο" }));
-    await waitFor(() => expect(screen.getAllByRole("alert")).toHaveLength(1));
+    const quick15 = await quickButton(15);
+    await userEvent.click(quick15);
+    const alert = await screen.findByRole("alert");
+    expect(document.activeElement).toBe(quick15);
+    const retry = within(alert).getByRole("button", { name: /Δοκιμή ξανά.*15′/ });
+    await userEvent.click(retry);
+    await userEvent.click(retry);
+    expect(state.calls).toBe(2);
+    gate.resolve("ok");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(state.calls).toBe(2);
   });
 });
 
