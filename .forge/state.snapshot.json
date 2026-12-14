@@ -332,6 +332,70 @@
           "at": "2026-12-14T23:40:32.154Z",
           "files": 41
         }
+      },
+      "T-8": {
+        "fails": 0,
+        "status": "done",
+        "attempts": [],
+        "review": {
+          "result": "pass",
+          "at": "2026-12-14T23:41:17.796Z"
+        },
+        "merge": {
+          "branch": "worktree-agent-a35ab5c3a53a00239",
+          "sha": "9cb10d82d58c81993c19e7acf7d06ebe3304eb01",
+          "at": "2026-12-14T23:41:19.744Z",
+          "files": 25
+        }
+      },
+      "T-12": {
+        "fails": 2,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-14T23:41:34.066Z",
+            "hypothesis": "by code reading (reviewer, not reproduced at runtime): (1) a failed quick-time request is shown only as a single-slot transient toast that the next toast overwrites, so lost billable time can go unseen; fix: persistent inline error on the row until dismissed or retried; (2) focus move after completing a step sits in a per-call mutate onSuccess that never runs because the hook onSettled refetch unmounts the row first; fix: move focus before the refetch, with a focus assertion test that reproduces it first"
+          },
+          {
+            "at": "2026-12-14T23:46:54.867Z",
+            "hypothesis": "by reviewer analysis: with two overlapping +15 clicks, click 1 fails and click 2 succeeds, succeed(actionId, minutes) clears the failure although only 15 minutes were recorded; cause: clearing keyed on amount cannot tell a retry from a concurrent click; fix: no implicit clearing at all - a failure is cleared only by its own explicit retry control succeeding or by the user dismissing it; reproduce first with an overlapping-requests test"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-14T23:46:54.799Z",
+          "summary": "VERDICT: FAIL"
+        }
+      },
+      "T-13": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-14T23:49:49.571Z",
+            "hypothesis": "by code reading (reviewer): useBusinessDate() returns todayInAthens(new Date()) while GET /today loads or has failed, so the kicker date and overdue wording come from the browser clock, against SPEC 2.5; cause: fallback added for a missing business date in the register and client-card responses; fix: no browser clock - date-dependent wording renders only once the API date is known, plain neutral dates otherwise, and a visible notice when the call failed"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-14T23:49:49.492Z",
+          "summary": "VERDICT: FAIL"
+        }
+      },
+      "T-10": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-14T23:51:04.285Z",
+            "hypothesis": "by code reading (reviewer): with --reset the only guard against deleting real data is DEMO_MODE=true, which .env.example ships as true; the not-empty check runs only without --reset; fix: a second, data-based guard - reset refuses unless every existing login and client email is on a reserved fictional domain, plus a test-database name guard in e2e global setup"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-14T23:51:04.219Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {},
@@ -367,5 +431,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T23:40:32.154Z"
+  "updatedAt": "2026-12-14T23:51:04.285Z"
 }
