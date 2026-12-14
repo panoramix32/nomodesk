@@ -27,9 +27,19 @@
   },
   "build": {
     "maxParallel": 3,
-    "wave": null,
+    "wave": 0,
     "allowedTestEdits": [],
-    "waves": {},
+    "waves": {
+      "0": {
+        "status": "tests",
+        "startSha": "b7d1a3ab2996318a20b30b4566bbcfcee2b393e7",
+        "testsSha": null,
+        "sha": null,
+        "startedAt": "2026-12-14T19:06:09.110Z",
+        "committedAt": null,
+        "doneAt": null
+      }
+    },
     "cards": {},
     "testRepairs": {},
     "worktreeCleanup": [],
@@ -64,5 +74,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T19:05:53.279Z"
+  "updatedAt": "2026-12-14T19:06:09.113Z"
 }
