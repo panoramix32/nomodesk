@@ -23,11 +23,17 @@
   "ci": {
     "mode": "github",
     "approval": "ενεργοποιήσε τη λειτουργία CI του Forge",
-    "runs": {}
+    "runs": {
+      "04b426fdd235e34f9ec3e432abef5f9d2926c668": {
+        "result": "fail",
+        "url": "https://github.com/panoramix32/nomodesk/actions/runs/49412814705",
+        "at": "2026-12-14T22:55:58.479Z"
+      }
+    }
   },
   "build": {
     "maxParallel": 3,
-    "wave": 0,
+    "wave": 1,
     "allowedTestEdits": [],
     "waves": {
       "0": {
@@ -45,6 +51,15 @@
           "wrongReason": [],
           "note": "no tests-first files"
         }
+      },
+      "1": {
+        "status": "tests",
+        "startSha": "04b426fdd235e34f9ec3e432abef5f9d2926c668",
+        "testsSha": null,
+        "sha": null,
+        "startedAt": "2026-12-14T22:49:29.848Z",
+        "committedAt": null,
+        "doneAt": null
       }
     },
     "cards": {
@@ -180,5 +195,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T22:33:23.758Z"
+  "updatedAt": "2026-12-14T22:55:58.482Z"
 }
