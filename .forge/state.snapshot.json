@@ -10,13 +10,15 @@
   "version": "0.0.0",
   "gates": {
     "define": "approved",
-    "design": "pending",
+    "design": "approved",
     "spec": "pending",
     "release": "pending"
   },
   "design": {
-    "selected": {},
-    "locked": false
+    "selected": {
+      "web": "B+C"
+    },
+    "locked": true
   },
   "ci": {
     "mode": "off",
@@ -53,5 +55,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T16:34:04.747Z"
+  "updatedAt": "2026-12-14T17:24:33.210Z"
 }

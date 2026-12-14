@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nomodesk · Επιλογή A · Cornerstone</title>
+<style>
+:root{
+  --bg:#F4F6F9;--surface:#FFFFFF;--surface-2:#F8FAFC;--border:#D5DCE4;--border-strong:#7D8999;
+  --text:#16202B;--muted:#4D5968;--subtle:#5F6B7A;
+  --nav:#13253B;--nav-text:#E8EEF5;--nav-muted:#A7B4C4;--nav-active:#21405F;
+  --accent:#1D5BA8;--accent-hover:#164A8A;--accent-soft:#E7F0FA;--on-accent:#FFFFFF;
+  --danger:#B3261E;--danger-soft:#FCEBEA;--warn:#7A4E00;--warn-soft:#FFF3D6;--ok:#17734A;--ok-soft:#E4F4EC;
+  --focus:#1D5BA8;
+  --r-sm:6px;--r:8px;--r-lg:12px;
+  --sh-1:0 1px 2px rgba(16,32,48,.06),0 1px 3px rgba(16,32,48,.08);--sh-2:0 8px 24px rgba(16,32,48,.16);
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Noto Sans","Helvetica Neue",Arial,sans-serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:15px/1.5 var(--font);color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:-999px;top:8px;background:#fff;padding:8px 12px;z-index:100}.skip:focus{left:8px}
+h1,h2,h3{margin:0;line-height:1.25}
+h1{font-size:24px;font-weight:650}h2{font-size:17px;font-weight:650}h3{font-size:15px;font-weight:650}
+.muted{color:var(--muted)}.small{font-size:13px}.num{font-variant-numeric:tabular-nums}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 14px;border-radius:var(--r);border:1px solid var(--border-strong);background:var(--surface);cursor:pointer;font-weight:550;font-size:14px;white-space:nowrap}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.btn.primary:hover{background:var(--accent-hover)}
+.btn.ghost{border-color:transparent;background:transparent}.btn.sm{min-height:28px;padding:0 10px;font-size:13px}
+.btn svg{width:16px;height:16px}
+.ico{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* layout */
+.shell{display:grid;grid-template-columns:240px 1fr;min-height:100vh;background:linear-gradient(to right,var(--nav) 240px,transparent 240px)}
+.side{background:var(--nav);color:var(--nav-text);display:flex;flex-direction:column;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;padding:18px 18px 14px;font-weight:700;font-size:17px;letter-spacing:.2px}
+.brand .mk{width:30px;height:30px;border-radius:7px;background:#2F6DB8;display:grid;place-items:center;color:#fff;font-weight:800}
+.side nav{padding:6px 10px;display:flex;flex-direction:column;gap:2px}
+.side nav a{display:flex;align-items:center;gap:12px;color:var(--nav-text);padding:9px 10px;border-radius:var(--r-sm);font-size:14.5px}
+.side nav a:hover{background:#1B3350;text-decoration:none}
+.side nav a[aria-current=page]{background:var(--nav-active);box-shadow:inset 3px 0 0 #6FA6E6}
+.side nav .cnt{margin-left:auto;background:#2F6DB8;color:#fff;border-radius:10px;font-size:12px;padding:0 7px;font-weight:650}
+.side .foot{margin-top:auto;padding:14px 18px;font-size:12.5px;color:var(--nav-muted);border-top:1px solid #22395A}
+.main{min-width:0;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:12px;padding:12px 28px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
+.search{flex:1;max-width:520px;position:relative}
+.search input{width:100%;height:38px;border:1px solid var(--border-strong);border-radius:var(--r);padding:0 12px 0 36px;background:var(--surface-2)}
+.search .ico{position:absolute;left:11px;top:10px;color:var(--muted)}
+.sresults{position:absolute;top:42px;left:0;right:0;background:#fff;border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--sh-2);z-index:20;max-height:360px;overflow:auto}
+.sresults a{display:block;padding:9px 12px;color:var(--text);border-bottom:1px solid var(--border)}.sresults a:hover{background:var(--accent-soft);text-decoration:none}
+.avatar{width:32px;height:32px;border-radius:50%;background:#DCE6F2;color:#143B66;display:grid;place-items:center;font-weight:700;font-size:12.5px;flex:none}
+.avatar.sm{width:26px;height:26px;font-size:11px}.avatar.ext{background:#EFE9DF;color:#5B4220}
+.menu-btn{display:none}
+.page{padding:24px 28px 48px;max-width:1280px;width:100%}
+.ph{display:flex;align-items:flex-start;gap:16px;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap}
+.crumbs{font-size:13px;color:var(--muted);margin-bottom:6px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);box-shadow:var(--sh-1)}
+.card-h{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--border);gap:10px}
+.card-b{padding:16px 18px}
+.grid{display:grid;gap:16px}.grid>*{min-width:0}
+.g4{grid-template-columns:repeat(4,1fr)}.g2{grid-template-columns:1.4fr 1fr}.g2e{grid-template-columns:1fr 1fr}.g31{grid-template-columns:2fr 1fr}
+.kpi{padding:16px 18px}.kpi .v{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}.kpi .l{font-size:13px;color:var(--muted)}
+.kpi.alert .v{color:var(--danger)}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+.tag.cat{background:var(--accent-soft);border-color:#C9DBF0;color:#16467F}
+.tag.danger{background:var(--danger-soft);border-color:#F2C4C0;color:var(--danger)}
+.tag.warn{background:var(--warn-soft);border-color:#EED9A6;color:var(--warn)}
+.tag.ok{background:var(--ok-soft);border-color:#BFE3CF;color:var(--ok)}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th{text-align:left;font-weight:600;font-size:12.5px;color:var(--muted);padding:10px 14px;border-bottom:1px solid var(--border);background:var(--surface-2);white-space:nowrap}
+.tbl td{padding:11px 14px;border-bottom:1px solid var(--border);vertical-align:top}
+.tbl tr:last-child td{border-bottom:0}
+.tbl tr.click{cursor:pointer}.tbl tr.click:hover td{background:#F2F7FD}
+.tbl .r{text-align:right}
+.tw{overflow-x:auto}
+.list{list-style:none;margin:0;padding:0}
+.item{display:flex;gap:12px;padding:12px 18px;border-bottom:1px solid var(--border);align-items:flex-start}
+.item:last-child{border-bottom:0}
+.item .body{flex:1;min-width:0}
+.item .t{font-weight:600}
+.item .meta{font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px}
+.chk{width:22px;height:22px;border:2px solid var(--border-strong);border-radius:6px;background:#fff;cursor:pointer;flex:none;margin-top:1px;display:grid;place-items:center}
+.chk:hover{border-color:var(--accent)}.chk[aria-checked=true]{background:var(--ok);border-color:var(--ok)}
+.chk[aria-checked=true]::after{content:"";width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px)}
+.done .t{text-decoration:line-through;color:var(--muted)}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:18px;overflow-x:auto}
+.tabs button{border:0;background:none;padding:10px 14px;font-weight:600;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;font-size:14px}
+.tabs button[aria-selected=true]{color:var(--accent);border-bottom-color:var(--accent)}
+.seg{display:inline-flex;border:1px solid var(--border-strong);border-radius:var(--r);overflow:hidden}
+.seg button{border:0;background:#fff;padding:6px 12px;cursor:pointer;font-size:13.5px;font-weight:550}
+.seg button[aria-pressed=true]{background:var(--accent);color:#fff}
+.tl{list-style:none;margin:0;padding:0 0 0 4px}
+.tl li{position:relative;padding:0 0 18px 26px}
+.tl li::before{content:"";position:absolute;left:5px;top:8px;bottom:-6px;width:2px;background:var(--border)}
+.tl li:last-child::before{display:none}
+.tl li::after{content:"";position:absolute;left:0;top:5px;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid var(--accent)}
+.tl .h{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:13px;color:var(--muted)}
+.tl .h b{color:var(--text);font-weight:600}
+.tl p{margin:4px 0 6px}
+.file{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:3px 9px;border:1px solid var(--border);border-radius:var(--r-sm);background:var(--surface-2);margin:2px 6px 2px 0;color:var(--text)}
+.file .ico{width:15px;height:15px}
+.chain{font-size:12px;color:var(--muted)}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:14px}
+.field label{font-size:13px;font-weight:600}
+.field input,.field select,.field textarea{border:1px solid var(--border-strong);border-radius:var(--r);padding:8px 10px;background:#fff;min-height:38px}
+.field textarea{min-height:110px;resize:vertical}
+.hint{font-size:12.5px;color:var(--muted)}
+.row{display:flex;gap:12px;flex-wrap:wrap}.row>.field{flex:1;min-width:120px}
+.modal-wrap{position:fixed;inset:0;background:rgba(15,25,38,.45);display:flex;align-items:flex-start;justify-content:center;padding:48px 16px;z-index:50;overflow:auto}
+.modal{background:#fff;border-radius:var(--r-lg);box-shadow:var(--sh-2);width:100%;max-width:640px}
+.modal .card-b{padding:18px 20px}
+.mfoot{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--border);background:var(--surface-2);border-radius:0 0 var(--r-lg) var(--r-lg)}
+.welcome{border-left:4px solid var(--accent)}
+.welcome ol{margin:8px 0 0;padding-left:0;list-style:none;display:grid;gap:6px}
+.welcome li{display:flex;gap:10px;align-items:center}
+.welcome li .n{width:22px;height:22px;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:700;font-size:12px;display:grid;place-items:center}
+.welcome li.ok .n{background:var(--ok);color:#fff}
+/* calendar */
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--border);border-left:1px solid var(--border)}
+.cal .dh{padding:8px;font-size:12.5px;font-weight:600;color:var(--muted);background:var(--surface-2);border-right:1px solid var(--border);border-bottom:1px solid var(--border)}
+.cal .d{min-height:112px;padding:6px;border-right:1px solid var(--border);border-bottom:1px solid var(--border);background:#fff}
+.cal .d.out{background:var(--surface-2)}.cal .d.out .dn{color:#8995A3}
+.cal .dn{font-size:13px;font-weight:600;margin-bottom:4px}
+.cal .d.today .dn{background:var(--accent);color:#fff;border-radius:50%;width:24px;height:24px;display:grid;place-items:center}
+.ev{display:block;font-size:12px;padding:2px 6px;border-radius:4px;margin-bottom:3px;background:var(--accent-soft);color:#16467F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border:0;width:100%;text-align:left;cursor:pointer}
+.ev.dl{background:var(--danger-soft);color:var(--danger);font-weight:600}
+.ev.done{background:#EEF1F4;color:var(--muted)}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.week .col{background:#fff;border:1px solid var(--border);border-radius:var(--r);min-height:320px}
+.week .col h3{font-size:13px;padding:8px 10px;border-bottom:1px solid var(--border);background:var(--surface-2);border-radius:var(--r) var(--r) 0 0}
+.week .col.today h3{background:var(--accent);color:#fff}
+.week .col .in{padding:8px}
+.week .ev{white-space:normal}
+.agenda{display:none}
+.bars{display:flex;align-items:flex-end;gap:14px;height:180px;padding:10px 0 0}
+.bars .b{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+.bars .b i{display:block;width:100%;max-width:56px;background:var(--accent);border-radius:4px 4px 0 0}
+.bars .b.cur i{background:repeating-linear-gradient(135deg,var(--accent),var(--accent) 6px,#4E82C4 6px,#4E82C4 12px)}
+.bars .b span{font-size:12px;color:var(--muted)}.bars .b b{font-size:12.5px;font-variant-numeric:tabular-nums}
+.dl-list dt{font-size:12.5px;color:var(--muted)}.dl-list dd{margin:0 0 10px;font-weight:550}
+.signin{min-height:100vh;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,#13253B 0 42%,var(--bg) 42%)}
+.signin .card{width:100%;max-width:420px;padding:28px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#16202B;color:#fff;padding:10px 16px;border-radius:var(--r);opacity:0;transition:.2s;z-index:90;font-size:14px;pointer-events:none;max-width:90vw}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.badge-opt{position:fixed;right:12px;bottom:12px;z-index:95;background:#fff;border:1px solid var(--border-strong);color:var(--text);font:600 11.5px/1 var(--font);padding:6px 9px;border-radius:6px;pointer-events:none;box-shadow:var(--sh-1)}
+@media (max-width:1100px){.g4{grid-template-columns:repeat(2,1fr)}.g2,.g31,.g2e{grid-template-columns:1fr}}
+@media (max-width:760px){
+  .shell{grid-template-columns:1fr;background:none}
+  .item{flex-wrap:wrap}.item>div:last-child{flex-direction:row!important;width:100%;justify-content:flex-start;padding-left:34px;align-items:center!important}
+  .side{position:fixed;left:0;top:0;bottom:0;width:270px;z-index:60;transform:translateX(-100%);transition:transform .2s}
+  .side.open{transform:none;box-shadow:var(--sh-2)}
+  .scrim{position:fixed;inset:0;background:rgba(15,25,38,.45);z-index:55}
+  .menu-btn{display:inline-flex}
+  .top{padding:10px 14px;gap:8px}
+  .top .newlbl{display:none}
+  .page{padding:16px 14px 64px}
+  h1{font-size:21px}
+  .hide-sm{display:none}
+  .cal,.week{display:none}.agenda{display:block}
+  .item{padding:12px 14px}
+  .tbl td,.tbl th{padding:9px 10px}
+  .badge-opt{left:auto;right:10px;bottom:10px}
+  .bars{gap:6px}.bars .b{min-width:0}.bars .b b{font-size:10.5px}
+  .modal-wrap{padding:0}.modal{border-radius:0;min-height:100vh}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Μετάβαση στο περιεχόμενο</a>
+<div id="app"></div>
+<div class="badge-opt" aria-hidden="true">A · Cornerstone</div>
+<script>
+/* ===== Nomodesk shared seed data + helpers (inlined into every option at build) ===== */
+var TODAY = '2026-12-14';
+var ME = 'MT';
+var DATA = {
+  office: { name: 'Θεοδωρίδου & Συνεργάτες', offices: ['Γραφείο Κέντρου (Τσιμισκή 48)', 'Γραφείο Καλαμαριάς (Κομνηνών 12)'] },
+  users: [
+    { id: 'MT', name: 'Μαρία Θεοδωρίδου', ini: 'ΜΘ', role: 'Εταίρος', admin: true, office: 'Κέντρο', rate: 150, email: 'maria@theodoridou-law.example' },
+    { id: 'NP', name: 'Νίκος Παπαδάκης', ini: 'ΝΠ', role: 'Δικηγόρος', office: 'Κέντρο', rate: 110, email: 'n.papadakis@theodoridou-law.example' },
+    { id: 'ES', name: 'Ελένη Σαββίδου', ini: 'ΕΣ', role: 'Δικηγόρος', office: 'Καλαμαριά', rate: 110, email: 'e.savvidou@theodoridou-law.example' },
+    { id: 'AP', name: 'Άννα Πετρίδου', ini: 'ΑΠ', role: 'Δικηγόρος', office: 'Καλαμαριά', rate: 110, email: 'a.petridou@theodoridou-law.example' },
+    { id: 'TL', name: 'Θοδωρής Λαζαρίδης', ini: 'ΘΛ', role: 'Ασκούμενος δικηγόρος', office: 'Κέντρο', rate: 60, email: 't.lazaridis@theodoridou-law.example' },
+    { id: 'KM', name: 'Κατερίνα Μπέη', ini: 'ΚΜ', role: 'Γραμματεία', office: 'Καλαμαριά', rate: 0, email: 'k.bei@theodoridou-law.example' }
+  ],
+  externals: [
+    { id: 'x1', name: 'Σοφία Καραγιάννη', role: 'Δικαστική επιμελήτρια, Ιωάννινα' },
+    { id: 'x2', name: 'Δημήτρης Αλεξίου', role: 'Συνεργάτης δικηγόρος, Αθήνα' },
+    { id: 'x3', name: 'Χρυσούλα Δαμιανίδου', role: 'Συμβολαιογράφος Θεσσαλονίκης' },
+    { id: 'x4', name: 'Λάμπρος Βαφειάδης', role: 'Τοπογράφος μηχανικός' },
+    { id: 'x5', name: 'Ιωάννης Μαυρίδης', role: 'Δικαστικός επιμελητής Θεσσαλονίκης' }
+  ],
+  categories: [
+    { id: 'enoch', name: 'Ενοχικό', group: 'Αστικό' },
+    { id: 'empr', name: 'Εμπράγματο', group: 'Αστικό' },
+    { id: 'klir', name: 'Κληρονομικό', group: 'Αστικό' },
+    { id: 'oik', name: 'Οικογενειακό', group: 'Αστικό' },
+    { id: 'etair', name: 'Εταιρικό', group: 'Εμπορικό' },
+    { id: 'pnevm', name: 'Πνευματική ιδιοκτησία', group: 'Εμπορικό' },
+    { id: 'gdpr', name: 'Προστασία δεδομένων', group: 'Εμπορικό' },
+    { id: 'erg', name: 'Εργατικό', group: 'Εργατικό & κοινωνική ασφάλιση' },
+    { id: 'dioik', name: 'Διοικητικό', group: 'Δημόσιο' },
+    { id: 'dsymv', name: 'Δημόσιες συμβάσεις', group: 'Δημόσιο' },
+    { id: 'foro', name: 'Φορολογικό', group: 'Δημόσιο' },
+    { id: 'ektel', name: 'Αναγκαστική εκτέλεση', group: 'Δικονομικό' },
+    { id: 'poin', name: 'Ποινικό οικονομικό', group: 'Δικονομικό' }
+  ],
+  templates: [
+    { id: 't1', cat: 'klir', name: 'Αποδοχή κληρονομιάς', steps: ['Πιστοποιητικά θανάτου και πλησιεστέρων συγγενών', 'Πιστοποιητικό μη δημοσίευσης διαθήκης', 'Δήλωση φόρου κληρονομιάς (myPROPERTY)', 'Ενημέρωση πελάτη για υπογραφή', 'Πράξη αποδοχής στον συμβολαιογράφο', 'Καταχώριση στο Κτηματολόγιο'] },
+    { id: 't2', cat: 'klir', name: 'Δημοσίευση διαθήκης', steps: ['Αίτηση δημοσίευσης', 'Πρακτικό δημοσίευσης', 'Κήρυξη κυρίας (αν ιδιόγραφη)'] },
+    { id: 't3', cat: 'empr', name: 'Έλεγχος τίτλων ακινήτου', steps: ['Παραλαβή τίτλων πωλητή', 'Έρευνα στο Κτηματολογικό Γραφείο', 'Πιστοποιητικό βαρών και διεκδικήσεων', 'Γνωμάτευση τίτλων'] },
+    { id: 't4', cat: 'enoch', name: 'Εξώδικη καταγγελία σύμβασης', steps: ['Γνωμοδότηση', 'Σύνταξη εξωδίκου', 'Επίδοση', 'Απάντηση και διαπραγμάτευση'] },
+    { id: 't5', cat: 'etair', name: 'Αύξηση μετοχικού κεφαλαίου Α.Ε.', steps: ['Πρόσκληση Γ.Σ.', 'Απόφαση Γ.Σ.', 'Βεβαίωση καταβολής', 'Καταχώριση στο ΓΕΜΗ'] },
+    { id: 't6', cat: 'dsymv', name: 'Προδικαστική προσφυγή (ΑΕΠΠ)', steps: ['Κατάθεση προσφυγής', 'Απόψεις αναθέτουσας', 'Υπόμνημα', 'Εξέταση', 'Απόφαση'] },
+    { id: 't7', cat: 'dioik', name: 'Ενδικοφανής προσφυγή', steps: ['Παραλαβή πράξης', 'Σύνταξη προσφυγής', 'Κατάθεση εντός προθεσμίας', 'Παρακολούθηση απόφασης'] },
+    { id: 't8', cat: 'ektel', name: 'Διαταγή πληρωμής και εκτέλεση', steps: ['Αίτηση διαταγής', 'Έκδοση', 'Επίδοση με επιταγή', 'Προθεσμία ανακοπής', 'Κατάσχεση'] },
+    { id: 't9', cat: 'gdpr', name: 'Συμμόρφωση GDPR', steps: ['Χαρτογράφηση επεξεργασιών', 'Συμβάσεις εκτελούντων', 'Πολιτικές', 'Εκπαίδευση προσωπικού'] }
+  ],
+  clients: [
+    { id: 'c1', name: 'Βορειοελλαδική Τυποποίηση Τροφίμων Α.Ε.', short: 'ΒΟΡΤΥΠ', type: 'Νομικό πρόσωπο', afm: '099812473', city: 'Σίνδος', contact: 'Αντώνης Ζαφειρίου, Οικονομικός Διευθυντής', phone: '2310 795 410', email: 'a.zafeiriou@vortyp.example', dropbox: 'Πελάτες/ΒΟΡΤΥΠ', since: '2019' },
+    { id: 'c2', name: 'Κωνσταντίνος Ραφαηλίδης', short: 'Ραφαηλίδης', type: 'Φυσικό πρόσωπο', afm: '051284903', city: 'Πολίχνη', contact: 'Ο ίδιος', phone: '697 412 3086', email: 'k.rafailidis@mail.example', dropbox: 'Πελάτες/Ραφαηλίδης Κ', since: '2026' },
+    { id: 'c3', name: 'ΤΕΧΝΟΔΟΜΗ ΒΟΡΕΙΟΥ Α.Τ.Ε.', short: 'Τεχνοδομή', type: 'Νομικό πρόσωπο', afm: '094517720', city: 'Θεσσαλονίκη', contact: 'Ηλίας Κοντός, Υπεύθυνος διαγωνισμών', phone: '2310 442 905', email: 'tenders@technodomi.example', dropbox: 'Πελάτες/Τεχνοδομή', since: '2021' },
+    { id: 'c4', name: 'Ιατρικό Κέντρο Καλαμαριάς Ι.Κ.Ε.', short: 'Ιατρ. Κέντρο Καλαμαριάς', type: 'Νομικό πρόσωπο', afm: '801334612', city: 'Καλαμαριά', contact: 'Δρ Βασιλική Ορφανού, Διαχειρίστρια', phone: '2310 418 220', email: 'admin@iatrikokalamarias.example', dropbox: 'Πελάτες/Ιατρικό Καλαμαριάς', since: '2023' },
+    { id: 'c5', name: 'Ελαιουργική Χαλκιδικής Α.Ε.', short: 'Ελαιουργική', type: 'Νομικό πρόσωπο', afm: '998207451', city: 'Πολύγυρος', contact: 'Μιχάλης Σιδηρόπουλος, Πρόεδρος Δ.Σ.', phone: '23710 22 418', email: 'info@elaiourgiki.example', dropbox: 'Πελάτες/Ελαιουργική', since: '2022' },
+    { id: 'c6', name: 'Χαράλαμπος και Ειρήνη Κουτσογιάννη', short: 'Κουτσογιάννη', type: 'Φυσικά πρόσωπα', afm: '063118450', city: 'Θεσσαλονίκη', contact: 'Ειρήνη Κουτσογιάννη', phone: '694 228 7713', email: 'eirini.k@mail.example', dropbox: 'Πελάτες/Κουτσογιάννη', since: '2026' },
+    { id: 'c7', name: 'Nordwind Logistics GmbH', short: 'Nordwind', type: 'Αλλοδαπό νομικό πρόσωπο', afm: '—', city: 'Αμβούργο', contact: 'Katrin Vogel, Head of Legal', phone: '+49 40 3800 1150', email: 'legal@nordwind.example', dropbox: 'Πελάτες/Nordwind', since: '2026' },
+    { id: 'c8', name: 'ΑΡΓΩ Ξενοδοχειακή Μ.Ε.Π.Ε.', short: 'ΑΡΓΩ', type: 'Νομικό πρόσωπο', afm: '997640218', city: 'Νέα Καλλικράτεια', contact: 'Στέφανος Αργυρίου, Διαχειριστής', phone: '23990 41 200', email: 'office@argohotel.example', dropbox: 'Πελάτες/ΑΡΓΩ', since: '2020' },
+    { id: 'c9', name: 'Αναστασία Μιχαηλίδου', short: 'Μιχαηλίδου', type: 'Φυσικό πρόσωπο', afm: '042990175', city: 'Θεσσαλονίκη', contact: 'Η ίδια', phone: '693 551 0402', email: 'a.michailidou@mail.example', dropbox: 'Πελάτες/Μιχαηλίδου Α', since: '2024' },
+    { id: 'c10', name: 'Ευστάθιος Τσολάκης', short: 'Τσολάκης', type: 'Φυσικό πρόσωπο', afm: '038271604', city: 'Εύοσμος', contact: 'Ο ίδιος', phone: '697 300 1944', email: 'e.tsolakis@mail.example', dropbox: 'Πελάτες/Τσολάκης Ε', since: '2025' },
+    { id: 'c11', name: 'Ευρωμεταλλική Κατασκευαστική Ο.Ε.', short: 'Ευρωμεταλλική', type: 'Νομικό πρόσωπο', afm: '082245901', city: 'Καλοχώρι', contact: 'Πέτρος Γαλανός, Διαχειριστής', phone: '2310 752 118', email: 'p.galanos@eurometal.example', dropbox: 'Πελάτες/Ευρωμεταλλική', since: '2026' }
+  ],
+  matters: [
+    { id: 'm1', code: 'Φ-2026/041', client: 'c1', cat: 'enoch', tpl: 't4', title: 'Καταγγελία σύμβασης αποκλειστικής διανομής — Ηπειρωτική Διανομή Ο.Ε.', status: 'active', lead: 'MT', opened: '2026-11-12', people: ['MT', 'NP', 'TL', 'x1'], counter: 'Ηπειρωτική Διανομή Ο.Ε. (πληρ. Ευάγγελος Ρίζος, δικηγόρος Ιωαννίνων)', dropbox: 'Πελάτες/ΒΟΡΤΥΠ/2026-041 Διανομή Ηπείρου' },
+    { id: 'm2', code: 'Φ-2026/057', client: 'c1', cat: 'etair', tpl: 't5', title: 'Αύξηση μετοχικού κεφαλαίου κατά €400.000 και τροποποίηση καταστατικού', status: 'active', lead: 'ES', opened: '2026-11-20', people: ['ES', 'TL', 'KM'], dropbox: 'Πελάτες/ΒΟΡΤΥΠ/2026-057 ΑΜΚ' },
+    { id: 'm3', code: 'Φ-2025/112', client: 'c1', cat: 'erg', title: 'Αξιώσεις πρώην πωλητή μετά από καταγγελία σύμβασης εργασίας', status: 'archived', lead: 'AP', opened: '2025-10-02', closed: '2026-06-30', people: ['AP', 'MT'], dropbox: 'Πελάτες/ΒΟΡΤΥΠ/2025-112 Εργατική' },
+    { id: 'm4', code: 'Φ-2024/088', client: 'c1', cat: 'enoch', title: 'Μίσθωση αποθήκης Σίνδου — σύνταξη και διαπραγμάτευση', status: 'archived', lead: 'MT', opened: '2024-05-14', closed: '2024-07-10', people: ['MT'], dropbox: 'Πελάτες/ΒΟΡΤΥΠ/2024-088 Μίσθωση' },
+    { id: 'm5', code: 'Φ-2026/033', client: 'c2', cat: 'klir', tpl: 't1', title: 'Αποδοχή κληρονομιάς — ακίνητα Πολίχνης και Καλαμαριάς', status: 'active', lead: 'MT', opened: '2026-09-22', people: ['MT', 'NP', 'TL', 'x3'], dropbox: 'Πελάτες/Ραφαηλίδης Κ/2026-033 Κληρονομιά' },
+    { id: 'm6', code: 'Φ-2026/062', client: 'c2', cat: 'empr', title: 'Διόρθωση αρχικής κτηματολογικής εγγραφής — αγροτεμάχιο Λαγκαδά', status: 'active', lead: 'NP', opened: '2026-11-28', people: ['NP', 'TL', 'x4'], dropbox: 'Πελάτες/Ραφαηλίδης Κ/2026-062 Κτηματολόγιο' },
+    { id: 'm7', code: 'Φ-2026/049', client: 'c3', cat: 'dsymv', tpl: 't6', title: 'Προδικαστική προσφυγή στην ΑΕΠΠ — διαγωνισμός οδοποιίας Π.Ε. Σερρών', status: 'active', lead: 'ES', opened: '2026-11-26', people: ['ES', 'MT'], dropbox: 'Πελάτες/Τεχνοδομή/2026-049 ΑΕΠΠ' },
+    { id: 'm8', code: 'Φ-2025/097', client: 'c3', cat: 'dsymv', title: 'Γνωμοδότηση επί όρων διακήρυξης — ανάπλαση κεντρικής πλατείας', status: 'archived', lead: 'ES', opened: '2025-09-08', closed: '2025-09-30', people: ['ES'], dropbox: 'Πελάτες/Τεχνοδομή/2025-097 Γνωμοδότηση' },
+    { id: 'm9', code: 'Φ-2026/051', client: 'c4', cat: 'gdpr', tpl: 't9', title: 'Συμμόρφωση GDPR — συμβάσεις εκτελούντων και πολιτική διατήρησης', status: 'active', lead: 'MT', opened: '2026-11-04', people: ['MT', 'AP'], dropbox: 'Πελάτες/Ιατρικό Καλαμαριάς/2026-051 GDPR' },
+    { id: 'm10', code: 'Φ-2026/018', client: 'c4', cat: 'enoch', title: 'Χρηματοδοτική μίσθωση ιατρικού εξοπλισμού — έλεγχος σύμβασης', status: 'archived', lead: 'MT', opened: '2026-03-02', closed: '2026-05-15', people: ['MT'], dropbox: 'Πελάτες/Ιατρικό Καλαμαριάς/2026-018 Leasing' },
+    { id: 'm11', code: 'Φ-2026/059', client: 'c5', cat: 'dioik', tpl: 't7', title: 'Ενδικοφανής προσφυγή κατά πράξης επιβολής προστίμου €8.000', status: 'active', lead: 'NP', opened: '2026-11-30', people: ['NP', 'KM'], dropbox: 'Πελάτες/Ελαιουργική/2026-059 Πρόστιμο' },
+    { id: 'm12', code: 'Φ-2026/024', client: 'c5', cat: 'erg', title: 'Κανονισμός εργασίας και συμβάσεις εποχικού προσωπικού', status: 'active', lead: 'AP', opened: '2026-04-08', people: ['AP'], dropbox: 'Πελάτες/Ελαιουργική/2026-024 Κανονισμός' },
+    { id: 'm13', code: 'Φ-2026/064', client: 'c6', cat: 'empr', tpl: 't3', title: 'Αγορά διαμερίσματος στην Τούμπα — έλεγχος τίτλων', status: 'active', lead: 'NP', opened: '2026-12-08', people: ['NP', 'TL'], dropbox: 'Πελάτες/Κουτσογιάννη/2026-064 Τούμπα' },
+    { id: 'm14', code: 'Φ-2026/045', client: 'c7', cat: 'etair', title: 'Εγκατάσταση υποκαταστήματος αλλοδαπής εταιρείας στην Ελλάδα', status: 'active', lead: 'MT', opened: '2026-11-16', people: ['MT', 'KM', 'x2'], dropbox: 'Πελάτες/Nordwind/2026-045 Υποκατάστημα' },
+    { id: 'm15', code: 'Φ-2026/038', client: 'c8', cat: 'ektel', tpl: 't8', title: 'Είσπραξη απαίτησης €18.740 — διαταγή πληρωμής και επιταγή', status: 'active', lead: 'AP', opened: '2026-10-14', people: ['AP', 'KM', 'x5'], dropbox: 'Πελάτες/ΑΡΓΩ/2026-038 Διαταγή' },
+    { id: 'm16', code: 'Φ-2026/061', client: 'c9', cat: 'enoch', title: 'Εξώδικη όχληση μισθωτή καταστήματος — καθυστέρηση μισθωμάτων', status: 'active', lead: 'NP', opened: '2026-12-02', people: ['NP', 'x5'], dropbox: 'Πελάτες/Μιχαηλίδου Α/2026-061 Μίσθωση' },
+    { id: 'm17', code: 'Φ-2025/071', client: 'c10', cat: 'klir', tpl: 't2', title: 'Δημοσίευση ιδιόγραφης διαθήκης και κήρυξη κυρίας', status: 'archived', lead: 'MT', opened: '2025-06-10', closed: '2025-11-21', people: ['MT', 'TL'], dropbox: 'Πελάτες/Τσολάκης Ε/2025-071 Διαθήκη' },
+    { id: 'm18', code: 'Φ-2026/066', client: 'c11', cat: 'enoch', title: 'Γνωμοδότηση για ρήτρα αναπροσαρμογής τιμών σε σύμβαση προμήθειας', status: 'active', lead: 'MT', opened: '2026-12-09', people: ['MT', 'TL'], dropbox: 'Πελάτες/Ευρωμεταλλική/2026-066 Γνωμοδότηση' }
+  ],
+  events: [
+    { id: 'e1', m: 'm1', d: '2026-11-18', from: '11:00', to: '12:30', by: 'MT', kind: 'Συνάντηση', bill: true, note: 'Συνάντηση στα γραφεία του πελάτη στη Σίνδο με τον κ. Ζαφειρίου. Οι καθυστερήσεις πληρωμών της Ηπειρωτικής Διανομής ξεπερνούν τις 90 ημέρες σε 4 τιμολόγια (σύνολο €86.420). Ζητούν εκτίμηση για καταγγελία χωρίς αποζημίωση πελατείας.', files: [{ n: 'Καρτέλα υπολοίπων Ηπειρωτικής.xlsx', dbx: true }] },
+    { id: 'e2', m: 'm1', d: '2026-11-24', from: '09:00', to: '13:00', by: 'MT', kind: 'Γνωμοδότηση', bill: true, note: 'Γνωμοδότηση προς το Δ.Σ.: το άρθρο 14.2 της σύμβασης επιτρέπει καταγγελία για σπουδαίο λόγο. Ισχυρή βάση λόγω επανειλημμένων καθυστερήσεων· κίνδυνος αξίωσης αποζημίωσης πελατείας χαμηλός έως μέτριος.', files: [{ n: 'Γνωμοδότηση ΒΟΡΤΥΠ 24-11-2026.pdf' }] },
+    { id: 'e3', m: 'm1', d: '2026-12-01', from: '10:00', to: '12:30', by: 'MT', kind: 'Σύνταξη εγγράφου', bill: true, note: 'Σύνταξη εξώδικης καταγγελίας της σύμβασης αποκλειστικής διανομής, με προθεσμία 30 ημερών για επιστροφή των εμπορευμάτων σε παρακαταθήκη.', files: [{ n: 'Εξώδικο καταγγελίας v3.docx' }] },
+    { id: 'e4', m: 'm1', d: '2026-12-03', by: 'x1', kind: 'Επίδοση', bill: false, note: 'Επίδοση της εξώδικης καταγγελίας στην έδρα της Ηπειρωτικής Διανομής Ο.Ε. στα Ιωάννινα. Έκθεση επίδοσης αρ. 4812Β/03-12-2026.', files: [{ n: 'Έκθεση επίδοσης 4812Β.pdf', dbx: true }] },
+    { id: 'e5', m: 'm1', d: '2026-12-11', from: '14:00', to: '14:20', by: 'NP', kind: 'Παραλαβή εγγράφου', bill: true, note: 'Παραλάβαμε αντεξώδικο (επίδοση 10/12). Αμφισβητούν τον σπουδαίο λόγο και ζητούν αποζημίωση πελατείας €120.000.', files: [{ n: 'Αντεξώδικο Ηπειρωτικής 10-12-2026.pdf', dbx: true }] },
+    { id: 'e6', m: 'm1', d: '2026-12-14', from: '09:20', to: '09:50', by: 'MT', kind: 'Τηλεφωνική επικοινωνία', bill: true, note: 'Τηλ. με Ζαφειρίου για το αντεξώδικο. Η εταιρεία δέχεται συμβιβασμό έως 31/01 εφόσον επιστραφούν τα εμπορεύματα παρακαταθήκης. Ετοιμάζουμε σχέδιο απάντησης.', files: [] },
+    { id: 'e7', m: 'm2', d: '2026-11-27', from: '10:00', to: '11:30', by: 'ES', kind: 'Σύνταξη εγγράφου', bill: true, note: 'Σχέδιο πρόσκλησης έκτακτης Γ.Σ. και τροποποίησης άρθρου 5 του καταστατικού (αύξηση κατά €400.000 με καταβολή μετρητών).', files: [{ n: 'Πρόσκληση ΓΣ.docx' }] },
+    { id: 'e8', m: 'm2', d: '2026-12-09', from: '12:00', to: '13:00', by: 'ES', kind: 'Συνάντηση', bill: true, note: 'Έκτακτη Γ.Σ. στα γραφεία της εταιρείας. Η αύξηση εγκρίθηκε παμψηφεί.', files: [] },
+    { id: 'e9', m: 'm2', d: '2026-12-10', from: '09:30', to: '10:45', by: 'TL', kind: 'Επίσκεψη σε υπηρεσία', bill: true, note: 'Υπηρεσία ΓΕΜΗ του Επιμελητηρίου: έλεγχος δικαιολογητικών. Λείπει βεβαίωση τράπεζας για την καταβολή του κεφαλαίου.', files: [] },
+    { id: 'e10', m: 'm3', d: '2025-10-06', by: 'AP', kind: 'Παραλαβή εγγράφου', bill: true, from: '10:00', to: '10:30', note: 'Επιδόθηκε αγωγή του πρώην πωλητή για αποδοχές υπερημερίας και αποζημίωση απόλυσης.', files: [{ n: 'Αγωγή πωλητή.pdf', dbx: true }] },
+    { id: 'e11', m: 'm3', d: '2026-03-12', by: 'AP', kind: 'Κατάθεση', bill: true, from: '09:00', to: '11:00', note: 'Κατάθεση προτάσεων στο Μονομελές Πρωτοδικείο Θεσσαλονίκης.', files: [{ n: 'Προτάσεις.pdf' }] },
+    { id: 'e12', m: 'm3', d: '2026-06-30', by: 'MT', kind: 'Σημείωση', bill: true, from: '12:00', to: '13:00', note: 'Εξωδικαστικός συμβιβασμός €14.500. Υπογραφή και αρχειοθέτηση φακέλου.', files: [{ n: 'Συμβιβασμός υπογεγραμμένος.pdf', dbx: true }] },
+    { id: 'e13', m: 'm4', d: '2024-07-03', by: 'MT', kind: 'Σημείωση', bill: true, from: '15:00', to: '16:00', note: 'Υπογράφηκε το τελικό κείμενο της μίσθωσης. Διάρκεια 9 έτη, αναπροσαρμογή με ΔΤΚ.', files: [{ n: 'Μίσθωση αποθήκης τελική.pdf' }] },
+    { id: 'e14', m: 'm5', d: '2026-09-22', from: '17:00', to: '18:00', by: 'MT', kind: 'Συνάντηση', bill: true, note: 'Πρώτη συνάντηση με τον κ. Ραφαηλίδη. Κληρονομία πατρός (θάνατος 14/07/2026), εξ αδιαθέτου. Δύο ακίνητα: μονοκατοικία στην Πολίχνη, διαμέρισμα στην Καλαμαριά.', files: [] },
+    { id: 'e15', m: 'm5', d: '2026-10-05', from: '09:00', to: '10:10', by: 'TL', kind: 'Επίσκεψη σε υπηρεσία', bill: true, note: 'Ειρηνοδικείο Θεσσαλονίκης: λήψη πιστοποιητικού μη δημοσίευσης διαθήκης.', files: [{ n: 'Πιστοποιητικό μη δημοσίευσης.pdf', dbx: true }] },
+    { id: 'e16', m: 'm5', d: '2026-11-03', from: '11:00', to: '11:45', by: 'NP', kind: 'Σύνταξη εγγράφου', bill: true, note: 'Υποβλήθηκε η δήλωση φόρου κληρονομιάς μέσω myPROPERTY, αρ. δήλωσης 2026/88412.', files: [] },
+    { id: 'e17', m: 'm5', d: '2026-12-11', from: '11:40', to: '13:00', by: 'TL', kind: 'Επίσκεψη σε υπηρεσία', bill: true, note: 'Κτηματολογικό Γραφείο Θεσσαλονίκης: λήψη αποσπασμάτων κτηματολογικού διαγράμματος για τα δύο ΚΑΕΚ.', files: [{ n: 'Αποσπάσματα ΚΑΕΚ.pdf', dbx: true }] },
+    { id: 'e18', m: 'm5', d: '2026-12-14', from: '08:50', to: '09:05', by: 'MT', kind: 'Τηλεφωνική επικοινωνία', bill: true, note: 'Τηλ. με τη συμβολαιογράφο κ. Δαμιανίδου: η πράξη αποδοχής μπορεί να υπογραφεί 22/12, 11:00.', files: [] },
+    { id: 'e19', m: 'm6', d: '2026-12-02', by: 'x4', kind: 'Παραλαβή εγγράφου', bill: false, note: 'Ο τοπογράφος παρέδωσε τοπογραφικό με απόκλιση 312 τ.μ. από την αρχική εγγραφή.', files: [{ n: 'Τοπογραφικό Λαγκαδά.pdf', dbx: true }] },
+    { id: 'e20', m: 'm7', d: '2026-12-04', from: '09:00', to: '12:00', by: 'ES', kind: 'Κατάθεση', bill: true, note: 'Κατάθεση προδικαστικής προσφυγής στην ΑΕΠΠ μέσω ΕΣΗΔΗΣ κατά της απόφασης αποκλεισμού.', files: [{ n: 'Προσφυγή ΑΕΠΠ.pdf', dbx: true }] },
+    { id: 'e21', m: 'm7', d: '2026-12-09', by: 'ES', kind: 'Παραλαβή εγγράφου', bill: true, from: '16:00', to: '16:30', note: 'Η αναθέτουσα αρχή κοινοποίησε τις απόψεις της. Επιμένει ότι η εγγυητική επιστολή συμμετοχής ήταν ελλιπής.', files: [{ n: 'Απόψεις αναθέτουσας.pdf', dbx: true }] },
+    { id: 'e22', m: 'm8', d: '2025-09-30', by: 'ES', kind: 'Γνωμοδότηση', bill: true, from: '10:00', to: '13:00', note: 'Παράδοση γνωμοδότησης επί των όρων της διακήρυξης. Ο πελάτης αποφάσισε να μη συμμετάσχει.', files: [{ n: 'Γνωμοδότηση διακήρυξης.pdf' }] },
+    { id: 'e23', m: 'm9', d: '2026-11-20', from: '10:00', to: '12:00', by: 'MT', kind: 'Συνάντηση', bill: true, note: 'Χαρτογράφηση επεξεργασιών με την υπεύθυνη ποιότητας. Εντοπίστηκαν 3 εκτελούντες χωρίς σύμβαση.', files: [] },
+    { id: 'e24', m: 'm9', d: '2026-12-08', from: '14:00', to: '16:30', by: 'MT', kind: 'Σύνταξη εγγράφου', bill: true, note: 'Πρώτο σχέδιο συμβάσεων εκτελούντος για το εργαστήριο αναλύσεων και τον πάροχο φιλοξενίας.', files: [{ n: 'DPA εργαστήριο v1.docx' }] },
+    { id: 'e25', m: 'm10', d: '2026-05-15', by: 'MT', kind: 'Γνωμοδότηση', bill: true, from: '10:00', to: '12:00', note: 'Παρατηρήσεις επί της σύμβασης χρηματοδοτικής μίσθωσης. Ο πελάτης υπέγραψε με τις αλλαγές.', files: [] },
+    { id: 'e26', m: 'm11', d: '2026-11-30', by: 'NP', kind: 'Παραλαβή εγγράφου', bill: true, from: '12:00', to: '12:30', note: 'Παραλαβή πράξης επιβολής προστίμου €8.000 (επιδόθηκε 27/11).', files: [{ n: 'Πράξη προστίμου.pdf', dbx: true }] },
+    { id: 'e27', m: 'm11', d: '2026-12-07', from: '15:00', to: '17:00', by: 'NP', kind: 'Σύνταξη εγγράφου', bill: true, note: 'Σχέδιο ενδικοφανούς προσφυγής. Χρειάζονται τα δελτία παραλαβής ελαιοκάρπου Οκτωβρίου.', files: [{ n: 'Προσφυγή σχέδιο 1.docx' }] },
+    { id: 'e28', m: 'm12', d: '2026-12-01', from: '10:00', to: '12:00', by: 'AP', kind: 'Σύνταξη εγγράφου', bill: true, note: 'Σχέδιο κανονισμού εργασίας στάλθηκε στη διοίκηση για σχόλια.', files: [{ n: 'Κανονισμός εργασίας v2.docx' }] },
+    { id: 'e29', m: 'm13', d: '2026-12-10', from: '18:00', to: '19:00', by: 'NP', kind: 'Συνάντηση', bill: true, note: 'Συνάντηση με τους αγοραστές. Παραλαβή αντιγράφων τίτλων του πωλητή (συμβόλαιο 1998 και μεταγραφή).', files: [{ n: 'Τίτλοι πωλητή.pdf', dbx: true }] },
+    { id: 'e30', m: 'm14', d: '2026-11-16', from: '15:00', to: '16:00', by: 'MT', kind: 'Συνάντηση', bill: true, note: 'Βιντεοκλήση με την Katrin Vogel: υποκατάστημα αντί θυγατρικής, εκπρόσωπος στην Ελλάδα ο κ. Αλεξίου.', files: [] },
+    { id: 'e31', m: 'm14', d: '2026-12-05', by: 'x2', kind: 'Κατάθεση', bill: false, note: 'Κατατέθηκαν στο ΓΕΜΗ Αθηνών τα επικυρωμένα έγγραφα με Apostille.', files: [{ n: 'Αποδεικτικό κατάθεσης ΓΕΜΗ.pdf', dbx: true }] },
+    { id: 'e32', m: 'm15', d: '2026-11-25', by: 'AP', kind: 'Παραλαβή εγγράφου', bill: true, from: '10:00', to: '10:20', note: 'Εκδόθηκε η διαταγή πληρωμής αρ. 2318/2026 (Ειρηνοδικείο Θεσσαλονίκης) για €18.740.', files: [{ n: 'Διαταγή πληρωμής 2318-2026.pdf', dbx: true }] },
+    { id: 'e33', m: 'm15', d: '2026-12-08', by: 'x5', kind: 'Επίδοση', bill: false, note: 'Επίδοση αντιγράφου εκτελεστού απογράφου με επιταγή προς εκτέλεση στην οφειλέτρια.', files: [] },
+    { id: 'e34', m: 'm16', d: '2026-12-03', from: '16:00', to: '17:00', by: 'NP', kind: 'Σύνταξη εγγράφου', bill: true, note: 'Εξώδικη όχληση προς τον μισθωτή του καταστήματος: οφειλή 4 μισθωμάτων, €6.800.', files: [{ n: 'Εξώδικη όχληση.docx' }] },
+    { id: 'e35', m: 'm16', d: '2026-12-07', by: 'x5', kind: 'Επίδοση', bill: false, note: 'Επιδόθηκε η εξώδικη όχληση στο κατάστημα, οδός Βασ. Όλγας 141.', files: [{ n: 'Έκθεση επίδοσης όχλησης.pdf', dbx: true }] },
+    { id: 'e36', m: 'm17', d: '2025-11-21', by: 'MT', kind: 'Σημείωση', bill: true, from: '11:00', to: '11:30', note: 'Η διαθήκη κηρύχθηκε κυρία. Παράδοση αντιγράφων στον πελάτη και κλείσιμο φακέλου.', files: [] },
+    { id: 'e37', m: 'm18', d: '2026-12-09', from: '13:00', to: '13:40', by: 'MT', kind: 'Παραλαβή εγγράφου', bill: true, note: 'Παραλαβή της σύμβασης προμήθειας χάλυβα και του ερωτήματος του πελάτη για αναπροσαρμογή τιμών μετά την αύξηση του κόστους.', files: [{ n: 'Σύμβαση προμήθειας χάλυβα.pdf', dbx: true }] }
+  ],
+  actions: [
+    { id: 'a1', m: 'm1', t: 'Σχέδιο απάντησης στο αντεξώδικο', who: 'NP', due: '2026-12-16', chain: 'Απάντηση και διαπραγμάτευση', step: 1, of: 3, how: 'Αντίκρουση της αξίωσης αποζημίωσης πελατείας: διάρκεια σχέσης κάτω από 3 έτη, ρήτρα 14.2.' },
+    { id: 'a2', m: 'm1', t: 'Πρόταση συμβιβασμού — αποστολή στον πελάτη για έγκριση', who: 'MT', due: '2026-12-18', chain: 'Απάντηση και διαπραγμάτευση', step: 2, of: 3 },
+    { id: 'a3', m: 'm1', t: 'Συνάντηση με τον πληρεξούσιο της Ηπειρωτικής Διανομής', who: 'MT', due: '2027-01-12', chain: 'Απάντηση και διαπραγμάτευση', step: 3, of: 3 },
+    { id: 'a4', m: 'm1', t: 'Συγκέντρωση ανεξόφλητων τιμολογίων 2026 από το λογιστήριο του πελάτη', who: 'TL', due: '2026-12-11' },
+    { id: 'a5', m: 'm2', t: 'Λήψη βεβαίωσης τράπεζας για την καταβολή του κεφαλαίου', who: 'KM', due: '2026-12-14', chain: 'Αύξηση μετοχικού κεφαλαίου Α.Ε.', step: 3, of: 4 },
+    { id: 'a6', m: 'm2', t: 'Υποβολή τροποποίησης καταστατικού στο ΓΕΜΗ', who: 'ES', due: '2026-12-17', chain: 'Αύξηση μετοχικού κεφαλαίου Α.Ε.', step: 4, of: 4 },
+    { id: 'a7', m: 'm2', t: 'Καταχώριση της τροποποίησης στο ΓΕΜΗ (20 ημέρες από τη Γ.Σ.)', who: 'ES', due: '2026-12-29', deadline: true },
+    { id: 'a8', m: 'm5', t: 'Ενημέρωση πελάτη για την υπογραφή της πράξης αποδοχής (22/12)', who: 'MT', due: '2026-12-14', chain: 'Αποδοχή κληρονομιάς', step: 4, of: 6 },
+    { id: 'a9', m: 'm5', t: 'Υπογραφή πράξης αποδοχής στη συμβολαιογράφο Δαμιανίδου', who: 'MT', due: '2026-12-22', chain: 'Αποδοχή κληρονομιάς', step: 5, of: 6 },
+    { id: 'a10', m: 'm5', t: 'Καταχώριση της πράξης αποδοχής στο Κτηματολόγιο', who: 'TL', due: '2027-01-15', chain: 'Αποδοχή κληρονομιάς', step: 6, of: 6 },
+    { id: 'a11', m: 'm6', t: 'Αίτηση για πιστοποιητικό κτηματολογικών εγγραφών', who: 'TL', due: '2026-12-14' },
+    { id: 'a12', m: 'm6', t: 'Σύνταξη αίτησης διόρθωσης αρχικής εγγραφής', who: 'NP', due: '2026-12-21' },
+    { id: 'a13', m: 'm7', t: 'Αποστολή σχεδίου υπομνήματος στον πελάτη για σχόλια', who: 'ES', due: '2026-12-12' },
+    { id: 'a14', m: 'm7', t: 'Κατάθεση υπομνήματος στην ΑΕΠΠ', who: 'ES', due: '2026-12-16', deadline: true, chain: 'Προδικαστική προσφυγή (ΑΕΠΠ)', step: 3, of: 5 },
+    { id: 'a15', m: 'm7', t: 'Εξέταση της προσφυγής από το κλιμάκιο', who: 'ES', due: '2026-12-22', chain: 'Προδικαστική προσφυγή (ΑΕΠΠ)', step: 4, of: 5 },
+    { id: 'a16', m: 'm9', t: 'Τελικό σχέδιο σύμβασης εκτελούντος — εργαστήριο αναλύσεων', who: 'MT', due: '2026-12-14' },
+    { id: 'a17', m: 'm9', t: 'Πολιτική διατήρησης ιατρικών φακέλων — σχέδιο', who: 'AP', due: '2026-12-19' },
+    { id: 'a18', m: 'm11', t: 'Άσκηση ενδικοφανούς προσφυγής', who: 'NP', due: '2026-12-17', deadline: true },
+    { id: 'a19', m: 'm11', t: 'Συλλογή δελτίων παραλαβής ελαιοκάρπου Οκτωβρίου', who: 'KM', due: '2026-12-15' },
+    { id: 'a20', m: 'm12', t: 'Σχόλια διοίκησης στον κανονισμό εργασίας — υπενθύμιση', who: 'AP', due: '2026-12-18' },
+    { id: 'a21', m: 'm13', t: 'Έρευνα τίτλων στο Κτηματολογικό Γραφείο Θεσσαλονίκης (αρχείο πρώην Υποθηκοφυλακείου)', who: 'NP', due: '2026-12-14', chain: 'Έλεγχος τίτλων ακινήτου', step: 2, of: 4, how: 'Έλεγχος μεταγραφών από 1998 και μετά· βάρη και κατασχέσεις στο όνομα του πωλητή.' },
+    { id: 'a22', m: 'm13', t: 'Πιστοποιητικό βαρών και διεκδικήσεων', who: 'TL', due: '2026-12-16', chain: 'Έλεγχος τίτλων ακινήτου', step: 3, of: 4 },
+    { id: 'a23', m: 'm13', t: 'Γνωμάτευση τίτλων προς τους αγοραστές', who: 'NP', due: '2026-12-19', chain: 'Έλεγχος τίτλων ακινήτου', step: 4, of: 4 },
+    { id: 'a24', m: 'm14', t: 'Έλεγχος επίσημης μετάφρασης καταστατικού', who: 'MT', due: '2026-12-15' },
+    { id: 'a25', m: 'm14', t: 'Παρακολούθηση αριθμού ΓΕΜΗ και ΑΦΜ υποκαταστήματος', who: 'KM', due: '2026-12-21' },
+    { id: 'a26', m: 'm15', t: 'Παραλαβή έκθεσης επίδοσης επιταγής από τον δικαστικό επιμελητή', who: 'KM', due: '2026-12-14' },
+    { id: 'a27', m: 'm15', t: 'Τέλος περιόδου ανακοπής κατά της διαταγής πληρωμής', who: 'AP', due: '2026-12-23', deadline: true, chain: 'Διαταγή πληρωμής και εκτέλεση', step: 4, of: 5 },
+    { id: 'a28', m: 'm16', t: 'Τηλεφωνική επικοινωνία με τον μισθωτή — πρόταση διακανονισμού', who: 'NP', due: '2026-12-17' },
+    { id: 'a29', m: 'm18', t: 'Σημείωμα νομολογίας για το άρθρο 388 ΑΚ (απρόοπτη μεταβολή συνθηκών)', who: 'TL', due: '2026-12-15' },
+    { id: 'a30', m: 'm18', t: 'Γνωμοδότηση για ρήτρα αναπροσαρμογής τιμών', who: 'MT', due: '2026-12-21' },
+    { id: 'a31', m: 'm5', t: 'Πιστοποιητικά θανάτου και πλησιεστέρων συγγενών', who: 'TL', due: '2026-09-30', done: true, chain: 'Αποδοχή κληρονομιάς', step: 1, of: 6 },
+    { id: 'a32', m: 'm5', t: 'Πιστοποιητικό μη δημοσίευσης διαθήκης', who: 'TL', due: '2026-10-05', done: true, chain: 'Αποδοχή κληρονομιάς', step: 2, of: 6 },
+    { id: 'a33', m: 'm5', t: 'Δήλωση φόρου κληρονομιάς (myPROPERTY)', who: 'NP', due: '2026-11-03', done: true, chain: 'Αποδοχή κληρονομιάς', step: 3, of: 6 }
+  ],
+  finance: {
+    months: ['2026-10', '2026-11', '2026-12'],
+    billable: {
+      c1: [[12.5, 1625], [21, 2730], [18.5, 2405]], c2: [[3, 390], [4.75, 570], [6.25, 690]], c3: [[8, 1040], [6.5, 845], [14, 1820]],
+      c4: [[2, 300], [9.5, 1330], [7.5, 975]], c5: [[4.5, 520], [3, 345], [5, 610]], c6: [[0, 0], [0, 0], [3.5, 385]],
+      c7: [[6, 1080], [11, 1980], [9, 1620]], c8: [[3.5, 315], [4, 360], [2.5, 275]], c9: [[0, 0], [0, 0], [1.5, 225]],
+      c10: [[0, 0], [0, 0], [0, 0]], c11: [[0, 0], [0, 0], [2, 300]]
+    },
+    nonBillableDec: 11.25,
+    receipts: [['2026-07', 9840], ['2026-08', 4210], ['2026-09', 11350], ['2026-10', 12780], ['2026-11', 10920], ['2026-12', 6430]],
+    invoices: [
+      { no: 'Α-0407', d: '2026-12-10', c: 'c2', net: 800, paid: 0, status: 'Ανεξόφλητο' },
+      { no: 'Α-0405', d: '2026-12-05', c: 'c7', net: 4500, paid: 2000, status: 'Μερική είσπραξη' },
+      { no: 'Α-0401', d: '2026-11-30', c: 'c3', net: 2480, paid: 0, status: 'Ανεξόφλητο' },
+      { no: 'Α-0398', d: '2026-11-30', c: 'c1', net: 3100, paid: 3844, status: 'Εξοφλήθηκε', paidOn: '2026-12-09' },
+      { no: 'Α-0392', d: '2026-10-31', c: 'c1', net: 2900, paid: 3596, status: 'Εξοφλήθηκε', paidOn: '2026-11-20' },
+      { no: 'Α-0389', d: '2026-10-31', c: 'c4', net: 1200, paid: 1488, status: 'Εξοφλήθηκε', paidOn: '2026-11-12' },
+      { no: 'Α-0379', d: '2026-10-15', c: 'c8', net: 650, paid: 806, status: 'Εξοφλήθηκε', paidOn: '2026-10-28' }
+    ]
+  }
+};
+
+/* ---------- helpers ---------- */
+var WD = ['Κυριακή', 'Δευτέρα', 'Τρίτη', 'Τετάρτη', 'Πέμπτη', 'Παρασκευή', 'Σάββατο'];
+var WDS = ['Κυρ', 'Δευ', 'Τρί', 'Τετ', 'Πέμ', 'Παρ', 'Σάβ'];
+var MN = ['Ιανουάριος', 'Φεβρουάριος', 'Μάρτιος', 'Απρίλιος', 'Μάιος', 'Ιούνιος', 'Ιούλιος', 'Αύγουστος', 'Σεπτέμβριος', 'Οκτώβριος', 'Νοέμβριος', 'Δεκέμβριος'];
+var MG = ['Ιανουαρίου', 'Φεβρουαρίου', 'Μαρτίου', 'Απριλίου', 'Μαΐου', 'Ιουνίου', 'Ιουλίου', 'Αυγούστου', 'Σεπτεμβρίου', 'Οκτωβρίου', 'Νοεμβρίου', 'Δεκεμβρίου'];
+var MS = ['Ιαν', 'Φεβ', 'Μαρ', 'Απρ', 'Μαΐ', 'Ιουν', 'Ιουλ', 'Αυγ', 'Σεπ', 'Οκτ', 'Νοε', 'Δεκ'];
+function pd(iso) { var p = iso.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+function iso(dt) { return dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0'); }
+function addDays(isoS, n) { var d = pd(isoS); d.setDate(d.getDate() + n); return iso(d); }
+function fd(isoS) { var p = isoS.split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
+function fds(isoS) { var p = isoS.split('-'); return p[2] + '/' + p[1]; }
+function fdLong(isoS) { var d = pd(isoS); return WD[d.getDay()] + ' ' + d.getDate() + ' ' + MG[d.getMonth()] + ' ' + d.getFullYear(); }
+function fdMed(isoS) { var d = pd(isoS); return WDS[d.getDay()] + ' ' + d.getDate() + ' ' + MS[d.getMonth()]; }
+function diffDays(a, b) { return Math.round((pd(b) - pd(a)) / 86400000); }
+function rel(isoS) {
+  var n = diffDays(TODAY, isoS);
+  if (n === 0) return 'Σήμερα'; if (n === 1) return 'Αύριο'; if (n === -1) return 'Χθες';
+  if (n < 0) return 'Πριν από ' + (-n) + ' ημέρες'; if (n < 7) return WD[pd(isoS).getDay()]; return fd(isoS);
+}
+function mins(e) { if (e.min != null) return e.min; if (!e.from || !e.to) return 0; var a = e.from.split(':'), b = e.to.split(':'); return (+b[0] * 60 + +b[1]) - (+a[0] * 60 + +a[1]); }
+function fmin(m) { if (!m) return ''; var h = Math.floor(m / 60), r = m % 60; if (!h) return r + '′'; return h + ' ώ' + (r ? ' ' + r + '′' : ''); }
+function fhrs(h) { return h.toLocaleString('el-GR', { minimumFractionDigits: h % 1 ? 2 : 0, maximumFractionDigits: 2 }) + ' ώ'; }
+var EURF = new Intl.NumberFormat('el-GR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+var EURF2 = new Intl.NumberFormat('el-GR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2 });
+function eur(n) { return EURF.format(n); }
+function eur2(n) { return EURF2.format(n); }
+function norm(s) { return (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function byId(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
+function user(id) { return byId(DATA.users, id); }
+function person(id) { return byId(DATA.users, id) || byId(DATA.externals, id); }
+function isExt(id) { return !byId(DATA.users, id); }
+function client(id) { return byId(DATA.clients, id); }
+function matter(id) { return byId(DATA.matters, id); }
+function cat(id) { return byId(DATA.categories, id); }
+function tpl(id) { return byId(DATA.templates, id); }
+function clientMatters(cid) { return DATA.matters.filter(function (m) { return m.client === cid; }); }
+function matterEvents(mid) { return DATA.events.filter(function (e) { return e.m === mid; }).sort(function (a, b) { return (b.d + (b.from || '')).localeCompare(a.d + (a.from || '')); }); }
+function matterActions(mid, inclDone) { return DATA.actions.filter(function (a) { return a.m === mid && (inclDone || !a.done); }).sort(function (a, b) { return a.due.localeCompare(b.due); }); }
+function lastEvent(mid) { return matterEvents(mid)[0] || null; }
+function nextAction(mid) { return matterActions(mid)[0] || null; }
+function clientLast(cid) { var ev = DATA.events.filter(function (e) { return matter(e.m).client === cid; }).sort(function (a, b) { return (b.d + (b.from || '')).localeCompare(a.d + (a.from || '')); }); return ev[0] || null; }
+function clientNext(cid) { var ac = DATA.actions.filter(function (a) { return !a.done && matter(a.m).client === cid; }).sort(function (a, b) { return a.due.localeCompare(b.due); }); return ac[0] || null; }
+function openActions() { return DATA.actions.filter(function (a) { return !a.done; }); }
+function dueToday() { return openActions().filter(function (a) { return a.due === TODAY; }); }
+function overdue() { return openActions().filter(function (a) { return a.due < TODAY; }).sort(function (a, b) { return a.due.localeCompare(b.due); }); }
+function upcoming(days) { var end = addDays(TODAY, days); return openActions().filter(function (a) { return a.due > TODAY && a.due <= end; }).sort(function (a, b) { return a.due.localeCompare(b.due); }); }
+function eventsOn(d) { return DATA.events.filter(function (e) { return e.d === d; }); }
+function minutesToday(uid) { return DATA.events.filter(function (e) { return e.d === TODAY && (!uid || e.by === uid); }).reduce(function (s, e) { return s + mins(e); }, 0); }
+function billableTotals(mi) { var h = 0, v = 0; Object.keys(DATA.finance.billable).forEach(function (k) { h += DATA.finance.billable[k][mi][0]; v += DATA.finance.billable[k][mi][1]; }); return [h, v]; }
+function activeCount() { return DATA.matters.filter(function (m) { return m.status === 'active'; }).length; }
+var seq = 100;
+function addEvent(o) { var e = { id: 'e' + (++seq), m: o.m, d: o.d || TODAY, from: o.from, to: o.to, min: o.min, by: o.by || ME, kind: o.kind || 'Σημείωση', bill: o.bill !== false, note: o.note || '', files: o.files || [] }; DATA.events.push(e); return e; }
+function addAction(o) { var a = { id: 'a' + (++seq), m: o.m, t: o.t, who: o.who || ME, due: o.due || addDays(TODAY, 1), deadline: !!o.deadline }; DATA.actions.push(a); return a; }
+function completeAction(id) { var a = byId(DATA.actions, id); if (a) a.done = true; return a; }
+
+/* Deterministic shorthand parser (no AI): time range, duration, owner (@ΜΘ), next action after ">>" or "→", due date dd/mm, "αύριο". */
+function parseLine(text) {
+  var r = { note: text.trim(), from: null, to: null, min: 0, next: null, who: null, due: null, client: null, links: [] };
+  var m = text.match(/(\d{1,2})[:.](\d{2})\s*[-–]\s*(\d{1,2})[:.](\d{2})/);
+  if (m) { r.from = m[1].padStart(2, '0') + ':' + m[2]; r.to = m[3].padStart(2, '0') + ':' + m[4]; r.min = (+m[3] * 60 + +m[4]) - (+m[1] * 60 + +m[2]); }
+  else { var dm = text.match(/(?:^|\s)(\d{1,3})\s?(?:′|'|λ|λεπτά)(?=\s|$|,)/); var hm = text.match(/(?:^|\s)(\d(?:[.,]\d+)?)\s?(?:ώ|ω|ώρες|ώρα)(?=\s|$|,)/); if (dm) r.min = +dm[1]; else if (hm) r.min = Math.round(parseFloat(hm[1].replace(',', '.')) * 60); }
+  var links = text.match(/https?:\/\/(?:www\.)?dropbox\.com\/\S+/g); if (links) r.links = links;
+  var split = text.split(/\s*(?:>>|→)\s*/);
+  var body = split[0];
+  if (split.length > 1) {
+    var nx = split.slice(1).join(' ');
+    var w = nx.match(/@([Α-ΩΆ-Ώα-ωά-ώA-Za-z]{2})/);
+    if (w) { var key = norm(w[1]); DATA.users.forEach(function (u) { if (norm(u.ini) === key) r.who = u.id; }); nx = nx.replace(w[0], ''); }
+    var dd = nx.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/);
+    if (dd) { var y = dd[3] || (+dd[2] < 12 ? '2027' : '2026'); r.due = y + '-' + dd[2].padStart(2, '0') + '-' + dd[1].padStart(2, '0'); nx = nx.replace(dd[0], ''); }
+    else if (/αύριο/i.test(nx)) { r.due = addDays(TODAY, 1); nx = nx.replace(/αύριο/i, ''); }
+    else if (/σήμερα/i.test(nx)) { r.due = TODAY; nx = nx.replace(/σήμερα/i, ''); }
+    r.next = nx.replace(/\s+/g, ' ').trim().replace(/^[,.;:]\s*/, '');
+    if (r.next && !r.due) r.due = addDays(TODAY, 1);
+  }
+  var c = body.match(/#(\S+)/);
+  if (c) { var k = norm(c[1]); DATA.clients.forEach(function (cl) { if (!r.client && (norm(cl.short).indexOf(k) === 0 || norm(cl.name).indexOf(k) === 0)) r.client = cl.id; }); body = body.replace(c[0], ''); }
+  r.note = body.replace(/(\d{1,2})[:.](\d{2})\s*[-–]\s*(\d{1,2})[:.](\d{2})/, '').replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().replace(/^[,.;:]\s*/, '');
+  if (r.note) r.note = r.note.charAt(0).toUpperCase() + r.note.slice(1);
+  return r;
+}
+function clientSearch(q) { var k = norm(q); if (!k) return DATA.clients.slice(); return DATA.clients.filter(function (c) { return norm(c.name).indexOf(k) >= 0 || norm(c.short).indexOf(k) >= 0 || clientMatters(c.id).some(function (m) { return norm(m.title).indexOf(k) >= 0 || norm(m.code).indexOf(k) >= 0; }); }); }
+function dbxUrl(path) { return 'https://www.dropbox.com/home/' + encodeURI(path); }
+function toast(msg) {
+  var t = document.getElementById('toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); document.body.appendChild(t); }
+  t.textContent = msg; t.className = 'toast show'; clearTimeout(t._h); t._h = setTimeout(function () { t.className = 'toast'; }, 2600);
+}
+/* external links never navigate inside the prototype */
+document.addEventListener('click', function (ev) {
+  var a = ev.target.closest && ev.target.closest('a[data-ext]');
+  if (a) { ev.preventDefault(); toast('Ανοίγει στο Dropbox σε νέα καρτέλα (εκτός Nomodesk)'); }
+});
+
+var I = {
+  home:'<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+  today:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/><path d="M8.5 14.5l2.2 2.2 4.8-4.8"/>',
+  users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.4 3 5.2"/>',
+  folder:'<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v9.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/>',
+  cal:'<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',
+  euro:'<path d="M17 6.5A7 7 0 1 0 17 17.5"/><path d="M4 10h9M4 14h9"/>',
+  cog:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  clip:'<path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/>',
+  link:'<path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/>',
+  menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  left:'<path d="M15 6l-6 6 6 6"/>',right:'<path d="M9 6l6 6-6 6"/>',
+  phone:'<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'
+};
+function ic(n,c){return '<svg class="ico'+(c?' '+c:'')+'" viewBox="0 0 24 24" aria-hidden="true">'+I[n]+'</svg>';}
+var S={welcome:true,wdone:{},todayGroup:'owner',clientTab:'all',matterTab:'overview',calMode:'month',search:'',mstatus:'active',openPreset:null,setTab:'users'};
+function av(id,sm){var p=person(id);if(!p)return'';var ini=p.ini||p.name.split(' ').map(function(x){return x[0];}).join('').slice(0,2);return '<span class="avatar'+(sm?' sm':'')+(isExt(id)?' ext':'')+'" title="'+esc(p.name)+'" aria-hidden="true">'+esc(ini)+'</span>';}
+function catTag(id){return '<span class="tag cat">'+esc(cat(id).name)+'</span>';}
+function dueTag(a){var n=diffDays(TODAY,a.due);if(a.done)return '<span class="tag ok">Ολοκληρώθηκε</span>';if(n<0)return '<span class="tag danger">Εκπρόθεσμη · '+fds(a.due)+'</span>';if(n===0)return '<span class="tag warn">Σήμερα</span>';return '<span class="tag">'+(n===1?'Αύριο':fd(a.due))+'</span>';}
+function dbx(path,label){return '<a class="file" data-ext href="'+dbxUrl(path)+'" target="_blank" rel="noopener">'+ic('link')+esc(label||'Φάκελος Dropbox')+'</a>';}
+function fileChip(f){return f.dbx?'<a class="file" data-ext href="'+dbxUrl('Συνημμένα/'+f.n)+'" target="_blank" rel="noopener">'+ic('link')+esc(f.n)+'</a>':'<span class="file">'+ic('doc')+esc(f.n)+'</span>';}
+
+/* ---------- shell ---------- */
+var NAV=[['home','Πίνακας ελέγχου','home'],['today','Σήμερα','today'],['clients','Πελάτες','users'],['matters','Υποθέσεις','folder'],['calendar','Ημερολόγιο','cal'],['finance','Οικονομικά','euro'],['settings','Ρυθμίσεις','cog']];
+function shell(active,inner){
+  var cnt=dueToday().length+overdue().length;
+  return '<div class="shell"><aside class="side" id="side" aria-label="Κύρια πλοήγηση"><div class="brand"><span class="mk">N</span>Nomodesk</div><nav>'+
+    NAV.map(function(n){return '<a href="#/'+n[0]+'" data-nav="'+n[0]+'"'+(active===n[0]?' aria-current="page"':'')+'>'+ic(n[2])+n[1]+(n[0]==='today'?'<span class="cnt" aria-label="'+cnt+' ενέργειες">'+cnt+'</span>':'')+'</a>';}).join('')+
+    '</nav><div class="foot">'+esc(DATA.office.name)+'<br>2 γραφεία · 6 χρήστες</div></aside>'+
+    '<div class="main"><header class="top"><button class="btn ghost menu-btn" data-act="menu" aria-label="Μενού">'+ic('menu')+'</button>'+
+    '<div class="search" role="search"><label class="sr" for="gsearch">Αναζήτηση πελάτη ή υπόθεσης</label>'+ic('search')+'<input id="gsearch" placeholder="Αναζήτηση πελάτη ή υπόθεσης" autocomplete="off" value="'+esc(S.search)+'"><div id="sres"></div></div>'+
+    '<button class="btn primary" data-act="new" data-testid="new-entry">'+ic('plus')+'<span class="newlbl">Νέα καταχώριση</span></button>'+av('MT')+'</header>'+
+    '<main class="page" id="main" tabindex="-1">'+inner+'</main></div></div>';
+}
+
+/* ---------- screens ---------- */
+function vSignin(){
+  return '<div class="signin"><div><div style="color:#fff;text-align:center;margin-bottom:22px"><div style="display:inline-flex;align-items:center;gap:10px;font-weight:700;font-size:22px"><span class="mk" style="width:36px;height:36px;border-radius:8px;background:#2F6DB8;display:grid;place-items:center">N</span>Nomodesk</div><div style="color:#C9D5E3;margin-top:6px;font-size:14px">'+esc(DATA.office.name)+'</div></div>'+
+  '<form class="card" id="signin" novalidate><h1 style="font-size:20px;margin-bottom:4px">Σύνδεση</h1><p class="muted small" style="margin:0 0 18px">Συνδεθείτε με τον λογαριασμό του γραφείου.</p>'+
+  '<div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="username" value="maria@theodoridou-law.example"></div>'+
+  '<div class="field"><label for="pw">Κωδικός</label><input id="pw" type="password" autocomplete="current-password" value="demo-not-a-secret"></div>'+
+  '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;font-size:14px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked> Να με θυμάσαι</label><a href="#/signin" data-act="forgot">Ξεχάσατε τον κωδικό;</a></div>'+
+  '<button class="btn primary" style="width:100%;justify-content:center;min-height:42px" type="submit" data-testid="signin-submit">Σύνδεση</button>'+
+  '<p class="small muted" style="margin:16px 0 0;text-align:center">Φιλοξενία σε διακομιστή στην ΕΕ · κρυπτογραφημένη σύνδεση</p></form></div></div>';
+}
+function actionRow(a,opts){
+  opts=opts||{};var m=matter(a.m),c=client(m.client);
+  var pre=S.openPreset===a.id?'<div class="presets" role="group" aria-label="Γρήγορη καταγραφή χρόνου">'+[15,30,45,60,90].map(function(x){return '<button class="btn sm" data-act="logtime" data-a="'+a.id+'" data-min="'+x+'">'+fmin(x)+'</button>';}).join('')+'<label class="small" style="display:flex;gap:6px;align-items:center;margin-left:6px"><input type="checkbox" id="bill-'+a.id+'" checked> Χρεώσιμο</label></div>':'';
+  return '<li class="item'+(a.done?' done':'')+'"><button class="chk" role="checkbox" aria-checked="'+(a.done?'true':'false')+'" aria-label="Ολοκλήρωση: '+esc(a.t)+'" data-act="done" data-a="'+a.id+'"></button>'+
+    '<div class="body"><div class="t">'+(a.deadline?'<span class="tag danger" style="margin-right:6px">Προθεσμία</span>':'')+esc(a.t)+'</div>'+
+    '<div class="meta"><a href="#/matter/'+m.id+'">'+m.code+'</a><span>'+esc(c.short)+'</span>'+(a.chain?'<span class="chain">Βήμα '+a.step+'/'+a.of+' · '+esc(a.chain)+'</span>':'')+'</div>'+pre+'</div>'+
+    (opts.noOwner?'':av(a.who,true))+'<div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">'+dueTag(a)+'<button class="btn sm" data-act="preset" data-a="'+a.id+'" aria-expanded="'+(S.openPreset===a.id)+'">'+ic('clock')+'Χρόνος</button></div></li>';
+}
+function vHome(){
+  var dt=dueToday(),od=overdue(),bt=billableTotals(2);
+  var wl=S.welcome?'<section class="card welcome" style="margin-bottom:16px" aria-labelledby="wh"><div class="card-b" style="display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap"><div><h2 id="wh">Το γραφείο σας είναι έτοιμο</h2><p class="muted" style="margin:4px 0 0">Πελάτες, υποθέσεις, νομικές κατηγορίες και πρότυπα διαδικασιών είναι ήδη φορτωμένα. Τρία πρώτα βήματα:</p>'+
+    '<ol><li class="'+(S.wdone.c?'ok':'')+'"><span class="n">1</span><a href="#/client/c1" data-testid="welcome-client">Ανοίξτε την καρτέλα πελάτη «ΒΟΡΤΥΠ»</a></li><li class="'+(S.wdone.t?'ok':'')+'"><span class="n">2</span><a href="#/today">Δείτε τις ενέργειες της ημέρας</a></li><li class="'+(S.wdone.l?'ok':'')+'"><span class="n">3</span><a href="#/today">Καταγράψτε 15′ σε μια ενέργεια</a></li></ol></div>'+
+    '<button class="btn ghost sm" data-act="dismiss" aria-label="Απόκρυψη οδηγού">'+ic('x')+'</button></div></section>':'';
+  var recent=DATA.events.slice().sort(function(a,b){return (b.d+(b.from||'')).localeCompare(a.d+(a.from||''));}).slice(0,6);
+  return '<div class="ph"><div><h1>Καλημέρα, Μαρία</h1><div class="muted">'+fdLong(TODAY)+'</div></div></div>'+wl+
+  '<div class="grid g4" style="margin-bottom:16px"><a class="card kpi" href="#/today" style="color:inherit"><div class="v">'+dt.length+'</div><div class="l">Ενέργειες σήμερα</div></a><a class="card kpi alert" href="#/today" style="color:inherit"><div class="v">'+od.length+'</div><div class="l">Εκπρόθεσμες</div></a><a class="card kpi" href="#/matters" style="color:inherit"><div class="v">'+activeCount()+'</div><div class="l">Ενεργές υποθέσεις</div></a><a class="card kpi" href="#/finance" style="color:inherit"><div class="v">'+fhrs(bt[0])+'</div><div class="l">Χρεώσιμες ώρες Δεκεμβρίου</div></a></div>'+
+  '<div class="grid g2"><section class="card"><div class="card-h"><h2>Ενέργειες σήμερα και εκπρόθεσμες</h2><a href="#/today" class="small">Όλες</a></div><ul class="list">'+od.concat(dt).map(function(a){return actionRow(a);}).join('')+'</ul></section>'+
+  '<section class="card"><div class="card-h"><h2>Πρόσφατη δραστηριότητα</h2></div><ul class="list">'+recent.map(function(e){var m=matter(e.m);return '<li class="item">'+av(e.by,true)+'<div class="body"><div class="small"><b>'+esc(person(e.by).name)+'</b> · '+esc(e.kind)+'</div><div class="small" style="margin-top:2px">'+esc(e.note.length>110?e.note.slice(0,108)+'…':e.note)+'</div><div class="meta"><a href="#/matter/'+m.id+'">'+m.code+'</a><span>'+rel(e.d)+(e.from?' · '+e.from:'')+'</span></div></div></li>';}).join('')+'</ul></section></div>'+
+  '<section class="card" style="margin-top:16px"><div class="card-h"><h2>Προσεχείς προθεσμίες</h2><a href="#/calendar" class="small">Ημερολόγιο</a></div><div class="tw"><table class="tbl"><thead><tr><th>Ημερομηνία</th><th>Προθεσμία</th><th class="hide-sm">Υπόθεση</th><th>Υπεύθυνος</th></tr></thead><tbody>'+openActions().filter(function(a){return a.deadline;}).sort(function(a,b){return a.due.localeCompare(b.due);}).map(function(a){var m=matter(a.m);return '<tr class="click" data-go="#/matter/'+m.id+'"><td class="num">'+fd(a.due)+'</td><td>'+esc(a.t)+'</td><td class="hide-sm">'+m.code+' · '+esc(client(m.client).short)+'</td><td>'+esc(user(a.who).name)+'</td></tr>';}).join('')+'</tbody></table></div></section>';
+}
+function vToday(){
+  S.wdone.t=true;
+  var items=overdue().concat(dueToday());var week=upcoming(7);
+  function group(list){
+    var keys=[],map={};list.forEach(function(a){var k=S.todayGroup==='owner'?a.who:a.m;if(!map[k]){map[k]=[];keys.push(k);}map[k].push(a);});
+    return keys.map(function(k){var head=S.todayGroup==='owner'?av(k,true)+'<h3>'+esc(user(k).name)+'</h3><span class="muted small">'+esc(user(k).role)+'</span>':'<h3>'+matter(k).code+' · '+esc(client(matter(k).client).short)+'</h3>';
+      return '<section class="card" style="margin-bottom:14px"><div class="card-h" style="justify-content:flex-start">'+head+'<span class="tag" style="margin-left:auto">'+map[k].length+'</span></div><ul class="list">'+map[k].map(function(a){return actionRow(a,{noOwner:S.todayGroup==='owner'});}).join('')+'</ul></section>';}).join('');
+  }
+  return '<div class="ph"><div><div class="crumbs">'+fdLong(TODAY)+'</div><h1>Σήμερα</h1><div class="muted">'+dueToday().length+' ενέργειες σήμερα, '+overdue().length+' εκπρόθεσμες · καταγεγραμμένος χρόνος σήμερα: '+(fmin(minutesToday())||'0′')+'</div></div>'+
+  '<div class="seg" role="group" aria-label="Ομαδοποίηση"><button aria-pressed="'+(S.todayGroup==='owner')+'" data-act="group" data-v="owner">Ανά υπεύθυνο</button><button aria-pressed="'+(S.todayGroup==='matter')+'" data-act="group" data-v="matter">Ανά υπόθεση</button></div></div>'+
+  group(items)+'<h2 style="margin:22px 0 10px">Επόμενες 7 ημέρες</h2><section class="card"><ul class="list">'+week.map(function(a){return actionRow(a);}).join('')+'</ul></section>';
+}
+function vClients(){
+  var q=S.cq||'';var list=clientSearch(q);
+  return '<div class="ph"><div><h1>Πελάτες</h1><div class="muted">'+DATA.clients.length+' πελάτες · '+activeCount()+' ενεργές υποθέσεις</div></div><button class="btn" data-act="toast" data-msg="Η φόρμα νέου πελάτη δεν περιλαμβάνεται στο πρωτότυπο">'+ic('plus')+'Νέος πελάτης</button></div>'+
+  '<div class="field" style="max-width:420px"><label for="cq">Φίλτρο πελατών</label><input id="cq" placeholder="Όνομα, υπόθεση ή κωδικός φακέλου" value="'+esc(q)+'"></div>'+
+  '<section class="card"><div class="tw"><table class="tbl"><thead><tr><th>Πελάτης</th><th class="hide-sm">Τύπος</th><th>Ενεργές</th><th class="hide-sm">Τελευταίο γεγονός</th><th class="hide-sm">Επόμενη ενέργεια</th></tr></thead><tbody>'+
+  list.map(function(c){var ms=clientMatters(c.id),act=ms.filter(function(m){return m.status==='active';}).length,le=clientLast(c.id),na=clientNext(c.id);
+    return '<tr class="click" data-go="#/client/'+c.id+'"><td><a href="#/client/'+c.id+'" data-testid="client-'+c.id+'"><b>'+esc(c.name)+'</b></a><div class="small muted">'+esc(c.city)+'</div></td><td class="hide-sm small">'+esc(c.type)+'</td><td class="num">'+act+' <span class="muted small">/ '+ms.length+'</span></td><td class="hide-sm small">'+(le?fd(le.d)+' · '+esc(le.kind):'—')+'</td><td class="hide-sm small">'+(na?esc(na.t)+'<div class="muted">'+fd(na.due)+'</div>':'—')+'</td></tr>';}).join('')+
+  '</tbody></table></div></section>';
+}
+function matterTable(ms){
+  if(!ms.length)return '<p class="muted card-b">Καμία υπόθεση.</p>';
+  return '<div class="tw"><table class="tbl"><thead><tr><th>Φάκελος</th><th>Υπόθεση</th><th class="hide-sm">Τελευταίο γεγονός</th><th>Επόμενη ενέργεια</th></tr></thead><tbody>'+ms.map(function(m){var le=lastEvent(m.id),na=nextAction(m.id);
+   return '<tr class="click" data-go="#/matter/'+m.id+'"><td class="num small" style="white-space:nowrap"><a href="#/matter/'+m.id+'" data-testid="matter-'+m.id+'">'+m.code+'</a></td><td><b>'+esc(m.title)+'</b><div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">'+catTag(m.cat)+(m.status==='archived'?'<span class="tag">Αρχειοθετημένη '+fd(m.closed)+'</span>':'')+'</div></td><td class="hide-sm small">'+(le?'<b>'+fd(le.d)+'</b> · '+esc(le.kind)+'<div class="muted">'+esc(le.note.slice(0,80))+'…</div>':'—')+'</td><td class="small">'+(na?esc(na.t)+'<div style="margin-top:4px">'+dueTag(na)+'</div>':'<span class="muted">—</span>')+'</td></tr>';}).join('')+'</tbody></table></div>';
+}
+function vClient(id){
+  S.wdone.c=true;var c=client(id),ms=clientMatters(id),act=ms.filter(function(m){return m.status==='active';}),arc=ms.filter(function(m){return m.status!=='active';});
+  var le=clientLast(id),na=clientNext(id);
+  return '<div class="crumbs"><a href="#/clients">Πελάτες</a> / '+esc(c.short)+'</div><div class="ph"><div><h1>'+esc(c.name)+'</h1><div class="muted">'+esc(c.type)+' · '+esc(c.city)+' · πελάτης από '+c.since+'</div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-act="new">'+ic('plus')+'Καταχώριση</button><button class="btn" data-act="toast" data-msg="Η φόρμα νέας υπόθεσης δεν περιλαμβάνεται στο πρωτότυπο">'+ic('folder')+'Νέα υπόθεση</button></div></div>'+
+  '<div class="grid g31"><div><div class="grid g2e" style="margin-bottom:16px"><section class="card card-b"><div class="small muted">Τελευταίο γεγονός</div><div style="font-weight:650;margin-top:2px">'+(le?fd(le.d)+' · '+esc(le.kind):'—')+'</div><div class="small" style="margin-top:4px">'+(le?esc(le.note):'')+'</div></section><section class="card card-b"><div class="small muted">Επόμενη ενέργεια</div><div style="font-weight:650;margin-top:2px">'+(na?esc(na.t):'—')+'</div><div class="small" style="margin-top:6px">'+(na?dueTag(na)+' · '+esc(user(na.who).name):'')+'</div></section></div>'+
+  '<section class="card" style="margin-bottom:16px"><div class="card-h"><h2>Ενεργές υποθέσεις <span class="muted">('+act.length+')</span></h2></div>'+matterTable(act)+'</section>'+
+  '<section class="card"><div class="card-h"><h2>Αρχειοθετημένες <span class="muted">('+arc.length+')</span></h2></div>'+matterTable(arc)+'</section></div>'+
+  '<aside><section class="card"><div class="card-h"><h2>Στοιχεία</h2></div><dl class="card-b dl-list"><dt>Επαφή</dt><dd>'+esc(c.contact)+'</dd><dt>Τηλέφωνο</dt><dd class="num">'+esc(c.phone)+'</dd><dt>Email</dt><dd>'+esc(c.email)+'</dd><dt>ΑΦΜ</dt><dd class="num">'+esc(c.afm)+'</dd><dt>Έγγραφα</dt><dd>'+dbx(c.dropbox,c.dropbox)+'</dd></dl></section></aside></div>';
+}
+function vMatters(){
+  var list=DATA.matters.filter(function(m){return S.mstatus==='all'||m.status===S.mstatus;});
+  return '<div class="ph"><div><h1>Υποθέσεις</h1><div class="muted">'+list.length+' φάκελοι</div></div><div class="seg" role="group" aria-label="Κατάσταση"><button aria-pressed="'+(S.mstatus==='active')+'" data-act="mstatus" data-v="active">Ενεργές</button><button aria-pressed="'+(S.mstatus==='archived')+'" data-act="mstatus" data-v="archived">Αρχειοθετημένες</button><button aria-pressed="'+(S.mstatus==='all')+'" data-act="mstatus" data-v="all">Όλες</button></div></div>'+
+  '<section class="card"><div class="tw"><table class="tbl"><thead><tr><th>Φάκελος</th><th>Υπόθεση</th><th class="hide-sm">Πελάτης</th><th class="hide-sm">Υπεύθυνος</th><th>Επόμενη ενέργεια</th></tr></thead><tbody>'+list.map(function(m){var na=nextAction(m.id);return '<tr class="click" data-go="#/matter/'+m.id+'"><td class="num small"><a href="#/matter/'+m.id+'">'+m.code+'</a></td><td><b>'+esc(m.title)+'</b><div style="margin-top:4px">'+catTag(m.cat)+'</div></td><td class="hide-sm small">'+esc(client(m.client).short)+'</td><td class="hide-sm">'+av(m.lead,true)+'</td><td class="small">'+(na?esc(na.t)+'<div style="margin-top:4px">'+dueTag(na)+'</div>':'—')+'</td></tr>';}).join('')+'</tbody></table></div></section>';
+}
+function timelineHTML(evs){
+  return '<ol class="tl">'+evs.map(function(e){var p=person(e.by),mm=mins(e);return '<li><div class="h"><b>'+fd(e.d)+(e.from?' · '+e.from+(e.to?'–'+e.to:''):'')+'</b><span>'+esc(e.kind)+'</span><span>'+esc(p.name)+(isExt(e.by)?' (εξωτερικός)':'')+'</span>'+(mm?'<span class="tag'+(e.bill?' ok':'')+'">'+ic('clock')+fmin(mm)+(e.bill?' χρεώσιμο':' μη χρεώσιμο')+'</span>':'')+'</div><p>'+esc(e.note)+'</p>'+(e.files.length?'<div>'+e.files.map(fileChip).join('')+'</div>':'')+'</li>';}).join('')+'</ol>';
+}
+function vMatter(id){
+  var m=matter(id),c=client(m.client),evs=matterEvents(id),acts=matterActions(id),all=matterActions(id,true);
+  var tabs=[['overview','Επισκόπηση'],['timeline','Χρονολόγιο ('+evs.length+')'],['actions','Ενέργειες ('+acts.length+')'],['people','Πρόσωπα'],['time','Χρόνος']];
+  var body='';
+  if(S.matterTab==='overview'){
+    body='<div class="grid g2"><section class="card"><div class="card-h"><h2>Πρόσφατα γεγονότα</h2><button class="btn sm" data-act="mtab" data-v="timeline">Όλο το χρονολόγιο</button></div><div class="card-b">'+timelineHTML(evs.slice(0,4))+'</div></section>'+
+    '<div><section class="card" style="margin-bottom:16px"><div class="card-h"><h2>Επόμενες ενέργειες</h2><button class="btn sm" data-act="toast" data-msg="Η φόρμα νέας ενέργειας ανοίγει από τη «Νέα καταχώριση»">'+ic('plus')+'Ενέργεια</button></div><ul class="list">'+(acts.length?acts.map(function(a){return actionRow(a);}).join(''):'<li class="item muted">Δεν υπάρχουν ανοιχτές ενέργειες.</li>')+'</ul></section>'+
+    '<section class="card"><div class="card-h"><h2>Στοιχεία φακέλου</h2></div><dl class="card-b dl-list"><dt>Κατηγορία</dt><dd>'+esc(cat(m.cat).name)+(m.tpl?' · πρότυπο «'+esc(tpl(m.tpl).name)+'»':'')+'</dd><dt>Υπεύθυνος</dt><dd>'+esc(user(m.lead).name)+'</dd>'+(m.counter?'<dt>Αντισυμβαλλόμενος</dt><dd>'+esc(m.counter)+'</dd>':'')+'<dt>Άνοιγμα</dt><dd>'+fd(m.opened)+'</dd><dt>Έγγραφα</dt><dd>'+dbx(m.dropbox,'Φάκελος στο Dropbox')+'</dd></dl></section></div></div>';
+  } else if(S.matterTab==='timeline'){
+    body='<section class="card"><div class="card-h"><h2>Χρονολόγιο</h2><button class="btn sm primary" data-act="new">'+ic('plus')+'Νέο γεγονός</button></div><div class="card-b">'+timelineHTML(evs)+'</div></section>';
+  } else if(S.matterTab==='actions'){
+    var chains={},solo=[];all.forEach(function(a){if(a.chain){(chains[a.chain]=chains[a.chain]||[]).push(a);}else if(!a.done)solo.push(a);});
+    body=Object.keys(chains).map(function(k){return '<section class="card" style="margin-bottom:16px"><div class="card-h"><h2>Αλυσίδα: '+esc(k)+'</h2><span class="tag">'+chains[k].filter(function(a){return a.done;}).length+' από '+chains[k][0].of+' ολοκληρωμένα</span></div><ul class="list">'+chains[k].sort(function(a,b){return a.step-b.step;}).map(function(a){return actionRow(a);}).join('')+'</ul></section>';}).join('')+
+    '<section class="card"><div class="card-h"><h2>Μεμονωμένες ενέργειες</h2></div><ul class="list">'+(solo.length?solo.map(function(a){return actionRow(a);}).join(''):'<li class="item muted">Καμία.</li>')+'</ul></section>';
+  } else if(S.matterTab==='people'){
+    body='<section class="card"><div class="tw"><table class="tbl"><thead><tr><th>Πρόσωπο</th><th>Ρόλος</th><th>Είδος</th></tr></thead><tbody>'+m.people.map(function(pid){var p=person(pid);return '<tr><td style="display:flex;gap:10px;align-items:center">'+av(pid,true)+esc(p.name)+'</td><td>'+esc(p.role)+(pid===m.lead?' · υπεύθυνος':'')+'</td><td>'+(isExt(pid)?'<span class="tag">Εξωτερικός, χωρίς πρόσβαση</span>':'<span class="tag cat">Μέλος γραφείου</span>')+'</td></tr>';}).join('')+'<tr><td>'+esc(c.contact)+'</td><td>Επαφή πελάτη</td><td><span class="tag">Πελάτης</span></td></tr></tbody></table></div></section>';
+  } else {
+    var te=evs.filter(function(e){return mins(e)>0;});var tot=te.reduce(function(s,e){return s+mins(e);},0),bil=te.filter(function(e){return e.bill;}).reduce(function(s,e){return s+mins(e);},0);
+    body='<section class="card"><div class="card-h"><h2>Καταγραφές χρόνου</h2><span class="small muted">Σύνολο '+fmin(tot)+' · χρεώσιμα '+fmin(bil)+'</span></div><div class="tw"><table class="tbl"><thead><tr><th>Ημερομηνία</th><th>Χρόνος</th><th>Διάρκεια</th><th>Από</th><th class="hide-sm">Σημείωση</th><th>Χρέωση</th></tr></thead><tbody>'+te.map(function(e){return '<tr><td class="num">'+fd(e.d)+'</td><td class="num">'+(e.from?e.from+'–'+e.to:'—')+'</td><td class="num">'+fmin(mins(e))+'</td><td>'+esc(person(e.by).ini||'')+'</td><td class="hide-sm small">'+esc(e.note.slice(0,70))+'…</td><td>'+(e.bill?'<span class="tag ok">Χρεώσιμο</span>':'<span class="tag">Όχι</span>')+'</td></tr>';}).join('')+'</tbody></table></div></section>';
+  }
+  return '<div class="crumbs"><a href="#/clients">Πελάτες</a> / <a href="#/client/'+c.id+'">'+esc(c.short)+'</a> / '+m.code+'</div><div class="ph"><div style="max-width:780px"><h1>'+esc(m.title)+'</h1><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">'+catTag(m.cat)+'<span class="tag'+(m.status==='active'?' ok':'')+'">'+(m.status==='active'?'Ενεργή':'Αρχειοθετημένη')+'</span><span class="small muted">'+m.code+' · '+esc(c.name)+'</span></div></div><div style="display:flex;gap:8px"><button class="btn primary" data-act="new" data-testid="matter-new">'+ic('plus')+'Νέο γεγονός</button></div></div>'+
+  '<div class="tabs" role="tablist">'+tabs.map(function(t){return '<button role="tab" aria-selected="'+(S.matterTab===t[0])+'" data-act="mtab" data-v="'+t[0]+'" data-testid="tab-'+t[0]+'">'+t[1]+'</button>';}).join('')+'</div>'+body;
+}
+function calItems(d){return DATA.actions.filter(function(a){return a.due===d;});}
+function vCalendar(){
+  var start='2026-11-30',cells='',agenda='';
+  ['Δευ','Τρί','Τετ','Πέμ','Παρ','Σάβ','Κυρ'].forEach(function(w){cells+='<div class="dh">'+w+'</div>';});
+  for(var i=0;i<35;i++){var d=addDays(start,i),its=calItems(d);cells+='<div class="d'+(d.slice(5,7)!=='12'?' out':'')+(d===TODAY?' today':'')+'"><div class="dn">'+pd(d).getDate()+'</div>'+its.slice(0,3).map(function(a){return '<button class="ev'+(a.deadline?' dl':'')+(a.done?' done':'')+'" data-go="#/matter/'+a.m+'" title="'+esc(a.t)+'">'+(a.deadline?'Προθεσμία: ':'')+esc(a.t)+'</button>';}).join('')+(its.length>3?'<div class="small muted">+'+(its.length-3)+' ακόμη</div>':'')+'</div>';}
+  var wk='';for(var j=0;j<7;j++){var dd=addDays(TODAY,j),it=calItems(dd);wk+='<div class="col'+(dd===TODAY?' today':'')+'"><h3>'+fdMed(dd)+'</h3><div class="in">'+(it.length?it.map(function(a){return '<button class="ev'+(a.deadline?' dl':'')+'" data-go="#/matter/'+a.m+'">'+esc(a.t)+'<br><span style="opacity:.85">'+matter(a.m).code+' · '+esc(user(a.who).ini)+'</span></button>';}).join(''):'<span class="small muted">—</span>')+'</div></div>';}
+  var days={};DATA.actions.filter(function(a){return a.due>=TODAY&&a.due<='2026-12-31';}).forEach(function(a){(days[a.due]=days[a.due]||[]).push(a);});
+  Object.keys(days).sort().forEach(function(d){agenda+='<section class="card" style="margin-bottom:10px"><div class="card-h"><h3>'+fdLong(d)+'</h3></div><ul class="list">'+days[d].map(function(a){return '<li class="item"><div class="body"><div class="t">'+(a.deadline?'<span class="tag danger">Προθεσμία</span> ':'')+esc(a.t)+'</div><div class="meta"><a href="#/matter/'+a.m+'">'+matter(a.m).code+'</a><span>'+esc(user(a.who).name)+'</span></div></div></li>';}).join('')+'</ul></section>';});
+  return '<div class="ph"><div><h1>Ημερολόγιο</h1><div class="muted">'+(S.calMode==='month'?'Δεκέμβριος 2026':'Εβδομάδα '+fds(TODAY)+' – '+fds(addDays(TODAY,6)))+'</div></div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sm" aria-label="Προηγούμενο">'+ic('left')+'</button><button class="btn sm">Σήμερα</button><button class="btn sm" aria-label="Επόμενο">'+ic('right')+'</button><div class="seg" role="group" aria-label="Προβολή"><button aria-pressed="'+(S.calMode==='month')+'" data-act="cal" data-v="month" data-testid="cal-month">Μήνας</button><button aria-pressed="'+(S.calMode==='week')+'" data-act="cal" data-v="week" data-testid="cal-week">Εβδομάδα</button></div></div></div>'+
+  '<p class="small muted" style="margin:-8px 0 14px"><span class="tag danger">Προθεσμία</span> προθεσμίες · <span class="tag cat">Ενέργεια</span> ενέργειες · Συνδρομή iCal για το Ημερολόγιο του Mac στις Ρυθμίσεις</p>'+
+  (S.calMode==='month'?'<div class="cal" role="grid" aria-label="Δεκέμβριος 2026">'+cells+'</div>':'<div class="week">'+wk+'</div>')+'<div class="agenda">'+agenda+'</div>';
+}
+function vFinance(){
+  var F=DATA.finance,tot=billableTotals(2),max=Math.max.apply(null,F.receipts.map(function(r){return r[1];}));
+  var unpaid=F.invoices.reduce(function(s,i){return s+(i.net*1.24-i.paid);},0);
+  var rows=DATA.clients.filter(function(c){var b=F.billable[c.id];return b&&(b[0][0]+b[1][0]+b[2][0])>0;}).map(function(c){var b=F.billable[c.id];return '<tr><td><a href="#/client/'+c.id+'">'+esc(c.short)+'</a></td>'+b.map(function(x,i){return '<td class="r num'+(i<2?' hide-sm':'')+'">'+(x[0]?fhrs(x[0])+'<div class="small muted">'+eur(x[1])+'</div>':'—')+'</td>';}).join('')+'</tr>';}).join('');
+  var tt=[0,1,2].map(function(i){var t=billableTotals(i);return '<td class="r num'+(i<2?' hide-sm':'')+'"><b>'+fhrs(t[0])+'</b><div class="small">'+eur(t[1])+'</div></td>';}).join('');
+  return '<div class="ph"><div><h1>Οικονομικά</h1><div class="muted">Δεκέμβριος 2026 έως σήμερα · ποσά χωρίς ΦΠΑ εκτός αν αναφέρεται</div></div><button class="btn" data-act="invoice" data-testid="record-invoice">'+ic('plus')+'Καταγραφή τιμολογίου</button></div>'+
+  '<div class="grid g4" style="margin-bottom:16px"><div class="card kpi"><div class="v">'+fhrs(tot[0])+'</div><div class="l">Χρεώσιμες ώρες Δεκεμβρίου</div></div><div class="card kpi"><div class="v">'+eur(tot[1])+'</div><div class="l">Αξία χρεώσιμου χρόνου</div></div><div class="card kpi"><div class="v">'+eur(F.receipts[5][1])+'</div><div class="l">Εισπράξεις Δεκεμβρίου</div></div><div class="card kpi alert"><div class="v">'+eur(unpaid)+'</div><div class="l">Ανεξόφλητα (με ΦΠΑ)</div></div></div>'+
+  '<div class="grid g2"><section class="card"><div class="card-h"><h2>Χρεώσιμος χρόνος ανά πελάτη</h2></div><div class="tw"><table class="tbl"><thead><tr><th>Πελάτης</th><th class="r hide-sm">Οκτ 2026</th><th class="r hide-sm">Νοε 2026</th><th class="r">Δεκ 2026</th></tr></thead><tbody>'+rows+'<tr><td><b>Σύνολο</b></td>'+tt+'</tr></tbody></table></div></section>'+
+  '<section class="card"><div class="card-h"><h2>Εισπράξεις ανά μήνα</h2></div><div class="card-b"><div class="bars" role="img" aria-label="Εισπράξεις Ιουλίου έως Δεκεμβρίου 2026">'+F.receipts.map(function(r,i){return '<div class="b'+(i===5?' cur':'')+'"><b>'+eur(r[1])+'</b><i style="height:'+Math.round(r[1]/max*120)+'px"></i><span>'+MS[+r[0].slice(5)-1]+'</span></div>';}).join('')+'</div><p class="small muted">Δεκέμβριος: μέχρι 14/12.</p></div></section></div>'+
+  '<section class="card" style="margin-top:16px"><div class="card-h"><h2>Καταγεγραμμένα τιμολόγια</h2><span class="small muted">Εκδίδονται στο λογιστικό πρόγραμμα· εδώ καταγράφονται με τον αριθμό τους</span></div><div class="tw"><table class="tbl"><thead><tr><th>Αριθμός</th><th>Ημερομηνία</th><th>Πελάτης</th><th class="r">Καθαρό</th><th class="r hide-sm">Με ΦΠΑ 24%</th><th>Κατάσταση</th></tr></thead><tbody>'+F.invoices.map(function(i){return '<tr><td class="num">'+i.no+'</td><td class="num">'+fd(i.d)+'</td><td><a href="#/client/'+i.c+'">'+esc(client(i.c).short)+'</a></td><td class="r num">'+eur2(i.net)+'</td><td class="r num hide-sm">'+eur2(i.net*1.24)+'</td><td><span class="tag '+(i.status==='Εξοφλήθηκε'?'ok':i.status==='Ανεξόφλητο'?'danger':'warn')+'">'+i.status+'</span></td></tr>';}).join('')+'</tbody></table></div></section>';
+}
+function vSettings(){
+  var t=S.setTab,body='';
+  if(t==='users')body='<section class="card"><div class="tw"><table class="tbl"><thead><tr><th>Χρήστης</th><th>Ρόλος</th><th class="hide-sm">Γραφείο</th><th>Δικαιώματα</th></tr></thead><tbody>'+DATA.users.map(function(u){return '<tr><td style="display:flex;gap:10px;align-items:center">'+av(u.id,true)+'<div>'+esc(u.name)+'<div class="small muted">'+esc(u.email)+'</div></div></td><td>'+esc(u.role)+'</td><td class="hide-sm">'+esc(u.office)+'</td><td>'+(u.admin?'<span class="tag cat">Διαχειριστής</span>':'<span class="tag">Πλήρης πρόσβαση</span>')+'</td></tr>';}).join('')+'</tbody></table></div></section><p class="small muted">Όλοι οι χρήστες βλέπουν όλους τους φακέλους. Εξωτερικοί συνεργάτες καταγράφονται ως πρόσωπα χωρίς σύνδεση.</p>';
+  else if(t==='cats')body='<section class="card"><div class="tw"><table class="tbl"><thead><tr><th>Κατηγορία</th><th>Ομάδα</th><th class="r">Υποθέσεις</th></tr></thead><tbody>'+DATA.categories.map(function(c){return '<tr><td>'+esc(c.name)+'</td><td class="muted">'+esc(c.group)+'</td><td class="r num">'+DATA.matters.filter(function(m){return m.cat===c.id;}).length+'</td></tr>';}).join('')+'</tbody></table></div></section>';
+  else if(t==='tpl')body='<div class="grid g2e">'+DATA.templates.map(function(p){return '<section class="card"><div class="card-h"><h3>'+esc(p.name)+'</h3>'+catTag(p.cat)+'</div><ol class="card-b small" style="margin:0;padding-left:36px">'+p.steps.map(function(s){return '<li>'+esc(s)+'</li>';}).join('')+'</ol></section>';}).join('')+'</div>';
+  else body='<section class="card"><div class="tw"><table class="tbl"><thead><tr><th>Χρήστης</th><th class="r">Ωριαία αμοιβή</th></tr></thead><tbody>'+DATA.users.filter(function(u){return u.rate;}).map(function(u){return '<tr><td>'+esc(u.name)+'</td><td class="r num">'+eur(u.rate)+'</td></tr>';}).join('')+'<tr><td>Ειδική συμφωνία: Nordwind Logistics GmbH</td><td class="r num">'+eur(180)+'</td></tr></tbody></table></div></section><section class="card card-b" style="margin-top:16px"><h3>Συνδρομή ημερολογίου (iCal)</h3><p class="small muted">Προσθέστε το στο Ημερολόγιο του Mac: Αρχείο › Νέα συνδρομή ημερολογίου.</p><code class="small">webcal://nomodesk.example/ical/mt-7f3a.ics</code></section>';
+  return '<div class="ph"><div><h1>Ρυθμίσεις</h1><div class="muted">Μόνο για διαχειριστές</div></div></div><div class="tabs" role="tablist">'+[['users','Χρήστες'],['cats','Νομικές κατηγορίες ('+DATA.categories.length+')'],['tpl','Πρότυπα διαδικασιών ('+DATA.templates.length+')'],['rates','Χρεώσεις και ημερολόγιο']].map(function(x){return '<button role="tab" aria-selected="'+(t===x[0])+'" data-act="settab" data-v="'+x[0]+'">'+x[1]+'</button>';}).join('')+'</div>'+body;
+}
+function modalNew(mid){
+  var opts=DATA.matters.filter(function(m){return m.status==='active';}).map(function(m){return '<option value="'+m.id+'"'+(m.id===mid?' selected':'')+'>'+m.code+' · '+esc(client(m.client).short)+' — '+esc(m.title.slice(0,48))+'</option>';}).join('');
+  return '<div class="modal-wrap" id="mw"><form class="modal" role="dialog" aria-modal="true" aria-labelledby="mh" id="newform"><div class="card-h"><h2 id="mh">Νέα καταχώριση</h2><button type="button" class="btn ghost sm" data-act="close" aria-label="Κλείσιμο">'+ic('x')+'</button></div><div class="card-b">'+
+  '<div class="field"><label for="f-m">Υπόθεση</label><select id="f-m" required><option value="">Επιλέξτε υπόθεση…</option>'+opts+'</select></div>'+
+  '<div class="row"><div class="field"><label for="f-k">Είδος</label><select id="f-k">'+['Τηλεφωνική επικοινωνία','Συνάντηση','Επίσκεψη σε υπηρεσία','Σύνταξη εγγράφου','Γνωμοδότηση','Επίδοση','Παραλαβή εγγράφου','Κατάθεση','Σημείωση'].map(function(k){return '<option>'+k+'</option>';}).join('')+'</select></div><div class="field"><label for="f-d">Ημερομηνία</label><input id="f-d" value="'+fd(TODAY)+'" inputmode="numeric"></div></div>'+
+  '<div class="row"><div class="field"><label for="f-from">Από</label><input id="f-from" placeholder="10:15" inputmode="numeric"></div><div class="field"><label for="f-to">Έως</label><input id="f-to" placeholder="10:30" inputmode="numeric"></div><div class="field" style="justify-content:flex-end"><label style="display:flex;gap:8px;align-items:center;min-height:38px"><input type="checkbox" id="f-b" checked> Χρεώσιμο</label></div></div>'+
+  '<div class="field"><label for="f-n">Σημείωση</label><textarea id="f-n" placeholder="Τι έγινε; Μια παράγραφος ή μια σύντομη γραμμή."></textarea></div>'+
+  '<div class="row"><div class="field"><span style="font-size:13px;font-weight:600">Συνημμένο</span><label class="btn" style="justify-content:flex-start;min-height:38px">'+ic('clip')+'Επιλογή αρχείου<input id="f-file" type="file" class="sr"></label></div><div class="field"><label for="f-link">ή σύνδεσμος Dropbox</label><input id="f-link" placeholder="https://www.dropbox.com/…"></div></div>'+
+  '<fieldset style="border:1px solid var(--border);border-radius:var(--r);padding:12px 14px 0;margin:0"><legend class="small" style="font-weight:600;padding:0 6px">Επόμενη ενέργεια (προαιρετικά)</legend><div class="field"><label for="f-na">Τίτλος</label><input id="f-na" placeholder="π.χ. Ενημέρωση πελάτη"></div><div class="row"><div class="field"><label for="f-nw">Υπεύθυνος</label><select id="f-nw">'+DATA.users.map(function(u){return '<option value="'+u.id+'">'+esc(u.name)+'</option>';}).join('')+'</select></div><div class="field"><label for="f-nd">Προθεσμία</label><input id="f-nd" placeholder="ηη/μμ/εεεε" value="'+fd(addDays(TODAY,1))+'"></div></div></fieldset>'+
+  '</div><div class="mfoot"><button type="button" class="btn" data-act="close">Άκυρο</button><button type="submit" class="btn primary" data-testid="save-entry">Αποθήκευση</button></div></form></div>';
+}
+function modalInvoice(){
+  return '<div class="modal-wrap" id="mw"><form class="modal" role="dialog" aria-modal="true" aria-labelledby="ih" id="invform"><div class="card-h"><h2 id="ih">Καταγραφή τιμολογίου</h2><button type="button" class="btn ghost sm" data-act="close" aria-label="Κλείσιμο">'+ic('x')+'</button></div><div class="card-b"><p class="small muted" style="margin-top:0">Το τιμολόγιο εκδίδεται στο λογιστικό σας πρόγραμμα (myDATA). Εδώ καταγράφεται μόνο για παρακολούθηση.</p>'+
+  '<div class="field"><label for="i-c">Πελάτης</label><select id="i-c">'+DATA.clients.map(function(c){return '<option value="'+c.id+'">'+esc(c.name)+'</option>';}).join('')+'</select></div><div class="row"><div class="field"><label for="i-n">Αριθμός παραστατικού</label><input id="i-n" placeholder="Α-0408"></div><div class="field"><label for="i-d">Ημερομηνία</label><input id="i-d" value="'+fd(TODAY)+'"></div><div class="field"><label for="i-a">Καθαρό ποσό (€)</label><input id="i-a" inputmode="decimal" placeholder="1.200,00"></div></div></div><div class="mfoot"><button type="button" class="btn" data-act="close">Άκυρο</button><button class="btn primary" type="submit">Καταγραφή</button></div></form></div>';
+}
+
+/* ---------- router & events ---------- */
+var modal=null,modalMatter=null;
+function route(){
+  var h=location.hash.replace(/^#\/?/,'')||'signin',p=h.split('/'),v=p[0],html;
+  if(v==='signin')html=vSignin();
+  else{var map={home:vHome,today:vToday,clients:vClients,matters:vMatters,calendar:vCalendar,finance:vFinance,settings:vSettings};
+    if(v==='client')html=shell('clients',vClient(p[1]));else if(v==='matter')html=shell('matters',vMatter(p[1]));else if(v==='new'){html=shell('home',vHome());modal='new';}else html=shell(v,(map[v]||vHome)());}
+  var sc=document.querySelector('.scrim');if(sc)sc.remove();
+  document.getElementById('app').innerHTML=html+(modal==='new'?modalNew(modalMatter):modal==='inv'?modalInvoice():'');
+  if(modal){var f=document.querySelector('.modal select, .modal input');if(f)f.focus();}
+}
+var lastView='';
+window.addEventListener('hashchange',function(){var v=location.hash.split('/')[1]||'';if(v!==lastView){S.openPreset=null;if(v!=='matter')S.matterTab='overview';}lastView=v;if(v!=='new')modal=null;window.scrollTo(0,0);route();});
+document.addEventListener('click',function(e){
+  var t=e.target.closest('[data-act]');var row=e.target.closest('[data-go]');
+  if(!t&&row&&!e.target.closest('a')){location.hash=row.getAttribute('data-go');return;}
+  if(!t)return;var act=t.getAttribute('data-act'),v=t.getAttribute('data-v');
+  if(act==='menu'){var s=document.getElementById('side');s.classList.toggle('open');var sc=document.querySelector('.scrim');if(sc)sc.remove();else{sc=document.createElement('div');sc.className='scrim';sc.setAttribute('data-act','menu');document.body.appendChild(sc);}return;}
+  if(act==='new'){e.preventDefault();var mm=location.hash.match(/matter\/(m\d+)/);modalMatter=mm?mm[1]:null;modal='new';route();return;}
+  if(act==='invoice'){modal='inv';route();return;}
+  if(act==='close'){modal=null;route();return;}
+  if(act==='dismiss'){S.welcome=false;route();return;}
+  if(act==='forgot'){e.preventDefault();toast('Σας στείλαμε σύνδεσμο επαναφοράς στο email σας');return;}
+  if(act==='toast'){toast(t.getAttribute('data-msg'));return;}
+  if(act==='group'){S.todayGroup=v;route();return;}
+  if(act==='mtab'){S.matterTab=v;route();return;}
+  if(act==='mstatus'){S.mstatus=v;route();return;}
+  if(act==='cal'){S.calMode=v;route();return;}
+  if(act==='settab'){S.setTab=v;route();return;}
+  if(act==='done'){var a=byId(DATA.actions,t.getAttribute('data-a'));a.done=!a.done;toast(a.done?'Η ενέργεια ολοκληρώθηκε':'Η ενέργεια άνοιξε ξανά');route();return;}
+  if(act==='preset'){var id=t.getAttribute('data-a');S.openPreset=S.openPreset===id?null:id;route();return;}
+  if(act==='logtime'){var ac=byId(DATA.actions,t.getAttribute('data-a')),mn=+t.getAttribute('data-min'),b=document.getElementById('bill-'+ac.id);addEvent({m:ac.m,min:mn,kind:'Σημείωση',bill:b?b.checked:true,note:'Χρόνος σε: '+ac.t});S.openPreset=null;S.wdone.l=true;toast('Καταγράφηκαν '+fmin(mn)+' στον φάκελο '+matter(ac.m).code);route();return;}
+});
+document.addEventListener('submit',function(e){
+  e.preventDefault();var f=e.target;
+  if(f.id==='signin'){location.hash='#/home';return;}
+  if(f.id==='newform'){var mid=document.getElementById('f-m').value;if(!mid){toast('Επιλέξτε υπόθεση');document.getElementById('f-m').focus();return;}
+    var from=document.getElementById('f-from').value.trim(),to=document.getElementById('f-to').value.trim(),link=document.getElementById('f-link').value.trim(),fi=document.getElementById('f-file');
+    var files=[];if(link)files.push({n:'Σύνδεσμος Dropbox',dbx:true});if(fi.files&&fi.files[0])files.push({n:fi.files[0].name});
+    addEvent({m:mid,from:from||null,to:to||null,kind:document.getElementById('f-k').value,bill:document.getElementById('f-b').checked,note:document.getElementById('f-n').value.trim()||'(χωρίς σημείωση)',files:files});
+    var na=document.getElementById('f-na').value.trim();if(na){var dd=document.getElementById('f-nd').value.split('/');addAction({m:mid,t:na,who:document.getElementById('f-nw').value,due:dd.length===3?dd[2]+'-'+dd[1]+'-'+dd[0]:addDays(TODAY,1)});}
+    modal=null;S.matterTab='timeline';toast('Καταχωρίστηκε στον φάκελο '+matter(mid).code);if(location.hash==='#/matter/'+mid)route();else location.hash='#/matter/'+mid;return;}
+  if(f.id==='invform'){modal=null;toast('Το τιμολόγιο καταγράφηκε');route();}
+});
+document.addEventListener('input',function(e){
+  if(e.target.id==='cq'){S.cq=e.target.value;var pos=e.target.selectionStart;route();var n=document.getElementById('cq');n.focus();n.setSelectionRange(pos,pos);}
+  if(e.target.id==='gsearch'){var q=e.target.value,box=document.getElementById('sres');if(!q){box.innerHTML='';return;}
+    var cs=clientSearch(q).slice(0,5),ms=DATA.matters.filter(function(m){return norm(m.title+' '+m.code).indexOf(norm(q))>=0;}).slice(0,5);
+    box.innerHTML='<div class="sresults" role="listbox">'+cs.map(function(c){return '<a href="#/client/'+c.id+'" role="option"><b>'+esc(c.name)+'</b><div class="small muted">Πελάτης · '+clientMatters(c.id).length+' υποθέσεις</div></a>';}).join('')+ms.map(function(m){return '<a href="#/matter/'+m.id+'" role="option">'+m.code+' · '+esc(m.title)+'<div class="small muted">Υπόθεση</div></a>';}).join('')+(cs.length+ms.length?'':'<div class="card-b small muted">Δεν βρέθηκαν αποτελέσματα</div>')+'</div>';}
+});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&modal){modal=null;route();}});
+route();
+</script>
+</body>
+</html>
