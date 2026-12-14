@@ -141,7 +141,7 @@ These are the rules a builder must not guess. Pure functions live in `packages/s
 
 ### 4.6 Logging an entry (open design issue 4)
 **One way to pick a matter:** the combobox on Σήμερα (S-WEB-4). The header button "Νέα εγγραφή" navigates to `/today?log=1`, which opens that picker with focus in it. The separate "Σε ποιον φάκελο;" page (S-WEB-9) is not built. On a matter page the inline composer needs no picker.
-- The picker reads the active matters from `GET /register` and filters in the browser with `normalizeGreek` over code, title and client name. Order: matters whose next step is overdue or due today first (earliest due date, then matter code), then the other active matters by code.
+- The picker reads the active matters from `GET /register` and filters in the browser with `normalizeGreek` over code, title and client name. Whenever the list is shown or filtered, its **first option is the active option automatically** (`aria-activedescendant` points to it), so Enter alone picks the first match and one ArrowDown moves to the second. Order: matters whose next step is overdue or due today first (earliest due date, then matter code), then the other active matters by code.
 - The composer creates the event, its links, an optional next step and an optional "mark this step done" in one transaction.
 - The composer has an author field (default: me; options: active users and the matter's external associates) and a "Προθεσμία" checkbox on the next step. Both are additions to the prototype (§13).
 - Files are uploaded after the event is saved, one request per file. A failed upload leaves the entry in place with "Το αρχείο δεν ανέβηκε" and a retry.
@@ -166,9 +166,9 @@ Not built. `packages/ui-tokens` emits the light palette only and the app sets `c
 
 ### 4.10 iCal feed (DEFINE integrations; in v1 by ruling 2026-12-14T18:12:24.692Z)
 - Every user can create one secret feed URL, `PUBLIC_API_URL/ical/<token>/nomodesk.ics`, on the Ημερολόγιο page (panel "Συνδρομή iCal"). Mac Calendar subscribes to it; a `webcal://` link is offered next to the copy button.
-- **The token is a credential.** 32 random bytes, base64url. It is shown once, when created; only its SHA-256 hash is stored. "Νέος σύνδεσμος" replaces it (the old URL answers 404 at once); "Κατάργηση" deletes it. A deactivated or removed user's feed answers 404. An unknown, revoked or malformed token answers the same 404.
+- **The token is a credential.** 32 random bytes, base64url. It is shown once, when created; only its SHA-256 hash is stored. "Νέος σύνδεσμος" replaces it (the old URL answers 404 at once); "Κατάργηση" deletes it. A deactivated or removed user's feed answers 404. An unknown, revoked or malformed token answers the same 404: the `:token` route parameter is typed as a plain string with no length or pattern rule, so a malformed value reaches the hash lookup and is not rejected earlier with a 400.
 - **Content:** the owner's open steps that have a due date, plus every open step marked Προθεσμία in the practice, on active matters, due between 30 days ago and 365 days ahead. One all-day `VEVENT` per step: `UID` `<step id>@nomodesk`, `DTSTART;VALUE=DATE`, `SUMMARY` "‹Προθεσμία · ›‹step title› — ‹matter code›", `DESCRIPTION` with the owner's name and `URL` of the matter page. **Never** a client name, a timeline note, a "Πώς" note, a counterparty or a file name. RFC 5545 escaping and folding at 75 octets; `Content-Type: text/calendar; charset=utf-8`; `Cache-Control: private, max-age=300`.
-- **Limits:** 12 fetches per hour per token; 30 requests per hour per IP with unknown tokens (both answer 429).
+- **Limits:** 60 fetches per hour per token, so that two subscribed devices polling every 5 minutes stay well inside it; 30 requests per hour per IP with unknown tokens (both answer 429).
 - **Audit:** creation, regeneration, revocation and every successful fetch write an audit row for the feed's owner. The token never appears in the audit log or in application logs (request logs carry the route pattern, not the URL), and Caddy's access log is configured not to write the token segment.
 - **Residual exposure, stated in the panel:** whoever holds the URL reads those titles without a password, and step titles are free text. If the calendar is added to iCloud instead of "Στο Mac μου", Apple's servers fetch the feed. With real data this needs a decision (§11.4).
 
@@ -271,6 +271,7 @@ The auth module routes exactly those six `/auth/…` paths to Better Auth; any o
 | `/matters/<matterId>` (`?opened=1` shows the notice and starts in step edit mode) | S-WEB-8, S-WEB-12 | 1 (`?opened=1` in 2) |
 | `/matters/new?clientId=` | S-WEB-11 | 2 |
 | `/calendar` (`?view=month` or `week`; panel "Συνδρομή iCal"), `/finance`, `/settings?tab=` | S-WEB-13 to S-WEB-16, S-WEB-19, S-WEB-23 | 3 |
+| `/healthz` (route handler, no session: 200 `{"status":"ok","version":…}`) | none; liveness of the web server for `pnpm dev`, the e2e harness and the container healthcheck | 0 |
 | `/account` | S-WEB-17 | 1 |
 | `/legal/terms`, `/legal/privacy`, `/legal/cookies` | S-WEB-20 | 3 |
 
@@ -280,7 +281,7 @@ The auth module routes exactly those six `/auth/…` paths to Better Auth; any o
 | Sign-in | 5 failed attempts per 15 minutes | email + IP | 429 with `Retry-After` |
 | Password reset request | 3 per hour | email + IP | 429 |
 | Client export | 5 per hour | person | 429 |
-| Calendar feed fetch | 12 per hour | token | 429 |
+| Calendar feed fetch | 60 per hour | token | 429 |
 | Calendar feed, unknown token | 30 per hour | IP | 429 |
 | Any authenticated request | 300 per minute | person | 429 |
 
@@ -310,7 +311,7 @@ The auth module routes exactly those six `/auth/…` paths to Better Auth; any o
 - **Allow-list.** Only six paths are routed to Better Auth: `POST /auth/sign-in/email`, `POST /auth/sign-out`, `POST /auth/request-password-reset`, `POST /auth/reset-password`, `POST /auth/change-password`, `GET /auth/get-session`. Every other path under `/auth/` answers 404 before Better Auth sees it: sign-up, user update, email change, user deletion, session listing, social sign-in, and whatever a later library version adds. The builder verifies the six path names and the option names against the current docs before coding (`disableSignUp`, `minPasswordLength`, `maxPasswordLength`, `resetPasswordTokenExpiresIn`, `revokeSessionsOnPasswordReset`, `password.hash/verify`, `session.expiresIn/updateAge`, `trustedOrigins`); if the pinned version names a path differently, the allow-list uses that name and the row in §5 is corrected by a ruling.
 - **No sign-up.** Users exist only through the seed or an admin invitation.
 - **Passwords:** 12 to 128 characters, hashed with **Argon2id** (`@node-rs/argon2`, memory 19 MiB, 2 iterations, parallelism 1) through Better Auth's custom hash hooks (ADR-5).
-- **Session:** opaque token in a cookie: `HttpOnly`, `SameSite=Lax`, `Path=/`, host-only, `Secure` in production. Stored in `auth_session`. **Idle timeout 12 hours** (`expiresIn` 12 h, `updateAge` 1 h). **Absolute lifetime 7 days:** the session resolver rejects and deletes a session whose `created_at` is more than 7 days old, however recently it was used (ADR-17). Both limits run on the real clock (§2.5). Password reset, password change and `set-password` revoke the user's other sessions.
+- **Session:** opaque token in a cookie: `HttpOnly`, `SameSite=Lax`, `Path=/`, host-only, `Secure` in production. Stored in `auth_session`. **Idle timeout 12 hours** (`expiresIn` 12 h, `updateAge` 1 h). **Absolute lifetime 7 days:** a session whose `created_at` is more than 7 days old is rejected and deleted, however recently it was used (ADR-17). The rule is enforced in two places that share one function: the session resolver, for every API route, and a Better Auth hook on the allowed `GET /auth/get-session` path, so that path cannot report an over-age session as valid or refresh it. Both limits run on the real clock (§2.5). Password reset, password change and `set-password` revoke the user's other sessions.
 - **CSRF:** SameSite=Lax plus an `Origin` check: any request with a method other than GET, HEAD or OPTIONS whose `Origin` is not in `CORS_ORIGINS` is rejected with 403 before the handler runs. A request that carries a cookie but no `Origin` is rejected as well; a request with neither (a non-browser client) goes on to normal authentication.
 - **Recovery:** "Ξεχάσατε τον κωδικό;" sends a single-use link valid 60 minutes. The response is the same whether or not the email exists.
 - **Invitation:** an admin creates a user (`POST /users`). With mail enabled the user receives a single-use link valid 7 days and sets a password; receiving the link is the proof of the mailbox, so there is no separate email verification step.
@@ -440,7 +441,7 @@ The auth module routes exactly those six `/auth/…` paths to Better Auth; any o
 | Sign-in attempts | 5 failures per 15 minutes per email and IP | AC-AUTH-3 |
 | Password reset requests | 3 per hour per email and IP | AC-AUTH-13 |
 | Client exports | 5 per hour per person | AC-GDPR-9 |
-| Calendar feed | 12 fetches per hour per token; 30 unknown-token requests per hour per IP | AC-ICAL-5 |
+| Calendar feed | 60 fetches per hour per token; 30 unknown-token requests per hour per IP | AC-ICAL-5 |
 | Calendar feed token | at least 43 URL-safe characters, stored as a hash, 404 once revoked | AC-ICAL-1, AC-ICAL-3 |
 | Session idle timeout | 12 hours | AC-AUTH-5 |
 | Session absolute lifetime | 7 days | AC-AUTH-21 |
@@ -484,7 +485,7 @@ The auth module routes exactly those six `/auth/…` paths to Better Auth; any o
 - **No budget stop.** By the user's decision (ruling 2026-12-14T18:12:24.692Z) all four waves are built in sequence and the orchestrator raises the phase budget when needed, citing his words. None of the levers of the first draft is applied.
 - **Direction check after wave 1.** The built screens of wave 1 are shown to the user and his words are recorded. It informs him; **it no longer blocks wave 2** (ruling 2026-12-14T18:12:24.692Z). If he objects after wave 2 has started, the UI of both waves is reworked.
 - **Commercial and IP checkpoint** (ruling 2026-12-14T18:08:23.996Z): the conversation with Maria is due before wave 2 starts. It is the user's action and is reported at the direction check; under the later ruling it does not stop the build.
-- **Parallelism:** up to 3 builders in every wave. Wave 0: T-1, then T-2 and T-3, then T-4 and T-5. Later cards depend only on earlier waves, except T-10 (after T-6), T-16 (after T-15), T-20 (after T-19 and T-21) and T-24 (after T-22 and T-23).
+- **Parallelism:** up to 3 builders in every wave. Wave 0: T-1, then T-2 and T-3, then T-4 and T-5. Later cards depend only on earlier waves, except T-10 (after T-6), T-16 (after T-15), T-20 (after T-19 and T-21), T-24 (after T-22 and T-23) and T-25 (after T-30).
 - **Expo Go flags:** none; there is no mobile app.
 
 ## 13. Screens: additions and exclusions against SCREENS.md
@@ -527,7 +528,7 @@ The auth module routes exactly those six `/auth/…` paths to Better Auth; any o
 | ADR-14 | No prefilled credentials; seeded users get `SEED_USER_PASSWORD` | Prefill as in the prototype | Security baseline applies to the demo | — |
 | ADR-15 | Two clocks: `FIXED_NOW` pins the business calendar only; expiry uses system time and audit retention uses database `now()` | One injectable clock for everything | Better Auth and the database trigger cannot see an injected clock; mixing them made a retention test turn red as real time passed (panel finding B2) | Better Auth accepts an injected clock |
 | ADR-16 | Only six Better Auth paths are routed; the rest of `/auth/*` answers 404 | Mount the catch-all and rely on library options | The library ships endpoints this product does not offer (sign-up, delete user, change email); an allow-list fails closed when the library grows | — |
-| ADR-17 | Absolute session lifetime of 7 days enforced in the session resolver | Idle timeout only | A session kept warm must still end; the library has no absolute cap | — |
+| ADR-17 | Absolute session lifetime of 7 days enforced in the session resolver and, through a Better Auth hook, on `GET /auth/get-session` | Idle timeout only | A session kept warm must still end; the library has no absolute cap | — |
 | ADR-18 | The last-admin guard is one function, `peopleService.assertNotLastAdmin` (T-23), called by `PATCH /users/:personId` and by `DELETE /users/:personId` (T-24, which depends on T-23) | Each route with its own check | The removal route sat in a different card from the guard, so the last admin could delete herself (panel finding B3) | — |
 | ADR-19 | Full scope stays in v1: GDPR tooling, legal pages, editors, week view, p95 and bundle budgets, Lighthouse, iCal feed | The proportionality cut recorded earlier the same day | User decision ruling 2026-12-14T18:12:24.692Z, which supersedes the cut | — |
 | ADR-20 | With mail disabled an invitation still creates the user; the operator sets the first password with the CLI | Refuse invitations without SMTP | Real colleagues must be able to get accounts on a demo that has no mail provider | SMTP is configured |
@@ -546,7 +547,7 @@ The auth module routes exactly those six `/auth/…` paths to Better Auth; any o
 | The demo database is lost | Accepted by ruling 2026-12-14T18:08:23.947Z: re-seed. The restore drill is required before real data |
 | Better Auth API differs from what this spec names | T-6 verifies against current docs first; the allow-list is by exact path; T-6 owns the only wave 1 migration slot if the auth tables need a correction |
 | `/` or ⌘K behaves differently on a Greek Mac keyboard | Two independent triggers plus a button; the criteria simulate the Greek layout; one manual check on a Mac during the direction check |
-| Audit volume, now including feed fetches (up to 12 an hour per user) | Indexed; 24-month purge; the viewer filters by action |
+| Audit volume, now including feed fetches (up to 60 an hour per feed) | Indexed; 24-month purge; the viewer filters by action |
 | Two domains must be same-site | Stated in §2.2 and in the deploy notes |
 
 ## 16. Assumptions and exclusions
@@ -557,7 +558,7 @@ The auth module routes exactly those six `/auth/…` paths to Better Auth; any o
 4. A step owner is always a user with login; external associates can author events and be listed on a matter, not own steps.
 5. VAT on recorded invoices defaults to 24 % and is stored per invoice.
 6. The user who logs an event may name another person as its author; the audit log keeps who entered it.
-7. Mac Calendar polls a subscribed feed no more often than every 5 minutes.
+7. A user subscribes a feed on a few devices (Mac, phone); each polls no more often than every 5 minutes, which is 24 fetches per hour for two devices against a limit of 60.
 
 **Deferred by a ruling still in force:** the backup restore drill with RPO 24 h and RTO 2 h (AC-OPS-2, ruling 2026-12-14T18:08:23.947Z); required before real client data.
 

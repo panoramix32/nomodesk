@@ -423,7 +423,8 @@
         "message namespaces as files `apps/web/messages/el/<ns>.json`: common, errors, auth, account, today, register, client, matter, timeline, steps, composer, lookup, newClient, newMatter, calendar, finance, settings, privacy, legal",
         "CSS variables `--color-*`, `--font-*`, `--space-*`, `--radius-*` and the Tailwind theme generated from tokens.json (packages/ui-tokens)",
         "e2e harness: `e2e/playwright.config.ts` (built standalone server + API on the test database, `FIXED_NOW`, projects `chromium` and `webkit-smoke`), fixtures `signInAs(page, key)` and `expectNoAxeViolations(page)`",
-        "`usePublicConfig(): UseQueryResult<PublicConfigResponse>` (apps/web/src/lib/config.ts), the only reader of `demoMode` and `mailEnabled`"
+        "`usePublicConfig(): UseQueryResult<PublicConfigResponse>` (apps/web/src/lib/config.ts), the only reader of `demoMode` and `mailEnabled`",
+        "web route `GET /healthz` (apps/web/src/app/healthz/route.ts): 200 `{ status: \"ok\", version }` without a session; the path the wave 0 checks, the e2e harness and `pnpm dev` use to see that the web server is up"
       ],
       "consumes": [
         "`createApiClient…` from T-3",
@@ -541,7 +542,7 @@
         "`AppError` and `problem(status: number, code: string, extra?: object)` (apps/api/src/lib/problem.ts)",
         "`app.health.register(name: string, check: () => Promise<\"ok\" | \"off\" | \"error\">)`",
         "`app.jobs.register(name: string, cron: string, handler: () => Promise<void>)`",
-        "`app.config: Env` (apps/api/src/config/env.ts) with every variable of SPEC §17",
+        "`app.config: Env` (apps/api/src/config/env.ts) with every variable of SPEC §17, including `PUBLIC_WEB_URL` and `PUBLIC_API_URL`",
         "rate-limit helper `limit(app, { key, max, windowMs })` for per-route limits",
         "test helpers `createTestApp(overrides?)`, `asPerson(fixture)` (a fake SessionResolver), `RecordingAudit` (apps/api/test/helpers/)",
         "implementations of `routes.health` and `routes.config` (apps/api/src/modules/system/routes.ts)"
@@ -671,7 +672,7 @@
       "produces": [
         "`PgAuditRecorder` registered through `app.setAuditRecorder` by the audit module",
         "implementation of `routes.auditList`",
-        "job `audit.retention` and its handler `purgeAuditLog(db, now: Date, months: number): Promise<number>`",
+        "job `audit.retention` and its handler `purgeAuditLog(db, months: number): Promise<number>`, which takes no clock argument: it deletes rows whose `at` is older than SQL `now()` minus the given months (SPEC §2.3, §7)",
         "`auditRepo.listForClient(db, practiceId: string, clientId: string): Promise<AuditRow[]>` and `auditRepo.listForActor(db, practiceId: string, personId: string): Promise<AuditRow[]>`"
       ],
       "consumes": [
@@ -1760,7 +1761,8 @@
     ],
     "deps": [],
     "dependsOn": [
-      "T-12"
+      "T-12",
+      "T-30"
     ],
     "interfaces": {
       "produces": [
@@ -2022,7 +2024,10 @@
         "`routes.calendarFeedStatus` from T-3",
         "`routes.calendarFeedCreate` from T-3",
         "`routes.calendarFeedRevoke` from T-3",
-        "`routes.calendarFeedIcs` from T-3"
+        "`routes.calendarFeedIcs` from T-3",
+        "`matters` from T-2",
+        "`people` from T-2",
+        "`PUBLIC_WEB_URL` from T-5"
       ]
     },
     "reviewFocus": [

@@ -41,7 +41,7 @@
 
 ## apps/web — Next.js standalone (`@nomodesk/web`)
 - `apps/web/messages/el/` — one JSON file per namespace: common, errors, auth, account, today, register, client, matter, timeline, steps, composer, lookup, newClient, newMatter, calendar, finance, settings, privacy, legal [T-4 creates all; feature cards fill their own]
-- `apps/web/src/app/` — root layout, `not-found.tsx`, `error.tsx`, `global-error.tsx` [T-4]
+- `apps/web/src/app/` — root layout, `not-found.tsx`, `error.tsx`, `global-error.tsx`, `healthz/route.ts` (web liveness, 200 without a session) [T-4]
 - `apps/web/src/app/(public)/` — `signin`, `forgot-password`, `reset-password` [T-11]; `legal/terms`, `legal/privacy`, `legal/cookies` [T-28]
 - `apps/web/src/app/(app)/` — signed-in layout with `AuthGate` and `AppShell` [T-4]
 - `apps/web/src/app/(app)/ready/`, `account/` — first-login screen, account page [T-11]
