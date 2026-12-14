@@ -200,3 +200,67 @@ describe("the refusals", () => {
     expect(await rows("select id from clients")).toEqual([]);
   });
 });
+
+// The reset guard that looks at the data (a second guard next to DEMO_MODE): it deletes only a database whose emails
+// are all on the reserved domains `.example` and `.test` (and their subdomains; `.invalid` is NOT accepted, it is
+// reserved by RFC 2606 but never used by the seed, so one that shows up is not seed data) and whose practice carries
+// the demo name.
+describe("the data guard of the reset", () => {
+  const countOf = async (table: string) => (await rows<{ n: string }>(`select count(*)::text as n from "${table}"`))[0]?.n;
+  const snapshot = async () => ({
+    clients: await countOf("clients"),
+    people: await countOf("people"),
+    auth_user: await countOf("auth_user"),
+    events: await countOf("events"),
+    invoices: await countOf("invoices"),
+  });
+
+  it.each([
+    ["a client email", "update clients set email = 'person@not-a-test-domain.invalid' where short_name = 'ΒΟΡΤΥΠ'", "clients"],
+    ["a login email", "update auth_user set email = 'partner@some-law-firm.invalid' where email like 'maria@%'", "auth_user"],
+    ["a person email", "update people set email = 'someone@real-looking.com' where initials = 'ΝΠ'", "people"],
+  ])("refuses a reset when %s is not on a reserved domain, deleting nothing", async (_label, update, table) => {
+    await seed();
+    await pool.query(update);
+    const before = await snapshot();
+    const error = await seed({ reset: true }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(SeedRefusedError);
+    expect(error).toMatchObject({ reason: "not-demo-data" });
+    const message = (error as Error).message;
+    expect(message).toContain(table);
+    expect(message).not.toMatch(/@/);
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("refuses a reset when the practice carries another name, deleting nothing and renaming nothing", async () => {
+    await seed();
+    await pool.query("update practices set name = 'Real Practice'");
+    const before = await snapshot();
+    await expect(seed({ reset: true })).rejects.toMatchObject({ reason: "not-demo-data" });
+    expect(await snapshot()).toEqual(before);
+    expect(await rows("select name from practices")).toEqual([{ name: "Real Practice" }]);
+  });
+
+  it("refuses a run without reset on a practice with another name, instead of renaming it", async () => {
+    await pool.query("insert into practices (name) values ('Real Practice')");
+    await expect(seed()).rejects.toMatchObject({ reason: "not-demo-data" });
+    expect(await rows("select name from practices")).toEqual([{ name: "Real Practice" }]);
+    expect(await rows("select id from people")).toEqual([]);
+  });
+
+  it("accepts the reserved domains, their subdomains, and rows without an email", async () => {
+    await seed();
+    await pool.query("update clients set email = 'a@office.example.test' where short_name = 'ΒΟΡΤΥΠ'");
+    await pool.query("update people set email = 'b@mail.test' where initials = 'ΝΠ'");
+    await pool.query("update clients set email = null where short_name = 'Ελαιουργική'");
+    await expect(seed({ reset: true })).resolves.toMatchObject({ clients: 11 });
+  });
+
+  it("is not fooled by a real domain that merely contains the word example or test", async () => {
+    await seed();
+    await pool.query("update clients set email = 'a@testing.com' where short_name = 'ΒΟΡΤΥΠ'");
+    await expect(seed({ reset: true })).rejects.toMatchObject({ reason: "not-demo-data" });
+    await pool.query("update clients set email = 'a@example.com' where short_name = 'ΒΟΡΤΥΠ'");
+    await expect(seed({ reset: true })).rejects.toMatchObject({ reason: "not-demo-data" });
+  });
+});

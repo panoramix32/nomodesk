@@ -11,6 +11,17 @@ import { runSeed, SeedRefusedError } from "./seed/index.js";
 
 export const EXIT = { ok: 0, refused: 1, usage: 64 } as const;
 
+/** The `code` of an error or of the nearest cause that has one (ECONNREFUSED, 42P01 …); never a message. */
+function causeCode(error: unknown): string | null {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current !== null && typeof current === "object"; depth += 1) {
+    const code = (current as { code?: unknown }).code;
+    if (typeof code === "string" && /^[A-Za-z0-9_]{1,40}$/.test(code)) return code;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return null;
+}
+
 async function main(args: string[]): Promise<number> {
   const unknown = args.filter((arg) => arg !== "--reset");
   if (unknown.length > 0) {
@@ -56,9 +67,11 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    // Only the configuration error's own message (variable names) or the error's class: never values.
+    // Only the configuration error's own message (variable names), the error's class and its cause code (for example
+    // ECONNREFUSED or a SQLSTATE): never values.
     const what = error instanceof ConfigError ? error.message : error instanceof Error ? error.name : "unknown error";
-    process.stderr.write(`seed απέτυχε: ${what}\n`);
+    const code = causeCode(error);
+    process.stderr.write(`seed απέτυχε: ${what}${code ? ` (${code})` : ""}\n`);
     process.exitCode = EXIT.refused;
   },
 );

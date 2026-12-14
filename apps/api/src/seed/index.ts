@@ -16,9 +16,12 @@ import { people } from "../db/schema/people.js";
 import { categories, templates, templateSteps } from "../db/schema/taxonomy.js";
 import { passwordPolicyIssue, PASSWORD_MAX, PASSWORD_MIN } from "../modules/auth/password.js";
 import type { SeedContext, SeedStep } from "./context.js";
+import { SeedRefusedError } from "./errors.js";
+import { assertDemoData } from "./guard.js";
 import { resetBusinessData } from "./reset.js";
 
 export type { SeedContext, SeedStep } from "./context.js";
+export { SeedRefusedError, type SeedRefusal } from "./errors.js";
 
 export interface SeedOptions {
   /** The Athens civil date the seed runs on, `YYYY-MM-DD`. */
@@ -44,19 +47,6 @@ export interface SeedSummary {
   eventLinks: number;
   steps: number;
   invoices: number;
-}
-
-export type SeedRefusal = "password" | "date" | "demo" | "not-empty";
-
-/** The seed refuses to run; nothing was written. The message is safe to print (it never carries the password). */
-export class SeedRefusedError extends Error {
-  constructor(
-    readonly reason: SeedRefusal,
-    message: string,
-  ) {
-    super(message);
-    this.name = "SeedRefusedError";
-  }
 }
 
 const STEP_FILE = /^\d{2}-[a-z0-9-]+\.(ts|js)$/;
@@ -92,6 +82,8 @@ export async function runSeed(db: Db, options: SeedOptions): Promise<SeedSummary
 
   return db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${SEED_LOCK_KEY}))`);
+    // Independent of DEMO_MODE: a reset deletes only what is recognisably the demo, and no run renames a real practice.
+    await assertDemoData(tx, { reset: options.reset });
     if (options.reset) {
       await resetBusinessData(tx);
     } else {
