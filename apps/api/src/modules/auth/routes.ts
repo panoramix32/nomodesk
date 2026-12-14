@@ -29,6 +29,7 @@ import { defineRoute } from "../../lib/route.js";
 import { resolveMailer, type Mailer } from "../mail/mailer.js";
 import { createAuthAdmin, normalizeEmail, type AuthAdmin } from "./admin.js";
 import { createBetterAuth } from "./better-auth.js";
+import { createKeyedLock } from "./keyed-lock.js";
 import { cleanupAuth } from "./lifetime.js";
 import { activePersonOfLogin, defaultPracticeId, markReadySeen, readMe } from "./people.js";
 import { applySetCookies, authRequestHeaders, createSessionService } from "./session.js";
@@ -101,7 +102,9 @@ async function authModule(app: FastifyInstance): Promise<void> {
     return payload;
   });
 
-  const signInLimit = limit(app, { ...SIGN_IN_LIMIT, key: emailAndIpKey("sign-in") });
+  const signInKey = emailAndIpKey("sign-in");
+  const signInLimit = limit(app, { ...SIGN_IN_LIMIT, key: signInKey });
+  const signInLock = createKeyedLock();
   const resetLimit = limit(app, { ...RESET_REQUEST_LIMIT, key: emailAndIpKey("reset") });
 
   const record = (request: FastifyRequest, entry: Omit<AuditEntry, "ip" | "requestId" | "entityType">) =>
@@ -119,23 +122,31 @@ async function authModule(app: FastifyInstance): Promise<void> {
     schema: { body: SignInBody },
     handler: async (request, reply) => {
       const body = request.body as z.output<typeof SignInBody>;
-      await signInLimit.check(request);
-      let result;
-      try {
-        result = await auth.api.signInEmail({
-          body: { email: body.email, password: body.password },
-          headers: authRequestHeaders(request),
-          returnHeaders: true,
-        });
-      } catch (error) {
-        if (!(isAPIError(error) && error.statusCode >= 400 && error.statusCode < 500)) throw error;
-        await signInLimit.hit(request);
+      // check -> verify -> hit runs under the lock of the limiter key: parallel attempts on one email and IP are taken
+      // one at a time, so each sees the failures counted before it and at most SIGN_IN_LIMIT.max are verified. A
+      // success counts nothing, and unknown email and wrong password take the same path.
+      const outcome = await signInLock(signInKey(request), async () => {
+        await signInLimit.check(request);
+        try {
+          const result = await auth.api.signInEmail({
+            body: { email: body.email, password: body.password },
+            headers: authRequestHeaders(request),
+            returnHeaders: true,
+          });
+          return { ok: true as const, result };
+        } catch (error) {
+          if (!(isAPIError(error) && error.statusCode >= 400 && error.statusCode < 500)) throw error;
+          await signInLimit.hit(request);
+          return { ok: false as const };
+        }
+      });
+      if (!outcome.ok) {
         // SPEC §7: the IP and nothing about the attempted account.
         const practiceId = await defaultPracticeId(db);
         if (practiceId) await record(request, { practiceId, actorPersonId: null, action: "login_failed" });
         throw problem(401, INVALID_CREDENTIALS);
       }
-      const { headers, response } = result;
+      const { headers, response } = outcome.result;
       const person = await activePersonOfLogin(db, response.user.id);
       try {
         if (!person) throw problem(401, INVALID_CREDENTIALS);

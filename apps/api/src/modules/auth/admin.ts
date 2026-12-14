@@ -23,7 +23,7 @@ export interface AuthAdmin {
   createInvitedUser(tx: Db | Tx, input: { email: string; name: string }): Promise<{ authUserId: string }>;
   /** Mails a set-password link valid 7 days to the person's login; `{ sent: false }` when mail is disabled. */
   sendInvite(personId: string): Promise<{ sent: boolean }>;
-  /** Sets (or first sets) the password and revokes every session of the user. */
+  /** Sets (or first sets) the password, revokes every session and voids outstanding reset and invitation links. */
   setPassword(authUserId: string, password: string): Promise<void>;
   revokeSessions(authUserId: string): Promise<void>;
   /** Deletes the login; sessions and accounts cascade and `people.auth_user_id` is set to null. */
@@ -125,6 +125,8 @@ export function createAuthAdmin(deps: AuthAdminDeps): AuthAdmin {
           });
         }
         await tx.delete(authSession).where(eq(authSession.userId, authUserId));
+        // Outstanding reset and invitation links (value = the auth user id) must not overwrite this password later.
+        await tx.delete(authVerification).where(eq(authVerification.value, authUserId));
       });
     },
 

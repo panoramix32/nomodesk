@@ -246,6 +246,47 @@ describe("sign-in and get-session answers", () => {
   });
 });
 
+describe("sign-in limit under parallel attempts", () => {
+  it("25 parallel wrong-password attempts for one email from one IP: at most 5 answer 401, the rest 429", async () => {
+    const app = await newApp();
+    const answers = await Promise.all(
+      Array.from({ length: 25 }, () => signInRequest(app, office.np.email, "wrong-password-test-value")),
+    );
+    const statuses = answers.map((r) => r.statusCode);
+    expect(statuses.filter((s) => s === 401)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(20);
+    expect(answers.filter((r) => r.statusCode === 429).every((r) => Number(r.headers["retry-after"]) > 0)).toBe(true);
+    expect(app.recorded.byAction("login_failed")).toHaveLength(5);
+    // The budget is spent: the right password is refused too and no session is created.
+    expect((await signInRequest(app, office.np.email, INITIAL_PASSWORD)).statusCode).toBe(429);
+    expect(await count("auth_session")).toBe(0);
+  });
+
+  it("parallel correct sign-ins are never throttled, and do not consume the failure budget", async () => {
+    const app = await newApp();
+    const answers = await Promise.all(Array.from({ length: 10 }, () => signInRequest(app, office.np.email, INITIAL_PASSWORD)));
+    expect(answers.map((r) => r.statusCode)).toEqual(Array(10).fill(200));
+    expect(await count("auth_session", "user_id = $1", [office.np.authUserId])).toBe(10);
+    const failures = await Promise.all(
+      Array.from({ length: 4 }, () => signInRequest(app, office.np.email, "wrong-password-test-value")),
+    );
+    expect(failures.map((r) => r.statusCode)).toEqual([401, 401, 401, 401]);
+    expect((await signInRequest(app, office.np.email, INITIAL_PASSWORD)).statusCode).toBe(200);
+  });
+
+  it("parallel attempts for different emails are limited independently", async () => {
+    const app = await newApp();
+    const answers = await Promise.all([
+      ...Array.from({ length: 8 }, () => signInRequest(app, office.np.email, "wrong-password-test-value")),
+      ...Array.from({ length: 8 }, () => signInRequest(app, office.tl.email, "wrong-password-test-value")),
+    ]);
+    const np = answers.slice(0, 8).map((r) => r.statusCode);
+    const tl = answers.slice(8).map((r) => r.statusCode);
+    expect(np.filter((s) => s === 401)).toHaveLength(5);
+    expect(tl.filter((s) => s === 401)).toHaveLength(5);
+  });
+});
+
 describe("AuthAdmin", () => {
   async function invitePerson(app: App) {
     const { authUserId } = await app.authAdmin.createInvitedUser(app.db, { email: "Giorgos@Office.Example.Test", name: "Γ. Δήμου" });
@@ -276,6 +317,25 @@ describe("AuthAdmin", () => {
     expect((await post({ token, newPassword: NEW_PASSWORD })).statusCode).toBe(200);
     expect((await signIn(app, "giorgos@office.example.test", NEW_PASSWORD)).res.statusCode).toBe(200);
     expect((await post({ token, newPassword: "another-password-test" })).statusCode).toBe(400);
+  });
+
+  it("setPassword voids an outstanding invitation link, so it cannot overwrite the operator-set password", async () => {
+    const mailer = new CapturingMailer();
+    const app = await newApp({ mailer });
+    const { authUserId, personId } = await invitePerson(app);
+    await app.authAdmin.sendInvite(personId);
+    const token = tokenFromUrl(mailer.last()!.text.match(/https?:\/\/\S+/)?.[0] ?? "");
+    await app.authAdmin.setPassword(authUserId, NEW_PASSWORD);
+    expect(await count("auth_verification", "value = $1", [authUserId])).toBe(0);
+
+    const late = await app.inject({
+      method: "POST",
+      url: "/auth/reset-password",
+      headers: { origin: WEB_ORIGIN },
+      payload: { token, newPassword: "overwriting-password-test" },
+    });
+    expect(late.statusCode).toBe(400);
+    expect((await signIn(app, "giorgos@office.example.test", NEW_PASSWORD)).res.statusCode).toBe(200);
   });
 
   it("sendInvite answers sent: false without mail and never throws for it", async () => {
