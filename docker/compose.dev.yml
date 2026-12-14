@@ -1,0 +1,30 @@
+# Local infra only; apps run with `pnpm dev` for hot reload. Dev-only credentials (never reuse in production).
+#   docker compose -f docker/compose.dev.yml up -d --wait
+#   COMPOSE_PROFILES=storage docker compose -f docker/compose.dev.yml up -d --wait   # + S3 storage (Garage)
+# Image pins match compose.prod.yml (exact version + index digest); Dependabot proposes bumps.
+name: app-dev
+services:
+  db:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    environment: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: app }
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U app -d app"], interval: 5s, timeout: 5s, retries: 20 }
+  # S3-compatible storage. One-time setup after the first start (creates bucket "app" and the dev key below):
+  #   bash deploy/storage-init.sh --dev
+  # Dev S3 settings: S3_ENDPOINT=http://localhost:3900 S3_REGION=garage S3_BUCKET=app
+  #   S3_ACCESS_KEY_ID=GK000000000000000000000001  S3_SECRET_ACCESS_KEY=0000000000000000000000000000000000000000000000000000000000000001
+  storage:
+    image: dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020
+    profiles: ["storage"]
+    environment:
+      GARAGE_RPC_SECRET: "0000000000000000000000000000000000000000000000000000000000000001"
+      GARAGE_ADMIN_TOKEN: dev-admin-token
+      RUST_LOG: garage=warn
+    ports: ["127.0.0.1:3900:3900"]
+    volumes: [./garage.toml:/etc/garage.toml:ro, storage_meta:/var/lib/garage/meta, storage_data:/var/lib/garage/data]
+    healthcheck: { test: ["CMD", "/garage", "status"], interval: 5s, timeout: 5s, retries: 20 }
+  mailpit:
+    image: axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387
+    ports: ["127.0.0.1:8025:8025", "127.0.0.1:1025:1025"]
+volumes: { dbdata: {}, storage_meta: {}, storage_data: {} }

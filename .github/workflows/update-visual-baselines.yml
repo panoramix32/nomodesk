@@ -1,0 +1,53 @@
+name: update-visual-baselines
+# Regenerates Playwright visual baselines (@visual) on Linux — the only platform whose screenshots are compared in
+# CI. Uploads the snapshot files as an artifact; nothing is committed. Re-baselining is a product decision: download
+# the artifact, review the images, copy them into the repo and commit (`test(visual): rebaseline <reason>`).
+on:
+  workflow_dispatch:
+    inputs:
+      grep:
+        description: "Playwright --grep filter"
+        required: false
+        default: "@visual"
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: visual-baselines-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FORGE_VISUAL: "1"
+      GREP: ${{ inputs.grep }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright browsers
+        run: pnpm --dir e2e exec playwright install --with-deps chromium
+      - name: Test database
+        if: hashFiles('apps/api/package.json') != ''
+        run: docker compose -f docker/compose.test.yml up -d --wait
+      # Playwright's webServer starts the built api bundle and the Next.js standalone server, never `next dev`.
+      - name: Build
+        run: pnpm turbo run build
+      - name: Update snapshots
+        run: pnpm --dir e2e exec playwright test --update-snapshots=all --grep "$GREP"
+      - name: Upload updated baselines
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-baselines-linux-${{ github.run_id }}
+          path: |
+            e2e/**/*-snapshots/**
+            e2e/regression/**/*.png
+          if-no-files-found: error
+          retention-days: 14

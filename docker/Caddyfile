@@ -1,0 +1,43 @@
+# Automatic HTTPS via Let's Encrypt. Point DNS A/AAAA records for both domains to the VPS before the first start.
+# WEB_DOMAIN / API_DOMAIN are bare host names in production (app.example.com). docker/compose.smoke.yml sets them to
+# http://web.localhost / http://api.localhost so the same file serves plain HTTP for the local prod smoke test.
+# Content-Security-Policy is owned by the app (Next.js / @fastify/helmet); Caddy only adds a frame-ancestors
+# default when the app sent no CSP at all, plus the headers below.
+# Caddy is the internet edge: it trusts no proxy, so it replaces any client-sent X-Forwarded-For with the real peer
+# address and the api's per-IP rate limits key on that. Never trust private_ranges here: Docker's userland proxy makes
+# IPv6 (and hairpin) clients arrive from the private bridge gateway, so they could spoof their address. Only if a CDN or
+# load balancer sits in front, add `servers { trusted_proxies static <its published ranges> }` to the block below.
+{
+	admin off
+}
+
+(common) {
+	encode zstd gzip
+	request_body {
+		max_size {$MAX_BODY_SIZE:25MB}
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+		X-Frame-Options "DENY"
+		?Content-Security-Policy "frame-ancestors 'none'"
+		-Server
+		-X-Powered-By
+	}
+	log {
+		output stdout
+		format json
+	}
+}
+
+{$WEB_DOMAIN} {
+	import common
+	reverse_proxy web:3000
+}
+
+{$API_DOMAIN} {
+	import common
+	reverse_proxy api:8080
+}

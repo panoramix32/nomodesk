@@ -1,0 +1,57 @@
+# Docker build context filter (repo root). Keeps secrets, VCS data and host-built artefacts out of images and
+# out of the BuildKit/GHA cache. Host node_modules are never shipped: they may contain Windows/macOS native
+# binaries; images install their own dependencies from the lockfile.
+
+# VCS, editors, tooling state
+.git
+.gitignore
+.gitattributes
+.github
+.vscode
+.idea
+.claude
+.forge
+**/.DS_Store
+**/Thumbs.db
+
+# Secrets — every .env variant except committed examples
+**/.env
+**/.env.*
+!**/.env.example
+deploy/.env
+deploy/backups
+**/*.pem
+**/*.key
+**/id_rsa*
+**/id_ed25519*
+
+# Dependencies and build output (rebuilt inside the image)
+**/node_modules
+**/.pnpm-store
+**/.turbo
+**/.next
+**/dist
+apps/*/build
+out
+**/coverage
+**/.forge-report
+**/*.tsbuildinfo
+**/*.log
+
+# Tests, reports, media
+e2e/test-results
+e2e/playwright-report
+**/test-results
+**/playwright-report
+evals/results
+
+# Mobile native/build folders (the api/web images never need them)
+apps/mobile/ios
+apps/mobile/android
+apps/mobile/.expo
+apps/mobile/dist
+**/.expo
+
+# Ops files not needed inside images (the Dockerfile itself is still sent to the builder)
+docker
+deploy

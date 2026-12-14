@@ -1,0 +1,47 @@
+# syntax=docker/dockerfile:1
+# API image for a pnpm + Turborepo monorepo: turbo prune -> install -> build -> pnpm deploy -> small non-root runtime.
+# Build from the repo root: docker build -f docker/Dockerfile.api .   (the root .dockerignore keeps secrets,
+# .git and host node_modules out of the context).
+# Base image pinned to an exact version + index digest (verified with `docker buildx imagetools inspect`).
+# Dependabot (docker ecosystem, directory /docker) proposes bumps; keep both FROM lines identical.
+FROM node:24.22.0-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS base
+# corepack provisions the exact pnpm version from package.json "packageManager".
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 TURBO_TELEMETRY_DISABLED=1
+RUN corepack enable
+WORKDIR /app
+
+FROM base AS pruner
+# turbo version: TURBO_VERSION build-arg, else the root package.json devDependency (exact digits), else the fallback.
+# Never an unpinned `turbo`, so a new turbo release cannot silently change the build.
+ARG TURBO_VERSION=
+ARG TURBO_FALLBACK=2.11.9
+COPY . .
+RUN TV="${TURBO_VERSION:-$(node -p "((require('./package.json').devDependencies||{}).turbo||'').replace(/^[^0-9]*/,'')")}" \
+ && pnpm dlx "turbo@${TV:-$TURBO_FALLBACK}" prune @app/api --docker
+
+FROM base AS builder
+COPY --from=pruner /app/out/json/ .
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --store-dir /pnpm/store
+COPY --from=pruner /app/out/full/ .
+RUN pnpm turbo run build --filter=@app/api
+# Self-contained production bundle (prod deps only, workspace packages copied in).
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm --filter=@app/api deploy --prod --legacy --store-dir /pnpm/store /prod/api
+
+FROM node:24.22.0-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS runner
+# HOST=0.0.0.0: Fastify listens on localhost by default -> the container healthcheck passes but Caddy gets 502.
+# The API must read HOST and PORT from env (stack-api: `app.listen({ host: env.HOST, port: env.PORT })`).
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080
+WORKDIR /app
+# Package managers are not needed at runtime; removing them drops their CVEs from image scans.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx \
+      /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg
+# Code stays root-owned (read-only for the app user); the process runs as the image's unprivileged `node` user.
+COPY --from=builder /prod/api .
+USER node
+EXPOSE 8080
+# /health returns 200 only when the DB is reachable ({"status":"ok","db":"ok",...}); 503 otherwise.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=6 \
+  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/health" || exit 1
+CMD ["node", "dist/server.js"]

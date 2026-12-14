@@ -1,0 +1,95 @@
+name: ci
+# Linux is the authority: "green" means green here, not on a laptop.
+#   gate     — node scripts/gate.mjs full --ci (lint, typecheck, unit, integration, e2e, a11y, visual, build, ac-trace)
+#   prod     — builds both production images and boots the prod compose stack, then smoke-tests it through Caddy
+#   security — secret scan over the full git history + dependency audit (prod deps, high+)
+# release.yml refuses to publish a tag unless this workflow succeeded for the tagged commit.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  # Never cancel main: release.yml needs a completed, successful run for every tagged main commit.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+env:
+  TURBO_TELEMETRY_DISABLED: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+  FORCE_COLOR: "0"
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Visual regression (@visual) runs only here: baselines are Linux (*-linux.png) — see update-visual-baselines.yml.
+      FORGE_VISUAL: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Turbo cache
+        uses: actions/cache@v6
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright browser cache
+        if: hashFiles('e2e/package.json') != ''
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+      - name: Playwright browsers
+        if: hashFiles('e2e/package.json') != ''
+        run: pnpm --dir e2e exec playwright install --with-deps chromium
+      - name: Quality gate (full)
+        run: node scripts/gate.mjs full --ci
+      - name: Upload gate logs and test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .forge/gate/logs/
+            .forge/gate/last.json
+            e2e/playwright-report/
+            e2e/test-results/
+            **/.forge-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  prod:
+    needs: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build, boot and smoke-test the production stack
+        run: bash deploy/smoke-local.sh
+
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # gitleaks CLI image (pinned) instead of gitleaks-action: the action needs a paid/registered
+      # GITLEAKS_LICENSE for organization repositories; the CLI is free for all repos.
+      - name: Secret scan (full history)
+        run: |
+          docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/repo" -w /repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git /repo --redact --no-banner --exit-code 1
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Dependency audit (production, high+)
+        run: pnpm audit --prod --audit-level high

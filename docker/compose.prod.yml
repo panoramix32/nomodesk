@@ -1,0 +1,129 @@
+# Production stack for a single VPS: Caddy (auto-HTTPS) -> web (Next.js) + api (Fastify) -> Postgres [+ S3 storage].
+# Always run with the env file:  docker compose --env-file deploy/.env -f docker/compose.prod.yml <cmd>
+# A fresh checkout can validate/build with the example values:  ... --env-file deploy/.env.example build
+# Secrets live only in deploy/.env on the server (chmod 600, never in git). Server migration = checkout + deploy/.env
+# + restore the latest backup (deploy/restore.sh) + `docker compose up -d`.
+#
+# Least privilege: no service gets the whole .env. Each service receives only the variables listed under its
+# `environment:`. When the app needs a new variable, add it here AND to deploy/.env.example.
+# Database connection: the api receives libpq-style PGHOST/PGPORT/PGUSER/PGPASSWORD/PGDATABASE (not a DATABASE_URL),
+# so passwords containing @ : / # ? % never break a URL. The api builds its connection from these parts
+# (or uses DATABASE_URL when set, e.g. in dev/test).
+# Image pins: exact version + multi-arch index digest, verified with `docker buildx imagetools inspect <image>:<tag>`.
+name: ${APP_SLUG:-app}
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  init: true
+
+services:
+  caddy:
+    image: caddy:2.11.7-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN:?set WEB_DOMAIN in deploy/.env}
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in deploy/.env}
+      MAX_BODY_SIZE: ${MAX_BODY_SIZE:-25MB}
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro, caddy_data:/data, caddy_config:/config]
+    depends_on:
+      web: { condition: service_healthy }
+      api: { condition: service_healthy }
+    logging: *logging
+
+  api:
+    <<: *hardening
+    image: ${REGISTRY:-ghcr.io/owner}/${APP_SLUG:-app}-api:${APP_VERSION:-latest}
+    build: { context: .., dockerfile: docker/Dockerfile.api }
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "8080"
+      APP_VERSION: ${APP_VERSION:-latest}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:?set POSTGRES_USER in deploy/.env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      PGDATABASE: ${POSTGRES_DB:?set POSTGRES_DB in deploy/.env}
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in deploy/.env}
+      PUBLIC_WEB_URL: https://${WEB_DOMAIN}
+      PUBLIC_API_URL: https://${API_DOMAIN}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${WEB_DOMAIN}}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-garage}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_FORCE_PATH_STYLE: "true"
+    depends_on:
+      db: { condition: service_healthy }
+      storage: { condition: service_healthy, required: false }
+    logging: *logging
+
+  web:
+    <<: *hardening
+    image: ${REGISTRY:-ghcr.io/owner}/${APP_SLUG:-app}-web:${APP_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.web
+      args: { NEXT_PUBLIC_API_URL: "${PUBLIC_API_URL:-https://${API_DOMAIN:-api.example.com}}" }
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      APP_VERSION: ${APP_VERSION:-latest}
+      # Server-side calls stay inside the compose network.
+      API_INTERNAL_URL: http://api:8080
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
+
+  db:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    restart: unless-stopped
+    shm_size: 256mb
+    stop_grace_period: 1m
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in deploy/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in deploy/.env}
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    logging: *logging
+
+  # S3-compatible object storage (enable with COMPOSE_PROFILES=storage in deploy/.env, then run
+  # `bash deploy/storage-init.sh` once to create the layout, bucket and access key).
+  # Why Garage, not MinIO: MinIO stopped publishing community images (docker.io/minio/minio returns
+  # "repository does not exist" as of 2026-10; the GitHub repo is archived and source-only). Garage is a maintained,
+  # AGPL, single-binary S3 server that runs well on one small VPS (used in a previous Forge project).
+  storage:
+    image: dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020
+    profiles: ["storage"]
+    restart: unless-stopped
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:-}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-}
+      RUST_LOG: ${GARAGE_LOG:-garage=warn}
+    volumes: [./garage.toml:/etc/garage.toml:ro, storage_meta:/var/lib/garage/meta, storage_data:/var/lib/garage/data]
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging: *logging
+
+volumes: { dbdata: {}, storage_meta: {}, storage_data: {}, caddy_data: {}, caddy_config: {} }

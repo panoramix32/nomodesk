@@ -1,0 +1,16 @@
+{
+  "_comment": "Soft budgets in effective tokens (scripts/ledger.mjs). WARN at 80%, PAUSE and ask the user at 120% (build asks before starting a wave projected to cross 120%). Calibrated from pet-organize (51.9M effective vs 16.6M budgeted): design ran 206% of 1.5M, spec 131% of 0.5M, build 32.2M vs 12.6M estimated from card sizes (x2.56), two large enhancement CRs 15.5M. Values include parallel-builder overhead (worktree setup, per-builder context, merges, per-wave security review, gate-fix loops). phases.build is the fallback until G3 replaces it with the sum of taskCard sizes; a change request's budget is changeSize[size] (phases.change is the default when the size is unknown). Re-calibrate after every project.",
+  "phases": {
+    "intake": 300000,
+    "research": 600000,
+    "define": 200000,
+    "design": 3000000,
+    "spec": 700000,
+    "build": 15000000,
+    "release": 400000,
+    "change": 2500000,
+    "improve": 400000
+  },
+  "taskCard": { "S": 400000, "M": 1000000, "L": 2300000 },
+  "changeSize": { "S": 600000, "M": 2500000, "L": 8000000 }
+}

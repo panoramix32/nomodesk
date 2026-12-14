@@ -1,0 +1,83 @@
+name: deploy
+# Manual, versioned deploy to the VPS over SSH (runs deploy/deploy.sh there: backup -> pull -> migrate -> up -> smoke,
+# automatic rollback of images on failure).
+# Repository/environment secrets (environment "production"):
+#   VPS_HOST         host name or IP
+#   VPS_USER         SSH user (member of the docker group)
+#   VPS_SSH_KEY      private key for that user (ed25519 recommended; dedicated deploy key)
+#   VPS_KNOWN_HOSTS  output of `ssh-keyscan -t ed25519 <host>` verified against the server's fingerprint
+#   VPS_PATH         absolute path of the repo checkout on the VPS, e.g. /srv/app
+#   VPS_PORT         optional, default 22
+# Nothing user-controlled is interpolated into a shell: inputs and secrets travel via env and are validated.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag to deploy, e.g. v1.2.0"
+        required: true
+        type: string
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Validate version
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must be vMAJOR.MINOR.PATCH"; exit 1; }
+      - name: Check the release images exist in GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin >/dev/null
+          image="ghcr.io/${REPO,,}"
+          for svc in api web; do
+            docker manifest inspect "$image-$svc:$VERSION" >/dev/null \
+              || { echo "::error::$image-$svc:$VERSION not found — did release.yml succeed for $VERSION?"; exit 1; }
+          done
+          docker logout ghcr.io >/dev/null
+      - name: Deploy over SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PATH: ${{ secrets.VPS_PATH }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          set -euo pipefail
+          [ -n "$KNOWN_HOSTS" ] || { echo "::error::secret VPS_KNOWN_HOSTS is empty (ssh-keyscan -t ed25519 <host>, verify the fingerprint)"; exit 1; }
+          [[ "$VPS_PATH" =~ ^/[A-Za-z0-9._/-]+$ ]] || { echo "::error::VPS_PATH must be an absolute path of [A-Za-z0-9._/-]"; exit 1; }
+          [[ "$VPS_USER" =~ ^[a-z_][a-z0-9_-]*$ ]] || { echo "::error::VPS_USER is not a valid user name"; exit 1; }
+          [[ "$VPS_HOST" =~ ^[A-Za-z0-9.:-]+$ ]] || { echo "::error::VPS_HOST is not a valid host"; exit 1; }
+          port="${VPS_PORT:-22}"; [[ "$port" =~ ^[0-9]+$ ]] || { echo "::error::VPS_PORT must be numeric"; exit 1; }
+          install -d -m 700 ~/.ssh
+          install -m 600 /dev/null ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # Arguments are validated above; the remote script is a quoted heredoc (no local expansion).
+          ssh -i ~/.ssh/deploy_key -p "$port" \
+            -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+            -o IdentitiesOnly=yes -o BatchMode=yes -o ServerAliveInterval=30 \
+            "$VPS_USER@$VPS_HOST" bash -s -- "$VERSION" "$VPS_PATH" <<'REMOTE'
+          set -euo pipefail
+          cd "$2"
+          git fetch --force --tags origin
+          git -c advice.detachedHead=false checkout --detach "refs/tags/$1"
+          bash deploy/deploy.sh "$1"
+          REMOTE
+      - name: Remove key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

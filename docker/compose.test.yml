@@ -1,0 +1,14 @@
+# Ephemeral DB for integration and e2e tests (tmpfs => fast, always clean).
+# Project name and host port are per checkout, so two Forge projects, or parallel builder worktrees of one project,
+# never share or tear down each other's test database. scripts/gate.mjs sets FORGE_TEST_NAME, FORGE_TEST_DB_PORT and
+# TEST_DATABASE_URL for every step; outside the gate run `eval "$(node scripts/gate.mjs env)"` first.
+# Test configs read TEST_DATABASE_URL (fallback postgres://app:app@127.0.0.1:55432/app_test, the defaults below).
+name: ${FORGE_TEST_NAME:-app-test}
+services:
+  db:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    environment: { POSTGRES_USER: app, POSTGRES_PASSWORD: app, POSTGRES_DB: app_test }
+    command: ["postgres", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
+    ports: ["127.0.0.1:${FORGE_TEST_DB_PORT:-55432}:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U app -d app_test"], interval: 2s, timeout: 3s, retries: 30 }

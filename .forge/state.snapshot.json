@@ -1,0 +1,45 @@
+{
+  "schema": 3,
+  "slug": "legal-practice-platform",
+  "platforms": [
+    "web"
+  ],
+  "repo": null,
+  "phase": "intake",
+  "mode": "normal",
+  "version": "0.0.0",
+  "gates": {
+    "define": "pending",
+    "design": "pending",
+    "spec": "pending",
+    "release": "pending"
+  },
+  "design": {
+    "selected": {},
+    "locked": false
+  },
+  "ci": {
+    "mode": "off",
+    "approval": null,
+    "runs": {}
+  },
+  "build": {
+    "maxParallel": 3,
+    "wave": null,
+    "allowedTestEdits": [],
+    "waves": {},
+    "cards": {},
+    "testRepairs": {},
+    "worktreeCleanup": []
+  },
+  "change": null,
+  "closedChanges": [],
+  "history": [
+    {
+      "phase": "intake",
+      "startedAt": "2026-12-14T16:20:00.799Z"
+    }
+  ],
+  "createdAt": "2026-12-14T16:20:00.796Z",
+  "updatedAt": "2026-12-14T16:20:00.799Z"
+}

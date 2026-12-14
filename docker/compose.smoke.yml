@@ -1,0 +1,18 @@
+# Override for the local/CI production smoke test (used by deploy/smoke-local.sh, never on the VPS):
+#   docker compose -p forge-smoke-<pid> --env-file deploy/.env.example \
+#     -f docker/compose.prod.yml -f docker/compose.smoke.yml up -d --build --wait
+# Caddy serves plain HTTP on 127.0.0.1:${SMOKE_HTTP_PORT} (no ACME, no host ports 80/443); *.localhost names
+# resolve to loopback in curl and browsers, so the Caddyfile's name-based routing is exercised unchanged.
+# Images get local-only names so a smoke build never overwrites a registry tag.
+services:
+  caddy:
+    ports: !override ["127.0.0.1:${SMOKE_HTTP_PORT:-8088}:80"]
+    environment:
+      WEB_DOMAIN: http://web.localhost
+      API_DOMAIN: http://api.localhost
+  api:
+    image: forge-smoke/${APP_SLUG:-app}-api:local
+    pull_policy: build
+  web:
+    image: forge-smoke/${APP_SLUG:-app}-web:local
+    pull_policy: build

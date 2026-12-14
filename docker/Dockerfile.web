@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+# Next.js standalone image (next.config: output: "standalone", outputFileTracingRoot: monorepo root).
+# Build from the repo root: docker build -f docker/Dockerfile.web --build-arg NEXT_PUBLIC_API_URL=https://api.example.com .
+# Base image pinned to an exact version + index digest (verified with `docker buildx imagetools inspect`).
+# Dependabot (docker ecosystem, directory /docker) proposes bumps; keep both FROM lines identical.
+FROM node:24.22.0-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS base
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 TURBO_TELEMETRY_DISABLED=1 NEXT_TELEMETRY_DISABLED=1
+RUN corepack enable
+WORKDIR /app
+
+FROM base AS pruner
+ARG TURBO_VERSION=
+ARG TURBO_FALLBACK=2.11.9
+COPY . .
+RUN TV="${TURBO_VERSION:-$(node -p "((require('./package.json').devDependencies||{}).turbo||'').replace(/^[^0-9]*/,'')")}" \
+ && pnpm dlx "turbo@${TV:-$TURBO_FALLBACK}" prune @app/web --docker
+
+FROM base AS builder
+COPY --from=pruner /app/out/json/ .
+RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
+    pnpm install --frozen-lockfile --store-dir /pnpm/store
+COPY --from=pruner /app/out/full/ .
+# NEXT_PUBLIC_* is inlined at build time: one image per environment (release.yml passes vars.PUBLIC_API_URL).
+ARG NEXT_PUBLIC_API_URL
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+RUN pnpm turbo run build --filter=@app/web \
+ && mkdir -p apps/web/public
+
+FROM node:24.22.0-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS runner
+# HOSTNAME must be set in the image: Docker otherwise injects the container id and Next binds to it only.
+# HEALTHCHECK_PATH: a cheap route that returns 2xx/3xx without auth (default "/"; e.g. /healthz if the app adds one).
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1 HEALTHCHECK_PATH=/
+WORKDIR /app
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx \
+      /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg \
+ && mkdir -p apps/web/.next/cache && chown node:node apps/web/.next/cache
+COPY --from=builder /app/apps/web/.next/standalone ./
+COPY --from=builder /app/apps/web/.next/static ./apps/web/.next/static
+COPY --from=builder /app/apps/web/public ./apps/web/public
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=6 \
+  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}${HEALTHCHECK_PATH}" || exit 1
+CMD ["node", "apps/web/server.js"]

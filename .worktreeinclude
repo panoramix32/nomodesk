@@ -1,0 +1,7 @@
+# Untracked local files copied into every agent worktree (.claude/worktrees/<name>) so parallel builders can run
+# the app and its tests. gitignore syntax. Only local development values belong in these files — never
+# production secrets (those live only in deploy/.env on the server, which is deliberately NOT listed here).
+.env
+.env.local
+apps/*/.env
+apps/*/.env.local
