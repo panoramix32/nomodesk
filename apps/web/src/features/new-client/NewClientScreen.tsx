@@ -1,5 +1,5 @@
 "use client";
-// Νέος πελάτης (S-WEB-10): only the name is required. Rules this screen keeps:
+// The new-client form (S-WEB-10): only the name is required. Rules this screen keeps:
 //  - what was typed is never lost: a failed save leaves every field as it is and says why, until retry or dismissal;
 //  - a save is never repeated by itself: after "no answer" or a server fault the client may exist already, so the screen
 //    asks the client list and lets the person choose between opening the client found and saving again;

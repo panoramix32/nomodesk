@@ -1,5 +1,5 @@
 "use client";
-// "Υπάρχει ήδη: <name>" under the name field: a link to each possible duplicate and a reminder that saving is still allowed.
+// The "already exists" hint under the name field: a link to each possible duplicate and a reminder that saving is still allowed.
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui";

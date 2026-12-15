@@ -1,6 +1,6 @@
 "use client";
-// The buttons that lead to the two "new" screens, placed by the pages that own the surrounding layout (Φάκελοι, the client
-// card). "Νέος φάκελος" carries the client when there is one: `/matters/new?clientId=<id>`.
+// The buttons that lead to the two "new" screens, placed by the pages that own the surrounding layout (the register, the client
+// card). "New matter" carries the client when there is one: `/matters/new?clientId=<id>`.
 import { useTranslations } from "next-intl";
 import { LinkButton, type ButtonVariant } from "@/components/ui";
 import { FolderIcon, UserIcon } from "@/components/shell/entry/icons";

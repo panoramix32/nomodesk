@@ -1,5 +1,5 @@
 "use client";
-// The edit dialog of a client ("Επεξεργασία στοιχείων"): the same fields as the new-client form. Only what changed is sent,
+// The edit dialog of a client ("edit details"): the same fields as the new-client form. Only what changed is sent,
 // an emptied optional field is cleared with null. A failure stays in the dialog, with every field as typed, until the person
 // retries or dismisses it (an edit is safe to repeat).
 import { isApiError } from "@nomodesk/api-client";

@@ -1,6 +1,6 @@
 "use client";
 // The two entry points of the header (S-WEB-5, S-WEB-4): the field-like button that opens the lookup, and the link
-// "new entry", which leads to Σήμερα with the matter picker open. Below 820px the button takes a row of its own and the
+// "new entry", which leads to the Today screen with the matter picker open. Below 820px the button takes a row of its own and the
 // link shrinks to its icon (the accessible name stays).
 import Link from "next/link";
 import { useTranslations } from "next-intl";
