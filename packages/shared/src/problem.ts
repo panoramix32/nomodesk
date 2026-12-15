@@ -55,5 +55,30 @@ export const PROBLEM_CODES = {
   actionDone: "action.done",
   /** Quick time that would take the step's quick entry of the day above 1 440 minutes (SPEC §4.2). */
   timeDayLimit: "time.day-limit",
+  // The twelve codes that waves 1 and 2 answered from module-local constants (SPEC §5.4); values unchanged.
+  /** `PUT …/steps` names a step id that is not a step of this chain (another chain, a standalone step, unknown). */
+  chainStepUnknown: "chain.step-unknown",
+  /** `PUT …/steps` names the same step id twice. */
+  chainStepDuplicate: "chain.step-duplicate",
+  /** `PUT …/steps` names a completed step: done steps are never sent, moved or edited by a chain edit. */
+  chainStepDone: "chain.step-done",
+  /** An owner that is not an active person of the practice (field error). */
+  personUnknown: "person.unknown",
+  /** The lead must be a user of the office, not an external associate (field error). */
+  personNotUser: "person.not-user",
+  /** A people list that leaves out the matter's lead (field error). */
+  matterLeadRequired: "matter.lead-required",
+  /** A matter opened or moved into an archived category (field error). */
+  categoryArchived: "category.archived",
+  /** A matter opened from an archived template (field error). */
+  templateArchived: "template.archived",
+  /** The template does not belong to the chosen category (field error). */
+  templateCategoryMismatch: "template.category-mismatch",
+  /** `completeActionId` names a step of another matter. */
+  eventStepOtherMatter: "event.step-other-matter",
+  /** Editing the date of an entry would collide with the quick entry of the same step, author and day. */
+  eventQuickConflict: "event.quick-conflict",
+  /** The entry moved to another matter between the upload's pre-check and its transaction. */
+  uploadConflict: "upload.conflict",
 } as const;
 export type ProblemCode = (typeof PROBLEM_CODES)[keyof typeof PROBLEM_CODES];

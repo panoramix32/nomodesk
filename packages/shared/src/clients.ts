@@ -9,6 +9,7 @@ import {
   IsoDate,
   MatterStatus,
   StepSummary,
+  freeText,
   optionalText,
   requiredText,
 } from "./common.js";
@@ -89,7 +90,7 @@ export const ClientListResponse = z.object({
 export type ClientListResponse = z.infer<typeof ClientListResponse>;
 
 export const ClientDuplicatesQuery = z.strictObject({
-  name: z.string().max(L.clientName),
+  name: freeText().max(L.clientName),
 });
 export type ClientDuplicatesQuery = z.infer<typeof ClientDuplicatesQuery>;
 

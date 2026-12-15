@@ -12,6 +12,11 @@ import {
   InviteUserRequest,
   LookupQuery,
   OpenMatterRequest,
+  BusinessDateResponse,
+  LookupResponse,
+  MAX_STORED_CENTS,
+  RecordPaymentRequest,
+  PROBLEM_CODES,
   ProblemSchema,
   QuickTimeRequest,
   RecordInvoiceRequest,
@@ -205,6 +210,92 @@ describe("queries", () => {
     expect(paths(ReplaceChainStepsRequest, { version: 4, steps: [{ ...validStep, isDeadline: false, status: "done" }] })).toEqual([
       "steps.0",
     ]);
+  });
+});
+
+describe("free text in request schemas", () => {
+  const issuesAt = (schema: z.ZodType, value: unknown) => {
+    const result = schema.safeParse(value);
+    return result.success ? [] : result.error.issues.map((issue) => ({ path: issue.path.join("."), message: issue.message }));
+  };
+
+  it("lets null and an absent key through, and judges an empty string by the field's own minimum", () => {
+    expect(issuesAt(CreateClientRequest, { ...validClient, shortName: null })).toEqual([]);
+    expect(issuesAt(CreateClientRequest, validClient)).toEqual([]);
+    expect(issuesAt(CreateClientRequest, { ...validClient, shortName: "" })).toEqual([]);
+    expect(issuesAt(CreateClientRequest, { name: "" }).map((issue) => issue.path)).toEqual(["name"]);
+    expect(issuesAt(CreateClientRequest, { name: "" })[0]?.message).not.toBe("control-character");
+    expect(issuesAt(LookupQuery, {})).toEqual([]);
+  });
+
+  it("checks the text as sent, so a trailing line break in a one-line field is refused rather than trimmed away", () => {
+    expect(issuesAt(CreateClientRequest, { name: "Ελπίδα\n" })).toEqual([{ path: "name", message: "control-character" }]);
+    expect(CreateClientRequest.parse({ name: "  Ελπίδα  " }).name).toBe("Ελπίδα");
+  });
+
+  it("accepts a multi-line invoice note and the step note of a template, and refuses a line break in their titles", () => {
+    const invoice = { clientId: ID, externalNumber: "Α-1", issuedOn: "2026-12-14", netCents: 100 };
+    expect(issuesAt(RecordInvoiceRequest, { ...invoice, note: "α\r\nβ\tγ" })).toEqual([]);
+    expect(issuesAt(RecordInvoiceRequest, { ...invoice, externalNumber: "Α\n1" })).toEqual([{ path: "externalNumber", message: "control-character" }]);
+    const step = validTemplate.steps[0] as Record<string, unknown>;
+    expect(issuesAt(SaveTemplateRequest, { ...validTemplate, steps: [{ ...step, howNote: "α\nβ" }] })).toEqual([]);
+    expect(issuesAt(SaveTemplateRequest, { ...validTemplate, anchors: [{ label: "α\u0000" }] }).map((issue) => issue.message)).toContain(
+      "control-character",
+    );
+  });
+
+  it("refuses a control character in a named-date label of a new matter", () => {
+    const anchorDates = { "α\u0001β": "2026-12-14" };
+    expect(issuesAt(OpenMatterRequest, { ...validMatter, anchorDates }).map((issue) => issue.message)).toContain("control-character");
+  });
+
+  it("leaves texts with a format of their own to that format: the delete confirmation and the timeline cursor", () => {
+    expect(issuesAt(DeleteClientRequest, { confirmName: "α\u0000" })).toEqual([]);
+    expect(issuesAt(TimelineQuery, { cursor: "abc" })).toEqual([]);
+  });
+
+  it("never puts the offending text in the issue", () => {
+    const result = CreateEventRequest.safeParse({ ...validEvent, note: "ιδιωτικό\u0000κείμενο" });
+    expect(result.success).toBe(false);
+    expect(JSON.stringify(result.error?.issues)).not.toContain("ιδιωτικό");
+  });
+});
+
+describe("invoice amounts fit the integer money columns", () => {
+  const invoice = { clientId: ID, externalNumber: "Α-1", issuedOn: "2026-12-14" };
+  const errorsOf = (schema: z.ZodType, value: unknown) => {
+    const result = schema.safeParse(value);
+    return result.success ? [] : result.error.issues.map((issue) => `${issue.path.join(".")}:${issue.message}`);
+  };
+
+  it("accepts the largest net whose gross fits at the default 24 % and refuses one cent more on netCents", () => {
+    expect(errorsOf(RecordInvoiceRequest, { ...invoice, netCents: 1_731_841_651 })).toEqual([]);
+    expect(errorsOf(RecordInvoiceRequest, { ...invoice, netCents: 1_731_841_652 })).toEqual(["netCents:amount.too-large"]);
+  });
+
+  it("bounds the net by the VAT rate sent: 1 073 741 823 at 100 %, the column maximum itself at 0 %", () => {
+    expect(errorsOf(RecordInvoiceRequest, { ...invoice, netCents: 1_073_741_823, vatRateBp: 10_000 })).toEqual([]);
+    expect(errorsOf(RecordInvoiceRequest, { ...invoice, netCents: 1_073_741_824, vatRateBp: 10_000 })).toEqual(["netCents:amount.too-large"]);
+    expect(errorsOf(RecordInvoiceRequest, { ...invoice, netCents: MAX_STORED_CENTS, vatRateBp: 0 })).toEqual([]);
+    expect(errorsOf(RecordInvoiceRequest, { ...invoice, netCents: MAX_STORED_CENTS + 1, vatRateBp: 0 }).map((e) => e.split(":")[0])).toEqual(["netCents"]);
+  });
+
+  it("refuses a payment larger than the integer column", () => {
+    expect(errorsOf(RecordPaymentRequest, { receivedOn: "2026-12-14", amountCents: MAX_STORED_CENTS })).toEqual([]);
+    expect(errorsOf(RecordPaymentRequest, { receivedOn: "2026-12-14", amountCents: MAX_STORED_CENTS + 1 }).map((e) => e.split(":")[0])).toEqual(["amountCents"]);
+  });
+});
+
+describe("wave 3 additions", () => {
+  it("adds the business-date answer and the next step of a lookup client", () => {
+    expect(BusinessDateResponse.parse({ businessDate: "2026-12-14" })).toEqual({ businessDate: "2026-12-14" });
+    const client = { id: ID, name: "Π", shortName: null, city: null, activeMatterCount: 0, archivedMatterCount: 0, nextStep: null };
+    expect(LookupResponse.parse({ businessDate: "2026-12-14", mode: "recent", clients: [client], matters: [] }).clients[0]?.nextStep).toBeNull();
+  });
+
+  it("keeps every problem code distinct", () => {
+    const values = Object.values(PROBLEM_CODES);
+    expect(new Set(values).size).toBe(values.length);
   });
 });
 

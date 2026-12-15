@@ -14,6 +14,7 @@ import {
   optionalText,
   requiredText,
 } from "./common.js";
+import { freeTextCheck } from "./domain/text.js";
 
 const L = FIELD_LIMITS;
 
@@ -121,8 +122,17 @@ export const NextCodeResponse = z.object({
 });
 export type NextCodeResponse = z.infer<typeof NextCodeResponse>;
 
-/** Named dates by label (the template anchor label); null = left empty. */
-export const AnchorDatesInput = z.record(z.string().trim().min(1).max(L.anchorLabel), IsoDate.nullable());
+const checkLabel = freeTextCheck({ multiline: false });
+
+/**
+ * Named dates by label (the template anchor label); null = left empty. A label is a one-line free text (SPEC §5.2): a
+ * fault is reported on the record itself, so the error path never carries the offending label.
+ */
+export const AnchorDatesInput = z
+  .record(z.string().trim().min(1).max(L.anchorLabel), IsoDate.nullable())
+  .superRefine((dates, ctx) => {
+    for (const label of Object.keys(dates)) checkLabel(label, ctx);
+  });
 
 /**
  * New matter. The server instantiates the template's steps itself (`instantiateTemplate`) and never uses steps from

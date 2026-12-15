@@ -144,3 +144,59 @@ export function isPossibleDuplicate(query: string, client: { name: string; short
     .filter((word) => word.length >= DUPLICATE_MIN_CHARS)
     .some((word) => nameWords.some((nameWord) => nameWord.startsWith(word)));
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The free-text rule (SPEC §5.2, §5.4, ADR-31)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Why a free text cannot be accepted: a control character, or a UTF-16 surrogate without its pair. */
+export type TextFaultCode = "control-character" | "encoding";
+
+export interface TextFaultOptions {
+  /** True only for the event note, the step "Πώς" note and the invoice note: tab, LF and CR are then accepted. */
+  multiline: boolean;
+}
+
+/**
+ * Why `text` cannot be stored, or null when it can (SPEC §5.2): U+0000 to U+001F and U+007F are control characters,
+ * except tab (U+0009), line feed (U+000A) and carriage return (U+000D) in a multi-line field; a high surrogate without
+ * a low one after it, or a low surrogate without a high one before it, is an encoding fault. A control character wins
+ * over an encoding fault, as the client routes of wave 2 answered. One pass over the UTF-16 code units, no regular
+ * expression, so a 10 000-character note costs 10 000 steps whatever it holds. C1 controls (U+0080 to U+009F) are
+ * not in the rule of §5.2 and are accepted.
+ */
+export function textFault(text: string, options: TextFaultOptions): TextFaultCode | null {
+  let encoding = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const unit = text.charCodeAt(i);
+    if (unit < 0x20 || unit === 0x7f) {
+      if (options.multiline && (unit === 0x09 || unit === 0x0a || unit === 0x0d)) continue;
+      return "control-character";
+    }
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      const next = i + 1 < text.length ? text.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) i += 1;
+      else encoding = true;
+    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
+      encoding = true;
+    }
+  }
+  return encoding ? "encoding" : null;
+}
+
+/** The part of a zod refinement context that {@link freeTextCheck} uses (zod's `RefinementCtx` satisfies it). */
+export interface TextIssueSink {
+  addIssue(issue: { code: "custom"; message: string; params: { code: TextFaultCode } }): void;
+}
+
+/**
+ * The text rule as a zod refinement (`z.string().superRefine(freeTextCheck({ multiline: false }))`): a fault is one
+ * issue at the field's own path whose `message` and `params.code` are the fault code, never the offending text. It
+ * runs on the text as sent, before any trim, so a trailing line break in a one-line field is refused, not trimmed away.
+ */
+export function freeTextCheck(options: TextFaultOptions): (text: string, ctx: TextIssueSink) => void {
+  return (text, ctx) => {
+    const fault = textFault(text, options);
+    if (fault) ctx.addIssue({ code: "custom", message: fault, params: { code: fault } });
+  };
+}

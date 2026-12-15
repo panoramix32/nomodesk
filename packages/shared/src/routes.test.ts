@@ -5,7 +5,7 @@ import { AUTH_LEVELS, HTTP_METHODS, buildPath, pathParamNames, routeKeys, routes
 
 // Route keys in the order of the SPEC §5 table.
 const SPEC_KEYS = [
-  "health", "config", "me", "meReadySeen", "meExport", "calendarFeedStatus", "calendarFeedCreate", "calendarFeedRevoke",
+  "health", "config", "businessDate", "me", "meReadySeen", "meExport", "calendarFeedStatus", "calendarFeedCreate", "calendarFeedRevoke",
   "practiceSummary", "peopleList", "categoriesList", "templatesList", "register", "clientsList", "clientDuplicates",
   "clientCard", "clientCreate", "clientUpdate", "clientExport", "clientDelete", "matterNextCode", "matterOpen",
   "matterPage", "matterUpdate", "matterArchive", "matterReopen", "matterAnchorDates", "chainReplaceSteps", "timeline",
@@ -92,6 +92,14 @@ describe("path building", () => {
   it("fills and encodes parameters", () => {
     expect(buildPath(routes.chainReplaceSteps.path, { matterId: "m 1", chainId: "c/2" })).toBe("/matters/m%201/chains/c%2F2/steps");
     expect(buildPath(routes.health.path)).toBe("/health");
+  });
+
+  it("serves the business date to a signed-in user with no params, query or body", () => {
+    expect(routes.businessDate).toMatchObject({ method: "GET", path: "/business-date", auth: "user", status: 200, responseKind: "json" });
+    const entry: RouteDef = routes.businessDate;
+    expect(entry.params).toBeUndefined();
+    expect(entry.query).toBeUndefined();
+    expect(entry.body).toBeUndefined();
   });
 
   it("refuses a missing parameter", () => {

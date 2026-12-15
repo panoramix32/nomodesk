@@ -36,9 +36,9 @@ export const TemplateAnchorInput = z.strictObject({
 
 export const TemplateStepInput = z.strictObject({
   title: requiredText(L.stepTitle),
-  howNote: optionalText(L.stepHowNote),
+  howNote: optionalText(L.stepHowNote, { multiline: true }),
   /** Label of one of the template's named dates; null = the opening date. */
-  anchorLabel: z.string().trim().min(1).max(L.anchorLabel).nullable().default(null),
+  anchorLabel: requiredText(L.anchorLabel).nullable().default(null),
   offsetValue: z.number().int().min(0).max(3650),
   offsetUnit: OffsetUnit,
   ownerMode: OwnerMode,

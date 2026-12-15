@@ -53,6 +53,28 @@ export interface InstantiatedStep {
   dueSource: "template";
 }
 
+/** The offset rule of a step that {@link dueFromAnchor} reads; a template step and a stored chain step both satisfy it. */
+export interface DueRule {
+  offsetValue: number | null;
+  offsetUnit: OffsetUnit | null;
+  isDeadline: boolean;
+}
+
+/**
+ * The one legal-date function (SPEC §4.4, §5.4, AC-DOM-15): the base date plus the step's offset. Months are calendar
+ * months clamped to the end of the target month (31/01 + 1 month = 28/02 or 29/02; 29/02 + 12 months = 28/02); an
+ * ordinary step that lands on a Saturday or Sunday rolls forward to Monday; a deadline step keeps the exact computed
+ * date. Null for a null base, a null offset value or a null unit (a named date left empty, a step without an offset
+ * snapshot). Pure civil arithmetic on `YYYY-MM-DD`: no clock, no time zone, so no DST change in Athens can move a day.
+ * A base that is not a real date throws a RangeError, as `addOffset` does. `instantiateTemplate` computes every due
+ * date through it, and the API uses it for named-date changes, so the browser preview and the server cannot disagree.
+ */
+export function dueFromAnchor(step: DueRule, base: string | null): string | null {
+  if (base === null || step.offsetValue === null || step.offsetUnit === null) return null;
+  const computed = addOffset(base, step.offsetValue, step.offsetUnit);
+  return step.isDeadline ? computed : rollToWorkingDay(computed);
+}
+
 function resolveAnchorLabel(step: TemplateStepLike, anchors: readonly TemplateAnchorLike[]): string | null {
   if (step.anchorId != null) {
     const anchor = anchors.find((a) => a.id === step.anchorId);
@@ -84,11 +106,8 @@ export function instantiateTemplate(template: TemplateLike, input: InstantiateIn
   return ordered.map(({ step }, i) => {
     const anchorLabel = resolveAnchorLabel(step, anchors);
     const base = anchorLabel === null ? input.openedOn : anchorValue(anchorLabel, anchors, input.anchorDates);
-    let dueOn: string | null = null;
-    if (base) {
-      const computed = addOffset(base, step.offsetValue, step.offsetUnit);
-      dueOn = step.isDeadline ? computed : rollToWorkingDay(computed);
-    }
+    // An empty named date ("" from a cleared date field of the preview) counts as no date, as it always did here.
+    const dueOn = dueFromAnchor(step, base ? base : null);
     const ownerPersonId =
       step.ownerMode === "person" && step.ownerPersonId ? step.ownerPersonId : input.leadPersonId;
     return {
