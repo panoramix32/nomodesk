@@ -2,21 +2,6 @@
 import { PROBLEM_CODES, type DueSource } from "@nomodesk/shared";
 import { problem, type AppError } from "../../lib/problem.js";
 
-/**
- * Problem codes of step writes that the shared contract does not list (`ProblemSchema.code` is an open string). The
- * web maps them to Greek text; T-19/T-21 add them to the errors catalogue.
- */
-export const STEP_PROBLEMS = {
-  /** `PUT …/steps` names a step id that is not a step of this chain (another chain, a standalone step, unknown). */
-  stepUnknown: "chain.step-unknown",
-  /** `PUT …/steps` names the same step id twice. */
-  stepDuplicate: "chain.step-duplicate",
-  /** `PUT …/steps` names a completed step: done steps are never sent, moved or edited by a chain edit. */
-  stepDone: "chain.step-done",
-  /** An owner that is not an active person of the practice (field error). */
-  personUnknown: "person.unknown",
-} as const;
-
 /** Quick time is logged on an open step only: a completed one answers 409 `action.done`. */
 export function assertOpenForTime(step: { status: string }): void {
   if (step.status !== "open") throw problem(409, PROBLEM_CODES.actionDone);
@@ -195,11 +180,11 @@ export function planChainReplace(existing: readonly ChainStepState[], list: read
   const seen = new Set<string>();
   list.forEach((wish, index) => {
     if (wish.id === undefined) return;
-    if (seen.has(wish.id)) throw fieldError(`steps.${index}.id`, STEP_PROBLEMS.stepDuplicate);
+    if (seen.has(wish.id)) throw fieldError(`steps.${index}.id`, PROBLEM_CODES.chainStepDuplicate);
     seen.add(wish.id);
     const stored = byId.get(wish.id);
-    if (!stored) throw fieldError(`steps.${index}.id`, STEP_PROBLEMS.stepUnknown);
-    if (stored.status !== "open") throw problem(409, STEP_PROBLEMS.stepDone, { errors: [{ path: `steps.${index}.id`, code: STEP_PROBLEMS.stepDone }] });
+    if (!stored) throw fieldError(`steps.${index}.id`, PROBLEM_CODES.chainStepUnknown);
+    if (stored.status !== "open") throw problem(409, PROBLEM_CODES.chainStepDone, { errors: [{ path: `steps.${index}.id`, code: PROBLEM_CODES.chainStepDone }] });
   });
 
   const positions = chainPositions(existing, list.length);

@@ -58,22 +58,28 @@ describe("describeMigrationError", () => {
   });
 });
 
+/** The one follow-up migration of v1 (SPEC §3, ADR-26). */
+const FOLLOW_UP = "0001_links_order_chain_matter";
+
 describe("migration files", () => {
   const sqlFiles = readdirSync(MIGRATIONS_FOLDER).filter((f) => f.endsWith(".sql"));
   const initial = readFileSync(path.join(MIGRATIONS_FOLDER, "0000_init.sql"), "utf8");
+  const followUp = readFileSync(path.join(MIGRATIONS_FOLDER, `${FOLLOW_UP}.sql`), "utf8");
 
-  it("ship one initial migration listed in the journal", () => {
+  it("ship the initial migration and the one follow-up of wave 3, both listed in the journal", () => {
     expect(existsSync(path.join(MIGRATIONS_FOLDER, "meta", "_journal.json"))).toBe(true);
     const journal = JSON.parse(readFileSync(path.join(MIGRATIONS_FOLDER, "meta", "_journal.json"), "utf8")) as {
       entries: { tag: string }[];
     };
-    expect(journal.entries.map((e) => e.tag)).toEqual(["0000_init"]);
-    expect(sqlFiles).toEqual(["0000_init.sql"]);
+    expect(journal.entries.map((e) => e.tag)).toEqual(["0000_init", FOLLOW_UP]);
+    expect(sqlFiles).toEqual(["0000_init.sql", `${FOLLOW_UP}.sql`]);
   });
 
   it("never qualify a name with a schema", () => {
-    expect(initial).not.toMatch(/"public"\./);
-    expect(initial).not.toMatch(/\bpublic\./);
+    for (const file of [initial, followUp]) {
+      expect(file).not.toMatch(/"public"\./);
+      expect(file).not.toMatch(/\bpublic\./);
+    }
   });
 
   it("make the template step positions unique and deferrable", () => {
@@ -95,7 +101,7 @@ describe("migration files", () => {
   });
 
   it("separate every statement with a breakpoint", () => {
-    const statements = initial.split("--> statement-breakpoint");
+    const statements = [...initial.split("--> statement-breakpoint"), ...followUp.split("--> statement-breakpoint")];
     for (const statement of statements) {
       const code = statement
         .split("\n")
@@ -104,5 +110,52 @@ describe("migration files", () => {
         .trim();
       expect(code.length, statement).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("the follow-up migration 0001", () => {
+  const text = readFileSync(path.join(MIGRATIONS_FOLDER, `${FOLLOW_UP}.sql`), "utf8");
+  /** The statements without their comment lines, in file order. */
+  const statements = text
+    .split("--> statement-breakpoint")
+    .map((s) => s.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n").trim());
+  const indexOf = (pattern: RegExp) => statements.findIndex((s) => pattern.test(s));
+
+  it("runs the pre-check of steps on a chain of another matter first, and stops without repairing anything", () => {
+    expect(indexOf(/^DO \$\$/)).toBe(0);
+    const check = statements[0] as string;
+    expect(check).toMatch(/JOIN chains c ON c\.id = a\.chain_id/);
+    expect(check).toMatch(/WHERE a\.matter_id <> c\.matter_id/);
+    expect(check).toMatch(/RAISE EXCEPTION/);
+    expect(check).toMatch(/ERRCODE = '23503', CONSTRAINT = 'actions_chain_matter_fk', TABLE = 'actions'/);
+    expect(check).not.toMatch(/\b(UPDATE|DELETE)\b/i);
+  });
+
+  it("adds the column with a default before the backfill numbers the links per entry in id order", () => {
+    const column = indexOf(/ADD COLUMN "position" integer DEFAULT 0 NOT NULL/);
+    const backfill = indexOf(/^UPDATE "event_links"/);
+    expect(column).toBeGreaterThan(0);
+    expect(backfill).toBe(column + 1);
+    expect(statements[backfill]).toMatch(/row_number\(\) OVER \(PARTITION BY event_id ORDER BY id\) - 1/);
+  });
+
+  it("adds each constraint NOT VALID and validates it in the next statement", () => {
+    for (const name of ["event_links_position_check", "actions_chain_matter_fk"]) {
+      const added = indexOf(new RegExp(`ADD CONSTRAINT "${name}" .* NOT VALID;`));
+      expect(added, name).toBeGreaterThan(0);
+      expect(statements[added + 1], name).toMatch(new RegExp(`VALIDATE CONSTRAINT "${name}"`));
+    }
+  });
+
+  it("adds the unique (id, matter_id) on chains before the composite foreign key that targets it, with cascade", () => {
+    const unique = indexOf(/ADD CONSTRAINT "chains_id_matter_key" UNIQUE USING INDEX "chains_id_matter_key"/);
+    const foreign = indexOf(/FOREIGN KEY \("chain_id","matter_id"\) REFERENCES "chains"\("id","matter_id"\) ON DELETE cascade/);
+    expect(unique).toBeGreaterThan(0);
+    expect(foreign).toBeGreaterThan(unique);
+  });
+
+  it("drops, renames and retypes nothing", () => {
+    expect(text).not.toMatch(/\b(DROP|RENAME)\b/i);
+    expect(text).not.toMatch(/ALTER COLUMN .* TYPE/i);
   });
 });

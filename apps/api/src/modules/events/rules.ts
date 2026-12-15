@@ -5,16 +5,6 @@ import { problem, type AppError } from "../../lib/problem.js";
 import type { AuthContext } from "../../lib/types.js";
 import type { EventPatch, EventWriteRow, NewLink } from "./repo.js";
 
-/** Problem codes of this module that the shared contract does not list. */
-export const EVENT_PROBLEMS = {
-  /** `completeActionId` names a step that is already done. */
-  stepDone: "action.done",
-  /** `completeActionId` names a step of another matter. */
-  stepOtherMatter: "event.step-other-matter",
-  /** Editing the date would collide with the quick entry of the same step, author and day. */
-  quickConflict: "event.quick-conflict",
-} as const;
-
 /** A 400 naming one field, as the validation answer does (path and code, never the value). */
 export function invalidField(path: string, code: string): AppError {
   return problem(400, PROBLEM_CODES.validation, { errors: [{ path, code }] });
@@ -50,13 +40,13 @@ export function minutesOf(startTime: string | null, endTime: string | null): num
   return startTime !== null && endTime !== null ? minutesBetween(startTime, endTime) : 0;
 }
 
-/** Links as stored: the kind is inferred from the URL, a blank label is no label. */
 /** A link as the schema delivers it (the bare-URL shorthand is already turned into an object). */
 export interface LinkValue {
   url: string;
   label?: string | null | undefined;
 }
 
+/** Links as stored, in the order given: the kind is inferred from the URL, a blank label is no label. */
 export function toNewLinks(inputs: readonly LinkValue[]): NewLink[] {
   return inputs.map((l) => {
     const label = l.label === undefined || l.label === null ? "" : l.label.trim();

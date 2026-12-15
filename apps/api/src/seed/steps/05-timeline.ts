@@ -44,15 +44,17 @@ const step: SeedStep = async (ctx) => {
     ctx.ids[event.key] = (created.find((row) => row.createdAt.getTime() === at) as { id: string }).id;
   });
 
+  // Each entry's links carry the positions 0, 1, 2 … in the order of its files (SPEC §3, migration 0001).
   const links = SEED_EVENTS.flatMap((e) =>
     e.files
       .filter((file) => file.dropbox)
-      .map((file) => ({
+      .map((file, position) => ({
         practiceId,
         eventId: idOf(ctx, e.key),
         url: dropboxUrl(`Συνημμένα/${file.name}`),
         label: file.name,
         kind: "dropbox" as const,
+        position,
       })),
   );
   await ctx.db.insert(eventLinks).values(links);

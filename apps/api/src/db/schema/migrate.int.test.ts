@@ -87,7 +87,7 @@ describe("runMigrations", () => {
     await runMigrations(schemaUrl);
     expect(await columns()).toEqual(before);
     const { rows } = await db.query<{ n: string }>("select count(*)::text as n from __drizzle_migrations");
-    expect(rows[0]?.n).toBe("1");
+    expect(rows[0]?.n).toBe("2");
   });
 });
 

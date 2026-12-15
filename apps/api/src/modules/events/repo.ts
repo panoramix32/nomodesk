@@ -85,8 +85,10 @@ function after(cursor: TimelineCursor): SQL {
 }
 
 /**
- * Ids of the links of one entry, in the order they were given. `event_links` has no position column and the timeline
- * lists links by id, so the first four bytes of each id are the index and the rest is random (a valid version 4 uuid).
+ * Ids of the links of one entry whose own order is the order they were given: the first four bytes of each id are the
+ * index and the rest is random (a valid version 4 uuid). The order lives in `event_links.position` since migration 0001
+ * (ADR-26); the ids keep following it so that the code of wave 2, which lists links by id, still shows the same order
+ * after a deploy rollback (images go back, the schema stays).
  */
 export function orderedLinkIds(count: number): string[] {
   return Array.from({ length: count }, (_, index) => {
@@ -210,6 +212,7 @@ export const eventsRepo = {
     return rows.length > 0;
   },
 
+  /** Stores the links of an entry with the positions 0, 1, 2 … in the order given. */
   async insertLinks(tx: Db | Tx, practiceId: string, eventId: string, links: readonly NewLink[]): Promise<void> {
     if (links.length === 0) return;
     await (tx as Db)
@@ -222,11 +225,15 @@ export const eventsRepo = {
           url: (links[i] as NewLink).url,
           label: (links[i] as NewLink).label,
           kind: (links[i] as NewLink).kind,
+          position: i,
         })),
       );
   },
 
-  /** Replaces the list of links of an entry (call it with the entry row locked). */
+  /**
+   * Replaces the list of links of an entry by `links`, in that order (call it with the entry row locked: two replacements
+   * of one entry then run one after the other and the stored list is always one complete list).
+   */
   async replaceLinks(tx: Db | Tx, practiceId: string, eventId: string, links: readonly NewLink[]): Promise<void> {
     await (tx as Db).delete(eventLinks).where(and(eq(eventLinks.practiceId, practiceId), eq(eventLinks.eventId, eventId)));
     await eventsRepo.insertLinks(tx, practiceId, eventId, links);
@@ -397,7 +404,8 @@ export const eventsRepo = {
       })
       .from(eventLinks)
       .where(and(eq(eventLinks.practiceId, practiceId), inArray(eventLinks.eventId, [...eventIds])))
-      .orderBy(asc(eventLinks.id));
+      // By position, then id: rows written by the previous code version after a rollback (all at 0) keep their id order.
+      .orderBy(asc(eventLinks.position), asc(eventLinks.id));
   },
 
   async listAttachments(db: Db | Tx, practiceId: string, eventIds: readonly string[]): Promise<AttachmentRow[]> {

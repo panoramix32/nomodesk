@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, integer, pgTable, primaryKey, text, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, foreignKey, index, integer, pgTable, primaryKey, text, unique, uuid } from "drizzle-orm/pg-core";
 import { clients } from "./clients.js";
 import { civilDate, createdAt, id, instant, practiceId, updatedAt } from "./columns.js";
 import { actionStatuses, dueSources, inList, matterStatuses, offsetUnits } from "./enums.js";
@@ -107,7 +107,11 @@ export const chains = pgTable(
     version: integer("version").notNull().default(1),
     createdAt: createdAt(),
   },
-  (t) => [index("chains_matter_idx").on(t.matterId)],
+  (t) => [
+    index("chains_matter_idx").on(t.matterId),
+    // Target of the composite foreign key of actions (migration 0001, ADR-26): a step can only join a chain of its own matter.
+    unique("chains_id_matter_key").on(t.id, t.matterId),
+  ],
 );
 
 /** Steps ("βήματα"): in a chain (`position` set) or standalone (`chain_id` and `position` null). */
@@ -145,6 +149,9 @@ export const actions = pgTable(
     index("actions_practice_status_due_idx").on(t.practiceId, t.status, t.dueOn),
     index("actions_practice_owner_status_due_idx").on(t.practiceId, t.ownerPersonId, t.status, t.dueOn),
     index("actions_matter_chain_position_idx").on(t.matterId, t.chainId, t.position),
+    // Migration 0001 (ADR-26): the chain of a step belongs to the step's matter. MATCH SIMPLE, so a standalone step
+    // (chain_id null) is not checked; the single-column reference above stays and cascades the same way.
+    foreignKey({ name: "actions_chain_matter_fk", columns: [t.chainId, t.matterId], foreignColumns: [chains.id, chains.matterId] }).onDelete("cascade"),
     check("actions_status_check", inList(t.status, actionStatuses)),
     check("actions_due_source_check", inList(t.dueSource, dueSources)),
     check("actions_offset_unit_check", sql`${t.offsetUnit} is null or ${inList(t.offsetUnit, offsetUnits)}`),
