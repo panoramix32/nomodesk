@@ -1,0 +1,115 @@
+/* Νέος πελάτης (S-WEB-10) and the edit form: form 640px wide beside the aside note; stacked below 820px. */
+.ncgrid {
+  display: grid;
+  grid-template-columns: minmax(0, 640px) minmax(0, 1fr);
+  gap: 36px;
+  align-items: start;
+}
+.nc-req {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--color-ink-2);
+}
+.nc-radios {
+  border: 0;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.nc-radios legend {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  margin-bottom: 4px;
+  padding: 0;
+}
+.nc-radios label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+.fgrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 16px;
+}
+.nc-dup {
+  font-size: 14px;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+}
+.nc-dup:empty {
+  display: none;
+}
+.nc-dup .muted {
+  color: var(--color-ink-2);
+}
+.nc-dup-fail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  color: var(--color-ox);
+  font-weight: 600;
+}
+.fbtns {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.fbtns .btn {
+  min-height: 42px;
+  gap: 8px;
+}
+.nc-fail {
+  border: 1px solid var(--color-ox);
+  border-left-width: 4px;
+  background: var(--color-sheet);
+  padding: 10px 14px;
+  margin: 4px 0 14px;
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.nc-fail p {
+  margin: 0;
+}
+.nc-fail strong {
+  color: var(--color-ox);
+}
+.nc-fail ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.nc-fail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.aside-note {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  color: var(--color-ink-2);
+  line-height: 1.55;
+  max-width: 420px;
+}
+.aside-note p {
+  margin: 0 0 12px;
+}
+.aside-note .small {
+  font-family: var(--font-sans);
+}
+@media (max-width: 819.98px) {
+  .ncgrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .fgrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
