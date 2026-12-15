@@ -173,9 +173,16 @@ export function isDirty(draft: TemplateDraft, original: TemplateDraft): boolean 
   return JSON.stringify(contentOfDraft(draft)) !== JSON.stringify(contentOfDraft(original));
 }
 
-/** True when a colleague saved something different from what this editor started with. */
+/**
+ * True when a colleague saved something different from what this editor started with: the content, or the review mark
+ * (a colleague who reviewed the template meanwhile changes what saving the steps would do to it).
+ */
 export function changedBehindOurBack(live: Template, base: Template): boolean {
-  return JSON.stringify(contentOfTemplate(live)) !== JSON.stringify(contentOfTemplate(base));
+  return (
+    live.reviewedAt !== base.reviewedAt ||
+    live.reviewedBy !== base.reviewedBy ||
+    JSON.stringify(contentOfTemplate(live)) !== JSON.stringify(contentOfTemplate(base))
+  );
 }
 
 /** True when the named dates or the steps differ: the only edits that clear the review mark (SPEC 4.4). */

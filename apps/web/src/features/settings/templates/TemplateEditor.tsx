@@ -67,7 +67,8 @@ type FocusRequest =
   | { kind: "undo" }
   | { kind: "add" }
   | { kind: "anchor"; key: string }
-  | { kind: "errors" };
+  | { kind: "errors" }
+  | { kind: "conflict" };
 
 const NAME_MAX = FIELD_LIMITS.templateName;
 const LABEL_MAX = FIELD_LIMITS.anchorLabel;
@@ -92,6 +93,9 @@ export function TemplateEditor({ template, live, categories, owners, peopleFaile
   const [limit, setLimit] = useState<"steps" | "anchors" | null>(null);
   const [blocked, setBlocked] = useState<{ key: string; steps: number[] } | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  // Counts the saves that a colleague's change stopped, so the panel is focused again when it is already shown.
+  const [, setConflictShown] = useState(0);
+  const [confirmLoad, setConfirmLoad] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const sending = useRef(false);
@@ -105,8 +109,10 @@ export function TemplateEditor({ template, live, categories, owners, peopleFaile
   // A colleague's save (or archive) of the template this editor started from, seen on the list.
   const gone = template !== null && live === undefined;
   const stale = template !== null && live !== undefined && base !== null && !pending && changedBehindOurBack(live, base);
-  const baseDraft = useMemo(() => (base ? draftFromTemplate(base) : null), [base]);
-  const clearsMark = base !== null && base.reviewedAt !== null && baseDraft !== null && stepsChanged(draft, baseDraft);
+  // The review mark and the steps that a save would replace are the stored ones: the list as it is now, else what the editor started from.
+  const stored = live ?? base;
+  const storedDraft = useMemo(() => (stored ? draftFromTemplate(stored) : null), [stored]);
+  const clearsMark = stored !== null && stored.reviewedAt !== null && storedDraft !== null && stepsChanged(draft, storedDraft);
 
   // Opening the editor puts the cursor in the name field.
   useEffect(() => {
@@ -118,8 +124,17 @@ export function TemplateEditor({ template, live, categories, owners, peopleFaile
     const request = focusRequest.current;
     const form = root.current;
     if (!request || !form) return;
-    focusRequest.current = null;
     const find = (selector: string) => form.querySelector<HTMLElement>(selector);
+    if (request.kind === "conflict") {
+      // The panel appears with the next render of the list; the request waits until it is there.
+      const panel = find("[data-conflict]");
+      if (!panel) return;
+      focusRequest.current = null;
+      panel.focus();
+      panel.scrollIntoView?.({ block: "center" });
+      return;
+    }
+    focusRequest.current = null;
     if (request.kind === "title") find(`[data-step-key='${request.key}'] [data-ctl='title']`)?.focus();
     else if (request.kind === "undo") find("[data-ctl='undo']")?.focus();
     else if (request.kind === "add") find("[data-ctl='add-step']")?.focus();
@@ -305,19 +320,24 @@ export function TemplateEditor({ template, live, categories, owners, peopleFaile
       return;
     }
     setErrors({});
-    if (template && clearsMark && !confirmed) {
-      setConfirmClear(true);
-      return;
-    }
     sending.current = true;
     if (template) {
       // The API takes no version of a template, so the check is here: read the list again and compare with what this
-      // editor started from. A colleague's change stops the save and is shown (below); nothing is sent over it.
+      // editor started from (content and review mark). A colleague's change stops the save, takes focus to the panel that
+      // shows it and sends nothing; the person decides there.
       try {
         const fresh = await fetchFreshTemplates(queryClient);
-        const stored = fresh.templates.find((entry) => entry.id === template.id);
-        if (!stored || (base && changedBehindOurBack(stored, base))) {
+        const now = fresh.templates.find((entry) => entry.id === template.id);
+        if (!now || (base && changedBehindOurBack(now, base))) {
           sending.current = false;
+          focusRequest.current = { kind: "conflict" };
+          setConflictShown((count) => count + 1);
+          return;
+        }
+        // What the save does to the review mark is judged on the version just read.
+        if (!confirmed && now.reviewedAt !== null && stepsChanged(draft, draftFromTemplate(now))) {
+          sending.current = false;
+          setConfirmClear(true);
           return;
         }
       } catch (error) {
@@ -391,7 +411,7 @@ export function TemplateEditor({ template, live, categories, owners, peopleFaile
       ) : null}
       {stale && live ? (
         <ConflictPanel title={t("conflict.stale.title")} body={t("conflict.stale.body")}>
-          <Button size="sm" onClick={loadStored}>
+          <Button size="sm" onClick={() => (dirty ? setConfirmLoad(true) : loadStored())}>
             {t("conflict.stale.load")}
           </Button>
           <Button size="sm" onClick={replaceTheirs}>
@@ -591,6 +611,27 @@ export function TemplateEditor({ template, live, categories, owners, peopleFaile
         }
       >
         <p>{t("confirmClear.body")}</p>
+      </Dialog>
+      <Dialog
+        open={confirmLoad}
+        onClose={() => setConfirmLoad(false)}
+        title={t("conflict.stale.confirm.title")}
+        footer={
+          <>
+            <Button onClick={() => setConfirmLoad(false)}>{t("conflict.stale.confirm.cancel")}</Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setConfirmLoad(false);
+                loadStored();
+              }}
+            >
+              {t("conflict.stale.confirm.confirm")}
+            </Button>
+          </>
+        }
+      >
+        <p>{t("conflict.stale.confirm.body")}</p>
       </Dialog>
       <Dialog
         open={confirmDiscard}

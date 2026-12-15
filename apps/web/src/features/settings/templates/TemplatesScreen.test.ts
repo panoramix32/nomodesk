@@ -352,17 +352,63 @@ describe("editing a stored template", () => {
     const theirs = api.templates.find((template) => template.id === ids.template("t2"));
     theirs!.steps[0]!.title = "Αλλαγή του συναδέλφου";
     await userEvent.click(form.getByRole("button", { name: "Αποθήκευση" }));
-    await userEvent.click(await screen.findByRole("button", { name: /^Αποθήκευση και αφαίρεση/ }));
     const alert = await screen.findByText("Ένας συνάδελφος άλλαξε αυτό το πρότυπο.");
     expect(alert).toBeInTheDocument();
     expect(api.count("PUT", /^\/templates\//)).toBe(0);
     expect(form.getAllByLabelText(/^Τίτλος βήματος/)[1]).toHaveValue("Δική μου αλλαγή");
 
     await userEvent.click(form.getByRole("button", { name: "Φόρτωση της αποθηκευμένης έκδοσης" }));
+    // The draft is dirty: loading the stored version asks first, and "cancel" keeps the draft.
+    const confirm = await screen.findByRole("dialog");
+    await userEvent.click(within(confirm).getByRole("button", { name: "Άκυρο" }));
+    expect(form.getAllByLabelText(/^Τίτλος βήματος/)[1]).toHaveValue("Δική μου αλλαγή");
+    await userEvent.click(form.getByRole("button", { name: "Φόρτωση της αποθηκευμένης έκδοσης" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Φόρτωση και απόρριψη/ }));
     expect(form.getAllByLabelText(/^Τίτλος βήματος/)[0]).toHaveValue("Αλλαγή του συναδέλφου");
     expect(form.getAllByLabelText(/^Τίτλος βήματος/)[1]).not.toHaveValue("Δική μου αλλαγή");
     expect(screen.queryByText("Ένας συνάδελφος άλλαξε αυτό το πρότυπο.")).toBeNull();
     expect(api.count("PUT", /^\/templates\//)).toBe(0);
+  });
+
+  it("stops the save when a colleague marked the template reviewed meanwhile, focuses the panel each time, and only then asks about the mark", async () => {
+    const api = await open();
+    const form = await openEdit("Αποδοχή κληρονομιάς");
+    await setText(form.getAllByLabelText(/^Τίτλος βήματος/)[0] as HTMLElement, "Δική μου αλλαγή");
+    expect(form.queryByText(/η σήμανση αφαιρείται/)).toBeNull();
+    // A colleague marks it reviewed after the editor opened; the steps are the same.
+    const theirs = api.templates.find((template) => template.id === ids.template("t1"))!;
+    theirs.reviewedAt = "2026-12-14T09:00:00.000Z";
+    theirs.reviewedBy = ids.person("MT");
+    await userEvent.click(form.getByRole("button", { name: "Αποθήκευση" }));
+    const panel = await screen.findByText("Ένας συνάδελφος άλλαξε αυτό το πρότυπο.");
+    const alert = panel.closest("[role=alert]") as HTMLElement;
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.count("PUT", /^\/templates\//)).toBe(0);
+
+    // Pressing save again is not a silent no-op: the panel takes focus again.
+    form.getByLabelText(/^Όνομα/).focus();
+    await userEvent.click(form.getByRole("button", { name: "Αποθήκευση" }));
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(api.count("PUT", /^\/templates\//)).toBe(0);
+
+    await userEvent.click(form.getByRole("button", { name: "Αντικατάσταση με το πρόχειρό μου" }));
+    expect(form.getByText(/η σήμανση αφαιρείται/)).toBeInTheDocument();
+    await userEvent.click(form.getByRole("button", { name: "Αποθήκευση" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Αποθήκευση και αφαίρεση/ }));
+    await waitFor(() => expect(api.count("PUT", /^\/templates\//)).toBe(1));
+  });
+
+  it("does not put a line break into a step title: Enter does nothing and pasted line breaks become spaces", async () => {
+    await open();
+    const form = await openNew();
+    await userEvent.click(form.getByRole("button", { name: /^Προσθήκη βήματος/ }));
+    const title = form.getByLabelText(/^Τίτλος βήματος/) as HTMLTextAreaElement;
+    await userEvent.type(title, "α{Enter}β");
+    expect(title.value).toBe("αβ");
+    await userEvent.click(title);
+    await userEvent.paste("γ\nδ");
+    expect(title.value).toBe("αβγ δ");
   });
 
   it("replaces a colleague's version only after the explicit choice", async () => {

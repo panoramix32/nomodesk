@@ -98,7 +98,7 @@ export function ConflictPanel({
   children: ReactNode;
 }) {
   return (
-    <div className="tp-fail" role="alert">
+    <div className="tp-fail" role="alert" tabIndex={-1} data-conflict="">
       <p>
         <strong>{title}</strong> {body}
       </p>

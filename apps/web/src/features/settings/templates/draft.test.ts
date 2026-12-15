@@ -89,6 +89,8 @@ describe("the draft of a stored template", () => {
     const edited = TemplateSchema.parse({ ...base, steps: base.steps.map((step) => (step.position === 1 ? { ...step, title: "Αλλαγμένο" } : step)) });
     expect(changedBehindOurBack(edited, base)).toBe(true);
     expect(changedBehindOurBack(TemplateSchema.parse({ ...base, name: "Νέο όνομα" }), base)).toBe(true);
+    expect(changedBehindOurBack(TemplateSchema.parse({ ...base, reviewedAt: null, reviewedBy: null }), base)).toBe(true);
+    expect(changedBehindOurBack(TemplateSchema.parse({ ...base, reviewedAt: "2026-12-15T08:00:00.000Z" }), base)).toBe(true);
   });
 });
 

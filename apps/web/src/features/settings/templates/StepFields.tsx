@@ -46,7 +46,11 @@ export function StepFields({ step, position, total, anchors, owners, errorOf, on
             data-ctl="title"
             maxLength={FIELD_LIMITS.stepTitle}
             value={step.title}
-            onChange={(event) => onChange({ title: event.target.value })}
+            onKeyDown={(event) => {
+              // A title is one line: Enter does nothing here (a newline would be refused at save).
+              if (event.key === "Enter") event.preventDefault();
+            }}
+            onChange={(event) => onChange({ title: event.target.value.replace(/[\r\n]+/g, " ") })}
           />
         </Field>
         <div className="tp-pair">
