@@ -41,6 +41,15 @@ Mailpit, the local mail catcher, shows outgoing mail at <http://localhost:8025>.
 
 The quality gate is `node scripts/gate.mjs quick|full|release` (see `CLAUDE.md`).
 
+## Operations documents
+
+Nomodesk is a demonstration system with fictional data. It is not cleared for real client data.
+
+- [Deploying and operating](docs/deploy.md): server setup, domains, storage, seed, users, updates, logs, backup and restore.
+- [Pre-production checklist](docs/pre-production-checklist.md): the 12 items to close before any real client data.
+- [Data-processing agreement template](docs/dpa-template.md): for the controller and its lawyer to fill in.
+- [Subprocessors](docs/subprocessors.md): the roles to name before real data.
+
 ## Conventions
 
 - Every variable the apps read is listed in `.env.example`; an empty value means "not set".
