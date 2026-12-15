@@ -354,6 +354,19 @@ function RowBody({ item, today }: { item: PaletteItem; today: string | undefined
             {t("client.counts", { active: item.client.activeMatterCount, archived: item.client.archivedMatterCount })}
           </span>
           {item.client.city ? <span className="pal-ps">{item.client.city}</span> : null}
+          {item.client.nextStep && today ? (
+            // One line: the title is cut with an ellipsis (its full text is in the DOM and in the tooltip), the due wording
+            // after it never is. The overdue wording is bold text, not colour alone.
+            <span className="pal-ps pal-next">
+              <span className="pal-next-t" title={item.client.nextStep.title}>
+                {t("client.next")} {item.client.nextStep.title}
+              </span>
+              <span className="pal-next-d">
+                {" · "}
+                <DueText dueOn={item.client.nextStep.dueOn} today={today} />
+              </span>
+            </span>
+          ) : null}
         </>
       );
     case "matter": {

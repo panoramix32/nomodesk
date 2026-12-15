@@ -14,7 +14,8 @@
     "none": "Δεν βρέθηκε πελάτης ή φάκελος για «{query}»"
   },
   "client": {
-    "counts": "{active, plural, one {# ενεργός} other {# ενεργοί}} · {archived, plural, one {# αρχειοθετημένος} other {# αρχειοθετημένοι}}"
+    "counts": "{active, plural, one {# ενεργός} other {# ενεργοί}} · {archived, plural, one {# αρχειοθετημένος} other {# αρχειοθετημένοι}}",
+    "next": "Επόμενο:"
   },
   "matter": {
     "archived": "αρχειοθετημένος",

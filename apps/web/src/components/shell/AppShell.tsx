@@ -44,7 +44,9 @@ export function AppShell({ children, enabled = ENABLED_NAV }: AppShellProps) {
             {practiceName ? (
               <>
                 {" "}
-                <small className="mark-office">{practiceName}</small>
+                <small className="mark-office" title={practiceName}>
+                  {practiceName}
+                </small>
               </>
             ) : null}
           </Link>
