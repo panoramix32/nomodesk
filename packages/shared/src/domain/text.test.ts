@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPossibleDuplicate, matchesQuery, normalizeGreek } from "./text.js";
+import { compareCodePoints, compareNamesGreekFirst, isPossibleDuplicate, matchesQuery, normalizeGreek } from "./text.js";
 
 describe("Greek normalisation", () => {
   it("drops accents, case and final sigma", () => {
@@ -43,5 +43,44 @@ describe("possible duplicate clients", () => {
   it("needs at least four normalised characters", () => {
     expect(isPossibleDuplicate("ραφ", rafailidis)).toBe(false);
     expect(isPossibleDuplicate("ραφα", rafailidis)).toBe(true);
+  });
+});
+
+describe("name order, Greek first", () => {
+  it("puts Greek names before Latin ones and names starting with a digit or symbol last", () => {
+    const names = ["#hash", "Zeta", "Άλφα", "beta", "12 Δρόμοι", "Ωμέγα", ""];
+    expect([...names].sort(compareNamesGreekFirst)).toEqual(["Άλφα", "Ωμέγα", "beta", "Zeta", "", "#hash", "12 Δρόμοι"]);
+  });
+
+  it("ignores case, accents and final sigma inside a script and keeps the written form as the last tie-break", () => {
+    expect(compareNamesGreekFirst("Σοφίας", "σοφιασ")).toBeLessThan(0);
+    expect(compareNamesGreekFirst("σοφιασ", "Σοφίας")).toBeGreaterThan(0);
+    expect(compareNamesGreekFirst("Έβα", "Εύα")).toBeLessThan(0);
+    expect(compareNamesGreekFirst("Ana  Maria", "ana maria")).toBeLessThan(0);
+    expect(compareNamesGreekFirst("Ίδιο", "Ίδιο")).toBe(0);
+  });
+
+  it("is a total order: sorting any permutation gives the same result", () => {
+    const names = ["Ναυτιλιακή", "ναυτιλιακη", "Nautilus", "nautilus", "Ναυτίλος", "3Δ", "Άγγελος", "αγγελοσ"];
+    const expected = [...names].sort(compareNamesGreekFirst);
+    for (let shift = 1; shift < names.length; shift += 1) {
+      const rotated = [...names.slice(shift), ...names.slice(0, shift)].reverse();
+      expect(rotated.sort(compareNamesGreekFirst)).toEqual(expected);
+    }
+  });
+});
+
+describe("code point comparison", () => {
+  it("orders by code point, so an astral character sorts after every BMP character", () => {
+    expect("\u{1F600}" < "\uFF21").toBe(true); // UTF-16 code units disagree
+    expect(compareCodePoints("\u{1F600}", "\uFF21")).toBe(1);
+    expect(compareCodePoints("\uFF21", "\u{1F600}")).toBe(-1);
+  });
+
+  it("puts a prefix first and answers 0 for equal texts", () => {
+    expect(compareCodePoints("αβ", "αβγ")).toBe(-1);
+    expect(compareCodePoints("αβγ", "αβ")).toBe(1);
+    expect(compareCodePoints("", "")).toBe(0);
+    expect(compareCodePoints("x\u{1F600}", "x\u{1F600}")).toBe(0);
   });
 });

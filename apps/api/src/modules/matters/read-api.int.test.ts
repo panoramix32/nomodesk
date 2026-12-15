@@ -13,6 +13,7 @@ import {
   PracticeSummaryResponse,
   RegisterResponse,
   TemplateListResponse,
+  TodayResponse,
 } from "@nomodesk/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import pg from "pg";
@@ -345,7 +346,53 @@ describe("GET /register", () => {
     }
     const after = await countQueries(() => get("/register"));
     expect(after).toBe(before);
-    expect(before).toBe(5);
+    // matters, clients, categories, last entries, next steps, due counts
+    expect(before).toBe(6);
+  });
+
+  it("carries the business date, the office's due counts and the kind and author of each line's latest entry", async () => {
+    await api();
+    // An overdue step on an archived matter and a done overdue step count nowhere.
+    await step(w.practiceId, { matter: w.a1, owner: w.np, title: "Σε αρχειοθετημένο", due: "2026-12-01" });
+    await step(w.practiceId, { matter: w.m1, owner: w.np, title: "Ολοκληρωμένο", due: "2026-12-02", status: "done" });
+    for (const url of ["/register", `/register?categoryId=${w.catArchived}`]) {
+      const body = RegisterResponse.parse((await get(url)).json());
+      expect(body.businessDate, url).toBe("2026-12-14");
+      expect(body.dueCounts, url).toEqual({ overdue: 1, today: 1 });
+    }
+    const lines = RegisterResponse.parse((await get("/register")).json()).groups.flatMap((g) => g.matters);
+    expect(lines.find((l) => l.code === "Φ-2026/041")).toMatchObject({
+      lastEventOn: "2026-12-14", lastEventKind: "call", lastEventAuthorName: "Μαρία Θεοδωρίδου", lastEventAuthorInitials: "ΜΘ",
+    });
+    expect(lines.find((l) => l.code === "Φ-2026/003")).toMatchObject({
+      lastEventOn: null, lastEventKind: null, lastEventAuthorName: null, lastEventAuthorInitials: null,
+    });
+  });
+
+  it("answers zeros and empty lists for a practice without any data", async () => {
+    await api();
+    await q(`delete from events where practice_id = $1`, [w.otherPracticeId]);
+    await q(`delete from actions where practice_id = $1`, [w.otherPracticeId]);
+    await q(`delete from matters where practice_id = $1`, [w.otherPracticeId]);
+    await q(`delete from clients where practice_id = $1`, [w.otherPracticeId]);
+    const body = RegisterResponse.parse((await get("/register", "other")).json());
+    expect(body).toMatchObject({ businessDate: "2026-12-14", dueCounts: { overdue: 0, today: 0 }, groups: [], clientsWithoutActiveMatter: [], totalActive: 0 });
+  });
+
+  it("numbers a chain step as position of chain length, the length being the highest position when the chain is partial", async () => {
+    await api();
+    // The chain of Φ-2026/057 holds positions 1 (done), 2 and 3; a step at position 9 due before the others becomes next.
+    await step(w.practiceId, { matter: w.m2, owner: w.mt, title: "Βήμα 9", due: "2026-12-13", chain: w.chain, position: 9 });
+    const lines = RegisterResponse.parse((await get("/register")).json()).groups.flatMap((g) => g.matters);
+    expect(lines.find((l) => l.code === "Φ-2026/057")?.nextStep).toMatchObject({ title: "Βήμα 9", chainPosition: 9, chainLength: 9 });
+    expect(lines.find((l) => l.code === "Φ-2026/041")?.nextStep).toMatchObject({ chainPosition: null, chainLength: null });
+  });
+
+  it("counts every step of the chain, done and open, when the positions have no gap", async () => {
+    await api();
+    await q(`update actions set due_on = '2026-12-13' where chain_id = $1 and position = 2`, [w.chain]);
+    const lines = RegisterResponse.parse((await get("/register")).json()).groups.flatMap((g) => g.matters);
+    expect(lines.find((l) => l.code === "Φ-2026/057")?.nextStep).toMatchObject({ title: "Βήμα 2", chainPosition: 2, chainLength: 3 });
   });
 });
 
@@ -356,24 +403,38 @@ describe("GET /clients/:clientId", () => {
     expect(res.statusCode).toBe(200);
     const body = ClientCardResponse.parse(res.json());
     expect(body.client).toMatchObject({ id: w.vortyp, name: "ΒΟΡΤΥΠ Α.Ε.", phone: "2310000001", contactName: "Αντώνης Επαφής", clientSince: 2020 });
-    expect(body.activeMatters.map((m) => m.code)).toEqual(["Φ-2026/057", "Φ-2026/041"]);
+    // Φ-2026/041 has an overdue step, Φ-2026/057 one due today: urgent first, whatever the opening dates.
+    expect(body.activeMatters.map((m) => m.code)).toEqual(["Φ-2026/041", "Φ-2026/057"]);
     expect(body.archivedMatters.map((m) => [m.code, m.closedOn])).toEqual([
       ["Φ-2025/112", "2026-06-30"],
       ["Φ-2024/088", "2024-07-10"],
     ]);
-    const m041 = body.activeMatters[1]!;
+    const m041 = body.activeMatters[0]!;
     expect(m041.lastEvent).toMatchObject({ occurredOn: "2026-12-14", startTime: "11:00", endTime: "11:20", authorName: "Μαρία Θεοδωρίδου", clientName: "ΒΟΡΤΥΠ Α.Ε.", matterCode: "Φ-2026/041" });
     const note = m041.lastEvent!.note;
     expect([...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(note)]).toHaveLength(NOTE_EXCERPT_MAX);
     expect(note.endsWith("…")).toBe(true);
     expect(note).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
     expect(m041.nextStep).toMatchObject({ title: "Εκπρόθεσμο", dueOn: "2026-12-11" });
-    expect(body.activeMatters[0]!.lastEvent).toMatchObject({ note: "Κλήση συνεργάτιδας", startTime: null });
+    expect(body.activeMatters[1]!.lastEvent).toMatchObject({ note: "Κλήση συνεργάτιδας", startTime: null });
     expect(body.archivedMatters[0]!.nextStep).toBeNull();
     expect(body.archivedMatters[0]!.lastEvent).toMatchObject({ occurredOn: "2026-06-29" });
     expect(body.archivedMatters[1]!.lastEvent).toBeNull();
     expect(body.lastEvent).toMatchObject({ matterCode: "Φ-2026/041", occurredOn: "2026-12-14", startTime: "11:00" });
     expect(body.nextStep).toMatchObject({ title: "Εκπρόθεσμο", ownerName: "Νίκος Παπαδάκης" });
+  });
+
+  it("carries the business date and the full name of every lead, also an inactive one", async () => {
+    await api();
+    await matter(w.practiceId, { client: w.vortyp, category: w.catCivil, lead: w.inactive, code: "Φ-2026/090", title: "Ανενεργός επικεφαλής", opened: "2026-12-01" });
+    const body = ClientCardResponse.parse((await get(`/clients/${w.vortyp}`)).json());
+    expect(body.businessDate).toBe("2026-12-14");
+    expect(body.activeMatters.map((m) => [m.code, m.leadName])).toEqual([
+      ["Φ-2026/041", "Μαρία Θεοδωρίδου"],
+      ["Φ-2026/057", "Μαρία Θεοδωρίδου"],
+      ["Φ-2026/090", "Άγγελος Ανενεργός"],
+    ]);
+    expect(body.archivedMatters.every((m) => m.leadName === "Μαρία Θεοδωρίδου")).toBe(true);
   });
 
   it("returns an empty card for a client without matters and lists only-archived ones in the ledger", async () => {
@@ -567,7 +628,27 @@ describe("GET /clients, /people, /categories, /templates, /practice/summary", ()
     await api();
     const body = PracticeSummaryResponse.parse((await get("/practice/summary")).json());
     expect(body.practice).toMatchObject({ id: w.practiceId, name: "Γραφείο Α", timezone: "Europe/Athens" });
-    expect(body.counts).toEqual({ categories: 2, templates: 1, matters: 6, clients: 4 });
+    expect(body.counts).toEqual({ categories: 2, templates: 1, matters: 6, clients: 4, activeMatters: 3, archivedMatters: 3 });
+    expect(body.categoryNames).toEqual(["Ενοχικό", "Κληρονομικό"]);
+    expect(body.templateNames).toEqual(["Αποδοχή κληρονομιάς"]);
+    expect(audit.entries).toHaveLength(0);
+  });
+
+  it("lists the category and template names in the order of their own lists, in one query", async () => {
+    await api();
+    // A second active template in the first category and one more in the second: the lists decide the order.
+    await q(`insert into templates (practice_id, category_id, name, sort_order) values ($1, $2, 'Αγωγή', 5), ($1, $3, 'Αλλαγή', 0)`, [w.practiceId, w.catCivil, w.catFamily]);
+    const categories = CategoryListResponse.parse((await get("/categories")).json()).categories.map((c) => c.name);
+    const templates = TemplateListResponse.parse((await get("/templates")).json()).templates.map((t) => t.name);
+    let body: PracticeSummaryResponse | undefined;
+    const queries = await countQueries(async () => {
+      body = PracticeSummaryResponse.parse((await get("/practice/summary")).json());
+    });
+    expect(queries).toBe(1);
+    expect(body!.categoryNames).toEqual(categories);
+    expect(body!.templateNames).toEqual(templates);
+    expect(body!.templateNames).toEqual(["Αγωγή", "Αλλαγή", "Αποδοχή κληρονομιάς"]);
+    expect(body!.counts.templates).toBe(3);
   });
 
   it("answers 401 on every read route without a session", async () => {
@@ -589,8 +670,23 @@ describe("GET /clients, /people, /categories, /templates, /practice/summary", ()
     const people = PeopleListResponse.parse((await get("/people", "other")).json());
     expect(people.people.map((p) => p.fullName)).toEqual(["Ξένος Χρήστης"]);
     const summary = PracticeSummaryResponse.parse((await get("/practice/summary", "other")).json());
-    expect(summary.counts).toEqual({ categories: 1, templates: 1, matters: 1, clients: 1 });
+    expect(summary.counts).toEqual({ categories: 1, templates: 1, matters: 1, clients: 1, activeMatters: 1, archivedMatters: 0 });
+    expect(summary.categoryNames).toEqual(["Ξένη κατηγορία"]);
+    expect(summary.templateNames).toEqual(["Ξένο πρότυπο"]);
+    expect(register.dueCounts).toEqual({ overdue: 1, today: 0 });
     for (const url of [`/clients/${w.vortyp}`, `/matters/${w.m1}`]) expect((await get(url, "other")).statusCode, url).toBe(404);
+  });
+});
+
+describe("GET /today, chain length", () => {
+  it("gives a chain step due today its chain length and a standalone step null, with the counts of the register", async () => {
+    await api();
+    await step(w.practiceId, { matter: w.m2, owner: w.mt, title: "Βήμα 9 σήμερα", due: "2026-12-14", chain: w.chain, position: 9 });
+    const today = TodayResponse.parse((await get("/today")).json());
+    expect(today.today.find((s) => s.title === "Βήμα 9 σήμερα")).toMatchObject({ position: 9, chainLength: 9 });
+    expect(today.today.find((s) => s.title === "Μεμονωμένο σήμερα")).toMatchObject({ position: null, chainLength: null });
+    const register = RegisterResponse.parse((await get("/register")).json());
+    expect(register.dueCounts).toEqual({ overdue: today.overdue.length, today: today.today.length });
   });
 });
 
@@ -626,8 +722,8 @@ describe("repositories", () => {
   it("read models return null for records outside the practice", async () => {
     await api();
     const db = (app as FastifyInstance).db;
-    expect(await loadClientCard(db, w.practiceId, w.otherClient)).toBeNull();
+    expect(await loadClientCard(db, w.practiceId, w.otherClient, "2026-12-14")).toBeNull();
     expect(await loadMatterPage(db, w.practiceId, w.otherMatter)).toBeNull();
-    await expect(loadRegister(db, w.practiceId, { groupBy: "client", categoryId: w.otherCategory })).rejects.toMatchObject({ status: 404 });
+    await expect(loadRegister(db, w.practiceId, { groupBy: "client", categoryId: w.otherCategory }, "2026-12-14")).rejects.toMatchObject({ status: 404 });
   });
 });

@@ -1,23 +1,31 @@
-// The matter read models, composed from the repo (fixed query counts) and shaped by the service: the register is five
-// queries and the matter page seven, whatever the number of matters, steps or entries.
+// The matter read models, composed from the repo (fixed query counts) and shaped by the service: the register is six
+// queries and the matter page six, whatever the number of matters, steps or entries. No function here reads a clock: the
+// business date comes from the route handler (SPEC §2.5).
 import { PROBLEM_CODES, type MatterPageResponse, type RegisterResponse } from "@nomodesk/shared";
 import type { Db, Tx } from "../../db/client.js";
 import { problem } from "../../lib/problem.js";
 import { taxonomyRepo } from "../taxonomy/repo.js";
+import { todayRepo } from "../today/repo.js";
 import { mattersRepo } from "./repo.js";
 import { buildMatterPage, buildRegister, byMatter } from "./service.js";
 
+/**
+ * The register (Φάκελοι) for the business date the route handler read from the clock: six queries, whatever the number
+ * of matters (matters, clients, categories, last entries, next steps, due counts).
+ */
 export async function loadRegister(
   db: Db | Tx,
   practiceId: string,
   query: { groupBy: "client" | "category"; categoryId?: string | undefined },
+  businessDate: string,
 ): Promise<RegisterResponse> {
-  const [matters, clients, categories, lastEventOn, nextSteps] = await Promise.all([
+  const [matters, clients, categories, lastEvents, nextSteps, dueCounts] = await Promise.all([
     mattersRepo.listActiveForRegister(db, practiceId),
     mattersRepo.listClientsWithCounts(db, practiceId),
     taxonomyRepo.listCategories(db, practiceId, { includeArchived: true }),
-    mattersRepo.lastEventDates(db, practiceId, { activeOnly: true }),
+    mattersRepo.lastEventHeads(db, practiceId, { activeOnly: true }),
     mattersRepo.nextSteps(db, practiceId, { activeOnly: true }),
+    todayRepo.dueCounts(db, practiceId, businessDate),
   ]);
   const categoryId = query.categoryId ?? null;
   // A category of another practice (or no category at all) is not found, rather than an empty register.
@@ -25,10 +33,12 @@ export async function loadRegister(
   return buildRegister({
     groupBy: query.groupBy,
     categoryId,
+    businessDate,
+    dueCounts,
     matters,
     clients,
     categories,
-    lastEventOn,
+    lastEvents: byMatter(lastEvents),
     nextSteps: byMatter(nextSteps),
   });
 }

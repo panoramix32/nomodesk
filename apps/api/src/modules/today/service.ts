@@ -15,6 +15,8 @@ export interface TodayStepRow extends StepRow {
   clientShortName: string | null;
   ownerName: string;
   ownerInitials: string;
+  /** Chain length of SPEC §4.11 (the greater of step count and highest position); null for a standalone step. */
+  chainLength: number | null;
   /** Minutes the caller logged on this step today with one-click time. */
   loggedTodayMinutes: number;
 }
@@ -42,6 +44,7 @@ export function toTodayAction(row: TodayStepRow): TodayAction {
     ownerName: row.ownerName,
     ownerInitials: row.ownerInitials,
     loggedTodayMinutes: row.loggedTodayMinutes,
+    chainLength: row.chainLength,
   };
 }
 

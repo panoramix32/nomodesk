@@ -48,9 +48,10 @@ const validTemplate = {
 };
 
 describe("request schemas are strict", () => {
-  it("refuses steps on a new matter and rates where no rate is defined", () => {
+  it("accepts and drops steps on a new matter (the one declared exception) and refuses rates where no rate is defined", () => {
     expect(OpenMatterRequest.safeParse(validMatter).success).toBe(true);
-    expect(OpenMatterRequest.safeParse({ ...validMatter, steps: [] }).success).toBe(false);
+    expect(OpenMatterRequest.safeParse({ ...validMatter, steps: [] }).success).toBe(true);
+    expect(OpenMatterRequest.safeParse({ ...validMatter, steps: [{ title: "x" }], extra: 1 }).success).toBe(false);
     expect(OpenMatterRequest.safeParse({ ...validMatter, rateCents: 1 }).success).toBe(false);
     expect(CreateEventRequest.safeParse({ ...validEvent, rateCents: 1 }).success).toBe(false);
     expect(CreateClientRequest.safeParse({ ...validClient, id: ID }).success).toBe(false);

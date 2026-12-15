@@ -112,6 +112,8 @@ export const TodayActionSchema = StepSchema.extend({
   ownerInitials: z.string(),
   /** Minutes the caller logged on this step today with +15′/+30′ ("καταγράφηκαν N′ σήμερα"). */
   loggedTodayMinutes: z.number().int().min(0),
+  /** Chain length (SPEC §4.11, "βήμα N από M" with N = `position`); null for a standalone step. */
+  chainLength: z.number().int().min(1).nullable(),
 });
 export type TodayAction = z.infer<typeof TodayActionSchema>;
 

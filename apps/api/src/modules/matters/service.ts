@@ -2,6 +2,7 @@
 // the matter page, and the event and step summaries shared with the client card. The repo returns rows; these
 // functions only order, group and shape them, so they are unit-tested without a database.
 import {
+  compareNamesGreekFirst,
   excerpt,
   type Chain,
   type EventKind,
@@ -53,6 +54,10 @@ export interface StepSummaryRow {
   ownerPersonId: string;
   ownerName: string;
   ownerInitials: string;
+  /** Position in the chain; null for a standalone step. */
+  chainPosition: number | null;
+  /** The greater of the chain's step count and its highest position (SPEC §4.11); null for a standalone step. */
+  chainLength: number | null;
 }
 
 export interface StepRow {
@@ -120,6 +125,15 @@ export interface RegisterMatterRow {
   openedOn: string;
 }
 
+/** Kind and author of the latest entry of a matter (the one that gives the line's "Τελευταίο"). */
+export interface RegisterLastEventRow {
+  matterId: string;
+  occurredOn: string;
+  kind: EventKind;
+  authorName: string;
+  authorInitials: string;
+}
+
 export interface RegisterClientRow {
   id: string;
   name: string;
@@ -171,6 +185,36 @@ export function compareStepsEarliestFirst(a: StepSummaryRow, b: StepSummaryRow):
   return cmp(a.matterCode, b.matterCode) || cmp(a.id, b.id);
 }
 
+/**
+ * Urgency of a matter against the business date (SPEC §4.11), from the due date of its next step: 0 overdue (due
+ * before the business date), 1 due today, 2 quiet (due later, or no dated open step).
+ */
+export function urgencyRank(nextDueOn: string | null | undefined, businessDate: string): 0 | 1 | 2 {
+  if (nextDueOn == null) return 2;
+  if (nextDueOn < businessDate) return 0;
+  return nextDueOn === businessDate ? 1 : 2;
+}
+
+/**
+ * Urgent first (SPEC §4.11): by rank, and among two overdue items by due date, oldest first. Answers 0 for two items
+ * of the same rank (and, when overdue, the same date): the caller adds its own tie-break.
+ */
+export function compareUrgency(
+  a: { nextDueOn: string | null | undefined },
+  b: { nextDueOn: string | null | undefined },
+  businessDate: string,
+): number {
+  const ra = urgencyRank(a.nextDueOn, businessDate);
+  const rb = urgencyRank(b.nextDueOn, businessDate);
+  if (ra !== rb) return ra - rb;
+  return ra === 0 ? cmp(a.nextDueOn as string, b.nextDueOn as string) : 0;
+}
+
+/** Clients in name order (Greek before Latin, case and accents ignored, SPEC §4.11), ties by id. */
+export function compareClientsByName(a: { name: string; id: string }, b: { name: string; id: string }): number {
+  return compareNamesGreekFirst(a.name, b.name) || cmp(a.id, b.id);
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Shapes
 // ---------------------------------------------------------------------------------------------------------------------
@@ -215,6 +259,8 @@ export function toStepSummary(row: StepSummaryRow): StepSummary {
     ownerPersonId: row.ownerPersonId,
     ownerName: row.ownerName,
     ownerInitials: row.ownerInitials,
+    chainPosition: row.chainPosition,
+    chainLength: row.chainLength,
   };
 }
 
@@ -252,28 +298,41 @@ export function byMatter<T extends { matterId: string }>(rows: readonly T[]): Ma
 export interface RegisterInput {
   groupBy: "client" | "category";
   categoryId: string | null;
+  /** The Athens civil date of the business clock, from the route handler (SPEC §2.5). */
+  businessDate: string;
+  /** Open dated steps of the whole office on active matters, due before and on the business date. */
+  dueCounts: { overdue: number; today: number };
   matters: readonly RegisterMatterRow[];
   clients: readonly RegisterClientRow[];
   categories: readonly RegisterCategoryRow[];
-  lastEventOn: ReadonlyMap<string, string>;
+  lastEvents: ReadonlyMap<string, RegisterLastEventRow>;
   nextSteps: ReadonlyMap<string, StepSummaryRow>;
 }
 
+type RegisterLineOut = RegisterResponse["groups"][number]["matters"][number];
+
 /**
- * The register (SPEC §4.7): active matters only, grouped by client (clients by name; "+ N αρχειοθετημένοι" from the
- * archived count) or by category (categories in index order), lines by matter code; optionally one category. The
- * closing line lists every client with no active matter (only archived ones, or none), so every client is reachable
- * whatever the filter. The category index and the total are always unfiltered.
+ * The register (SPEC §4.7, §4.11): active matters only, grouped by client or by category; optionally one category
+ * (the filter is applied first, then the order). Lines inside a group: overdue first (oldest due date first), then due
+ * today, then the rest, ties by matter code. Client groups take the most urgent of their shown lines: overdue groups
+ * by their oldest overdue date, then groups due today, then the rest, ties by name (Greek before Latin) and id.
+ * Category groups keep the order of the index. The closing line lists every client with no active matter in name
+ * order, whatever the filter. The category index, the total and the due counts are always unfiltered.
  */
 export function buildRegister(input: RegisterInput): RegisterResponse {
+  const { businessDate } = input;
   const activeByCategory = new Map<string, number>();
   for (const m of input.matters) activeByCategory.set(m.categoryId, (activeByCategory.get(m.categoryId) ?? 0) + 1);
 
+  const dueOf = (m: RegisterMatterRow): string | null => input.nextSteps.get(m.id)?.dueOn ?? null;
+  const compareLines = (a: RegisterMatterRow, b: RegisterMatterRow): number =>
+    compareUrgency({ nextDueOn: dueOf(a) }, { nextDueOn: dueOf(b) }, businessDate) || compareMatterCodes(a, b);
   const shown = input.matters
     .filter((m) => input.categoryId === null || m.categoryId === input.categoryId)
-    .sort(compareMatterCodes);
-  const line = (m: RegisterMatterRow): RegisterResponse["groups"][number]["matters"][number] => {
+    .sort(compareLines);
+  const line = (m: RegisterMatterRow): RegisterLineOut => {
     const next = input.nextSteps.get(m.id);
+    const last = input.lastEvents.get(m.id);
     return {
       id: m.id,
       code: m.code,
@@ -285,25 +344,39 @@ export function buildRegister(input: RegisterInput): RegisterResponse {
       categoryName: m.categoryName,
       leadPersonId: m.leadPersonId,
       openedOn: m.openedOn,
-      lastEventOn: input.lastEventOn.get(m.id) ?? null,
+      lastEventOn: last?.occurredOn ?? null,
+      lastEventKind: last?.kind ?? null,
+      lastEventAuthorName: last?.authorName ?? null,
+      lastEventAuthorInitials: last?.authorInitials ?? null,
       nextStep: next ? toStepSummary(next) : null,
     };
   };
 
   // Categories in index order: the practice's order, then any archived category that still holds active matters.
   const indexCategories = input.categories.filter((c) => !c.archived || (activeByCategory.get(c.id) ?? 0) > 0);
+  const clientsByName = [...input.clients].sort(compareClientsByName);
 
   let groups: RegisterResponse["groups"];
   if (input.groupBy === "client") {
-    groups = input.clients
-      .map((c) => ({
+    // Lines are already in urgency order, so a group's first line carries its rank and its oldest overdue date.
+    groups = clientsByName
+      .map((c) => ({ client: c, lines: shown.filter((m) => m.clientId === c.id) }))
+      .filter((g) => g.lines.length > 0)
+      .sort(
+        (a, b) =>
+          compareUrgency(
+            { nextDueOn: dueOf(a.lines[0] as RegisterMatterRow) },
+            { nextDueOn: dueOf(b.lines[0] as RegisterMatterRow) },
+            businessDate,
+          ) || compareClientsByName(a.client, b.client),
+      )
+      .map(({ client: c, lines }) => ({
         id: c.id,
         name: c.name,
         subtitle: c.shortName,
         archivedCount: c.archivedCount,
-        matters: shown.filter((m) => m.clientId === c.id).map(line),
-      }))
-      .filter((g) => g.matters.length > 0);
+        matters: lines.map(line),
+      }));
   } else {
     groups = indexCategories
       .map((c) => ({
@@ -317,10 +390,12 @@ export function buildRegister(input: RegisterInput): RegisterResponse {
   }
 
   return {
+    businessDate,
+    dueCounts: { overdue: input.dueCounts.overdue, today: input.dueCounts.today },
     groupBy: input.groupBy,
     categoryId: input.categoryId,
     groups,
-    clientsWithoutActiveMatter: input.clients
+    clientsWithoutActiveMatter: clientsByName
       .filter((c) => c.activeCount === 0)
       .map((c) => ({ id: c.id, name: c.name, shortName: c.shortName })),
     categoryIndex: indexCategories.map((c) => ({

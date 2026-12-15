@@ -17,6 +17,45 @@ export function normalizeGreek(text: string): string {
     .trim();
 }
 
+/** Compares two texts by Unicode code point (not by UTF-16 code unit, which misorders astral characters). */
+export function compareCodePoints(a: string, b: string): number {
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    const x = a.codePointAt(i) as number;
+    const y = b.codePointAt(j) as number;
+    if (x !== y) return x < y ? -1 : 1;
+    i += x > 0xffff ? 2 : 1;
+    j += y > 0xffff ? 2 : 1;
+  }
+  const restA = a.length - i;
+  const restB = b.length - j;
+  return restA === restB ? 0 : restA < restB ? -1 : 1;
+}
+
+const GREEK_LETTER = /^\p{Script=Greek}/u;
+const LATIN_LETTER = /^\p{Script=Latin}/u;
+
+/** 0 for a text starting with a Greek letter, 1 with a Latin letter, 2 otherwise (digits, symbols, empty). */
+function scriptRank(normalised: string): number {
+  if (GREEK_LETTER.test(normalised)) return 0;
+  if (LATIN_LETTER.test(normalised)) return 1;
+  return 2;
+}
+
+/**
+ * The name order of SPEC §4.11 (clients on Φάκελοι, the closing line and `GET /clients`). Names are compared on
+ * `normalizeGreek(name)`: first by the script of the first character (Greek, then Latin, then anything else), then by
+ * code point of the normalised text (alphabetical inside each script, regardless of case, accents and final sigma),
+ * then by code point of the name as written. Equal names compare 0; the caller breaks that tie by id. Independent of
+ * any database collation, so the order is the same everywhere.
+ */
+export function compareNamesGreekFirst(a: string, b: string): number {
+  const x = normalizeGreek(a);
+  const y = normalizeGreek(b);
+  return scriptRank(x) - scriptRank(y) || compareCodePoints(x, y) || compareCodePoints(a, b);
+}
+
 /** True when the normalised query occurs in any of the normalised fields. */
 export function matchesQuery(query: string, ...fields: ReadonlyArray<string | null | undefined>): boolean {
   const q = normalizeGreek(query);

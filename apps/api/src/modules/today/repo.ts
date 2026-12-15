@@ -1,11 +1,26 @@
 // Data access of Σήμερα (SPEC §4.1). Four queries whatever the number of steps and entries: the open dated steps of
 // active matters up to the last day shown, the caller's one-click minutes per step today, the entries dated today and
-// the two totals. Every query is scoped by practice_id and every join repeats it.
+// the two totals. Every query is scoped by practice_id and every join repeats it. The due counts of Φάκελοι use the
+// same predicate as the steps of Σήμερα ({@link openDatedStepConditions}), so the two screens cannot disagree.
 import { and, desc, eq, inArray, isNotNull, lte, sql, type SQL } from "drizzle-orm";
 import type { Db, Tx } from "../../db/client.js";
 import { actions, clients, events, matters, people } from "../../db/schema/index.js";
 import { hhmm } from "../events/service.js";
+import { chainLengthSql } from "../matters/repo.js";
 import type { LoggedEventRow, TodayStepRow } from "./service.js";
+
+/**
+ * The steps Σήμερα shows (SPEC §4.1): open, with a due date, on an active matter of the practice. The query must join
+ * `matters` (on id and practice_id) for the last condition.
+ */
+export function openDatedStepConditions(practiceId: string): SQL[] {
+  return [
+    eq(actions.practiceId, practiceId),
+    eq(actions.status, "open"),
+    isNotNull(actions.dueOn),
+    eq(matters.status, "active"),
+  ];
+}
 
 export const todayRepo = {
   /**
@@ -19,13 +34,7 @@ export const todayRepo = {
     through: string,
     ownerPersonId?: string,
   ): Promise<Array<Omit<TodayStepRow, "loggedTodayMinutes">>> {
-    const conditions: SQL[] = [
-      eq(actions.practiceId, practiceId),
-      eq(actions.status, "open"),
-      isNotNull(actions.dueOn),
-      lte(actions.dueOn, through),
-      eq(matters.status, "active"),
-    ];
+    const conditions: SQL[] = [...openDatedStepConditions(practiceId), lte(actions.dueOn, through)];
     if (ownerPersonId) conditions.push(eq(actions.ownerPersonId, ownerPersonId));
     return (db as Db)
       .select({
@@ -54,12 +63,29 @@ export const todayRepo = {
         clientShortName: clients.shortName,
         ownerName: people.fullName,
         ownerInitials: people.initials,
+        chainLength: chainLengthSql(practiceId),
       })
       .from(actions)
       .innerJoin(matters, and(eq(matters.id, actions.matterId), eq(matters.practiceId, actions.practiceId)))
       .innerJoin(clients, and(eq(clients.id, matters.clientId), eq(clients.practiceId, matters.practiceId)))
       .innerJoin(people, and(eq(people.id, actions.ownerPersonId), eq(people.practiceId, actions.practiceId)))
       .where(and(...conditions));
+  },
+
+  /**
+   * The office's open dated steps on active matters due before `day` and on `day` (the counts of Σήμερα with scope
+   * `office`, and the kicker of Φάκελοι). One query; zeros for an empty practice.
+   */
+  async dueCounts(db: Db | Tx, practiceId: string, day: string): Promise<{ overdue: number; today: number }> {
+    const rows = await (db as Db)
+      .select({
+        overdue: sql<number>`(count(*) filter (where ${actions.dueOn} < ${day}))::int`,
+        today: sql<number>`(count(*) filter (where ${actions.dueOn} = ${day}))::int`,
+      })
+      .from(actions)
+      .innerJoin(matters, and(eq(matters.id, actions.matterId), eq(matters.practiceId, actions.practiceId)))
+      .where(and(...openDatedStepConditions(practiceId), lte(actions.dueOn, day)));
+    return { overdue: rows[0]?.overdue ?? 0, today: rows[0]?.today ?? 0 };
   },
 
   /** The caller's one-click minutes dated `day`, per step. */

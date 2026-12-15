@@ -2,8 +2,10 @@
 // cards quote the latest note as an excerpt cut between characters (`excerpt`), never mid-surrogate.
 import type { Client, ClientCardResponse, ClientListResponse, ClientMatterSummary, MatterStatus } from "@nomodesk/shared";
 import {
+  compareClientsByName,
   compareEventsNewestFirst,
   compareStepsEarliestFirst,
+  compareUrgency,
   toEventSummary,
   toStepSummary,
   type EventSummaryRow,
@@ -37,6 +39,8 @@ export interface ClientMatterRow {
   categoryId: string;
   categoryName: string;
   leadPersonId: string;
+  /** Full name of the lead, also when that person is inactive. */
+  leadName: string;
   openedOn: string;
   closedOn: string | null;
 }
@@ -59,10 +63,10 @@ export function toClient(row: ClientFields): Client {
   };
 }
 
-/** Every client of the practice in the order the repo gives (by normalised name), with matter counts. */
+/** Every client of the practice in name order (Greek before Latin, SPEC §4.11; ties by id), with matter counts. */
 export function buildClientList(rows: readonly RegisterClientRow[]): ClientListResponse {
   return {
-    clients: rows.map((c) => ({
+    clients: [...rows].sort(compareClientsByName).map((c) => ({
       id: c.id,
       name: c.name,
       shortName: c.shortName,
@@ -75,6 +79,8 @@ export function buildClientList(rows: readonly RegisterClientRow[]): ClientListR
 }
 
 export interface ClientCardInput {
+  /** The Athens civil date of the business clock, from the route handler (SPEC §2.5). */
+  businessDate: string;
   client: ClientFields;
   matters: readonly ClientMatterRow[];
   /** The latest entry of each of the client's matters. */
@@ -86,7 +92,9 @@ export interface ClientCardInput {
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * The client card: active matters newest opening first, archived matters newest closing first, each with its latest
+ * The client card: active matters urgent first (SPEC §4.11: overdue next step, oldest due date first, then due on the
+ * business date, then the rest), ties by newest opening date and then code descending; archived matters newest closing
+ * first, archived matters newest closing first, each with its latest
  * entry (note excerpt) and, when active, its next step; the client's latest entry and earliest next step over all of
  * them. A client with no matter gets empty lists and nulls (the empty card).
  */
@@ -107,6 +115,7 @@ export function buildClientCard(input: ClientCardInput): ClientCardResponse {
       categoryId: m.categoryId,
       categoryName: m.categoryName,
       leadPersonId: m.leadPersonId,
+      leadName: m.leadName,
       openedOn: m.openedOn,
       closedOn: m.closedOn,
       lastEvent: last ? toEventSummary(last, ref, { noteExcerpt: true }) : null,
@@ -114,9 +123,16 @@ export function buildClientCard(input: ClientCardInput): ClientCardResponse {
     };
   };
 
+  const dueOf = (m: ClientMatterRow): string | null => nextByMatter.get(m.id)?.dueOn ?? null;
   const active = input.matters
     .filter((m) => m.status === "active")
-    .sort((a, b) => cmp(b.openedOn, a.openedOn) || b.year - a.year || b.seq - a.seq);
+    .sort(
+      (a, b) =>
+        compareUrgency({ nextDueOn: dueOf(a) }, { nextDueOn: dueOf(b) }, input.businessDate) ||
+        cmp(b.openedOn, a.openedOn) ||
+        b.year - a.year ||
+        b.seq - a.seq,
+    );
   const archived = input.matters
     .filter((m) => m.status === "archived")
     .sort((a, b) => cmp(b.closedOn ?? "", a.closedOn ?? "") || b.year - a.year || b.seq - a.seq);
@@ -127,6 +143,7 @@ export function buildClientCard(input: ClientCardInput): ClientCardResponse {
   const earliest = input.nextSteps.filter((s) => activeIds.has(s.matterId)).sort(compareStepsEarliestFirst)[0];
 
   return {
+    businessDate: input.businessDate,
     client: toClient(client),
     activeMatters: active.map(summary),
     archivedMatters: archived.map(summary),

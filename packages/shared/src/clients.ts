@@ -116,6 +116,8 @@ export const ClientMatterSummary = z.object({
   categoryId: Id,
   categoryName: z.string(),
   leadPersonId: Id,
+  /** Full name of the lead, also when that person is inactive. */
+  leadName: z.string(),
   openedOn: IsoDate,
   closedOn: IsoDate.nullable(),
   /** Latest entry of the matter; its `note` is an excerpt of at most NOTE_EXCERPT_MAX characters (`excerpt`). */
@@ -126,8 +128,13 @@ export const ClientMatterSummary = z.object({
 export type ClientMatterSummary = z.infer<typeof ClientMatterSummary>;
 
 export const ClientCardResponse = z.object({
+  /** The Athens civil date of the business clock the answer was computed for (SPEC §5.3). */
+  businessDate: IsoDate,
   client: ClientSchema,
-  /** Active matters, newest opening date first. */
+  /**
+   * Active matters (SPEC §4.11): overdue next step first (oldest due date first), then due today, then the rest; ties
+   * by newest opening date, then code descending.
+   */
   activeMatters: z.array(ClientMatterSummary),
   /** Archived matters, newest closing date first. */
   archivedMatters: z.array(ClientMatterSummary),

@@ -11,7 +11,7 @@ function step(n: number, dueOn: string | null, overrides: Partial<TodayStepRow> 
     offsetUnit: null, status: "open", doneAt: null, doneBy: null, createdAt: new Date("2026-12-01T08:00:00Z"),
     updatedAt: new Date("2026-12-01T08:00:00Z"), matterCode: "Φ-2026/001", matterTitle: "Φάκελος", clientId: uuid(800),
     clientName: "Πελάτης ΑΕ", clientShortName: "ΠΕΛ", ownerName: "Α Β", ownerInitials: "ΑΒ", loggedTodayMinutes: 0,
-    ...overrides,
+    chainLength: null, ...overrides,
   };
 }
 
@@ -30,6 +30,15 @@ describe("buildToday windows", () => {
     expect(response.today.map((s) => s.id)).toEqual([uuid(2)]);
     expect(response.upcoming.map((s) => s.id)).toEqual([uuid(3)]);
     expect(todayStepCount(response)).toBe(4);
+  });
+
+  it("carries the chain position and length of a chain step and nulls for a standalone one", () => {
+    const chained = buildToday({
+      today, scope: "office", logged: [], minutes: NONE,
+      steps: [step(8, today, { chainId: uuid(950), position: 3, chainLength: 4 }), step(9, today)],
+    });
+    expect(chained.today.map((s) => [s.position, s.chainLength])).toEqual([[3, 4], [null, null]]);
+    expect(TodayResponse.parse(chained)).toEqual(chained);
   });
 
   it("carries the business date it was computed for and parses against the contract", () => {

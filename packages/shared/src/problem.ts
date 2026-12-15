@@ -51,5 +51,9 @@ export const PROBLEM_CODES = {
   mailDisabled: "mail.disabled",
   categoryDuplicateName: "category.duplicate-name",
   clientConfirmName: "client.confirm-name-mismatch",
+  /** Quick time on a step that is already done (SPEC §4.2). */
+  actionDone: "action.done",
+  /** Quick time that would take the step's quick entry of the day above 1 440 minutes (SPEC §4.2). */
+  timeDayLimit: "time.day-limit",
 } as const;
 export type ProblemCode = (typeof PROBLEM_CODES)[keyof typeof PROBLEM_CODES];

@@ -180,6 +180,10 @@ export const StepSummary = z.object({
   ownerPersonId: Id,
   ownerName: z.string(),
   ownerInitials: z.string(),
+  /** Position of the step in its chain; null for a standalone step. */
+  chainPosition: z.number().int().min(1).nullable(),
+  /** Chain length (SPEC §4.11): the greater of the chain's step count and its highest position; null when standalone. */
+  chainLength: z.number().int().min(1).nullable(),
 });
 export type StepSummary = z.infer<typeof StepSummary>;
 
