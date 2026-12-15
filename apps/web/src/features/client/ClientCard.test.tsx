@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { createTranslator } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
@@ -30,15 +30,24 @@ describe("ClientCard", () => {
     expect(container.textContent).not.toMatch(/null|undefined/);
   });
 
-  it("renders the edit button and the new-matter link beside the name and leaves the danger zone empty", async () => {
-    installDemoApi();
+  it("renders the edit button and the new-matter link beside the name and leaves the danger zone empty for a non-admin", async () => {
+    const api = installDemoApi({ user: "NP" });
     const { container } = renderWithProviders(<ClientCard clientId={ids.client("c1")} />);
     await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(api.answered("GET /me")).toBe(true));
     const text = createTranslator({ locale: "el", messages, namespace: "newClient" });
     const buttons = within(container).queryAllByRole("button");
     expect(buttons.map((button) => button.textContent)).toEqual([text("edit.open")]);
     expect(within(container).getByRole("link", { name: text("newMatter") })).toHaveAttribute("href", expect.stringContaining(ids.client("c1")));
-    expect(ClientDangerZone({ client: bareCard().client })).toBeNull();
+    const privacy = createTranslator({ locale: "el", messages, namespace: "privacy" });
+    expect(within(container).queryByRole("heading", { name: privacy("controls.title") })).toBeNull();
+  });
+
+  it("renders the danger zone at the foot of the card for an admin", async () => {
+    installDemoApi({ user: "MT" });
+    const { container } = renderWithProviders(<ClientDangerZone client={bareCard().client} />);
+    const privacy = createTranslator({ locale: "el", messages, namespace: "privacy" });
+    expect(await within(container).findByRole("heading", { name: privacy("controls.title") })).toBeInTheDocument();
   });
 
   it("shows the not-found state for an id the API rejects as invalid", async () => {
