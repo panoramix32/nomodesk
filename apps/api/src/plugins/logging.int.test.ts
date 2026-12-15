@@ -164,6 +164,8 @@ describe("database failures in the log", () => {
 // A value whose lines look like stack frames: V8 puts the message (which carries the bound parameters) at the top of
 // the stack, so a parameter line "    at …" must not survive as a frame.
 const FRAME_LIKE = "Σημειώσεις\n    at court the client Papadopoulos LEAKREAL admitted the debt\u0000";
+/** The same note without the NUL byte: a valid multi-line note that the shared text rule accepts. */
+const FRAME_NOTE = FRAME_LIKE.replace("\u0000", "");
 const FORGED = "x\n    at SECRET (/app/x.js:1:1)\n    at evil (/app/x.js:1:1) LEAKFORGED\n    at LEAKASYNC (file:///app/y.js:2:3)";
 const FRAME_FORBIDDEN = ["LEAKREAL", "Papadopoulos", "court the client", "admitted", "SECRET", "LEAKFORGED", "LEAKASYNC", "/app/x.js", "/app/y.js"];
 
@@ -172,7 +174,8 @@ function expectNoFrameLeak(text: string): void {
 }
 
 describe("database failures whose values look like stack frames", () => {
-  it("a note with a frame-like line and a NUL byte posted through the events route leaves no part of the note in the log", async () => {
+  /** A practice with one admin and one active matter, written straight into the worker schema. */
+  async function matterWorld(): Promise<{ practiceId: string; personId: string; matterId: string }> {
     const one = async (text: string, params: unknown[] = []) =>
       ((await pool.query<{ id: string }>(text, params)).rows[0] as { id: string }).id;
     const practiceId = await one("insert into practices (name) values ('Γραφείο ίχνους') returning id");
@@ -194,25 +197,65 @@ describe("database failures whose values look like stack frames", () => {
        values ($1, $2, 'Φ-2026/901', 2026, 901, $3, 'Φάκελος', 'φακελος', 'active', $4, '2026-10-01', $4) returning id`,
       [practiceId, client, category, personId],
     );
+    return { practiceId, personId, matterId };
+  }
 
-    const logs = captureLogs();
-    app = await buildApp({
+  async function appFor(world: { practiceId: string; personId: string }, stream: Writable): Promise<FastifyInstance> {
+    return buildApp({
       audit: new Recorder(),
-      logStream: logs.stream,
+      logStream: stream,
       config: { LOG_LEVEL: "debug" },
-      sessionResolver: async () => ({ personId, practiceId, isAdmin: true, authUserId: "auth-trace" }),
+      sessionResolver: async () => ({ personId: world.personId, practiceId: world.practiceId, isAdmin: true, authUserId: "auth-trace" }),
     });
+  }
+
+  it("a note with a frame-like line that the database copies into its error message, posted through the events route, leaves no part of the note in the log", async () => {
+    const { practiceId, personId, matterId } = await matterWorld();
+    // The shared text rule now refuses a NUL with 400 before any database call, so the failure is made by the database
+    // itself: a trigger of this worker schema refuses the insert with SQLSTATE 22021 and puts the note into its message,
+    // as Postgres did with the NUL byte. The note passes validation (line breaks are allowed in a note).
+    await pool.query(`create or replace function logfix_refuse_note() returns trigger language plpgsql as $fn$
+      begin
+        raise exception using errcode = '22021', message = 'invalid byte sequence in note: ' || new.note;
+      end
+      $fn$`);
+    await pool.query("create trigger logfix_refuse_note before insert on events for each row execute function logfix_refuse_note()");
+    try {
+      const logs = captureLogs();
+      app = await appFor({ practiceId, personId }, logs.stream);
+      const res = await app.inject({
+        method: "POST",
+        url: `/matters/${matterId}/events`,
+        payload: { occurredOn: "2026-12-14", kind: "note", note: FRAME_NOTE, billable: true },
+      });
+      expect(res.statusCode).toBe(500);
+      expectNoFrameLeak(logs.text());
+      expectNoFrameLeak(res.body);
+      const line = failureLine(logs.records(), res.json<{ requestId: string }>().requestId);
+      expect(line.err).toMatchObject({ type: "DrizzleQueryError", cause: { type: "DatabaseError", code: "22021" } });
+      expect(String((line.err as { stack?: unknown }).stack)).toMatch(/^DrizzleQueryError\n {4}at /);
+    } finally {
+      await pool.query("drop trigger if exists logfix_refuse_note on events");
+      await pool.query("drop function if exists logfix_refuse_note()");
+    }
+  });
+
+  it("the same note with a NUL byte answers 400 control-character on note and leaves no part of the note in the log", async () => {
+    const world = await matterWorld();
+    const logs = captureLogs();
+    app = await appFor(world, logs.stream);
     const res = await app.inject({
       method: "POST",
-      url: `/matters/${matterId}/events`,
+      url: `/matters/${world.matterId}/events`,
       payload: { occurredOn: "2026-12-14", kind: "note", note: FRAME_LIKE, billable: true },
     });
-    expect(res.statusCode).toBe(500);
+    expect(res.statusCode).toBe(400);
+    expect(res.json<{ code: string; errors: unknown }>()).toMatchObject({
+      code: "validation.failed",
+      errors: [{ path: "note", code: "control-character" }],
+    });
     expectNoFrameLeak(logs.text());
     expectNoFrameLeak(res.body);
-    const line = failureLine(logs.records(), res.json<{ requestId: string }>().requestId);
-    expect(line.err).toMatchObject({ type: "DrizzleQueryError", cause: { type: "DatabaseError", code: "22021" } });
-    expect(String((line.err as { stack?: unknown }).stack)).toMatch(/^DrizzleQueryError\n {4}at /);
   });
 
   it("a parameter with forged frame lines on a missing table and in a 22P02 value never reaches the log", async () => {
