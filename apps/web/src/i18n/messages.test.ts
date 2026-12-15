@@ -44,6 +44,9 @@ describe("message catalogue", () => {
       "settings",
       "privacy",
       "legal",
+      "ical",
+      "settingsTemplates",
+      "settingsUsers",
     ]);
   });
 

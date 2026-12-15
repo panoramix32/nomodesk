@@ -8,6 +8,7 @@ import common from "../../messages/el/common.json";
 import composer from "../../messages/el/composer.json";
 import errors from "../../messages/el/errors.json";
 import finance from "../../messages/el/finance.json";
+import ical from "../../messages/el/ical.json";
 import legal from "../../messages/el/legal.json";
 import lookup from "../../messages/el/lookup.json";
 import matter from "../../messages/el/matter.json";
@@ -16,6 +17,8 @@ import newMatter from "../../messages/el/newMatter.json";
 import privacy from "../../messages/el/privacy.json";
 import register from "../../messages/el/register.json";
 import settings from "../../messages/el/settings.json";
+import settingsTemplates from "../../messages/el/settingsTemplates.json";
+import settingsUsers from "../../messages/el/settingsUsers.json";
 import steps from "../../messages/el/steps.json";
 import timeline from "../../messages/el/timeline.json";
 import today from "../../messages/el/today.json";
@@ -42,6 +45,9 @@ export const messages = {
   settings,
   privacy,
   legal,
+  ical,
+  settingsTemplates,
+  settingsUsers,
 };
 
 export type Messages = typeof messages;
