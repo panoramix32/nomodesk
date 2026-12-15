@@ -70,11 +70,19 @@ export function useBusinessDate(): BusinessDate {
   };
 }
 
+/**
+ * Same key and same queryFn as the client card's name lookup (features/client/queries.ts): the cache holds the RAW answer
+ * of GET /people ({ people: [...] }) and each reader selects what it needs. Both files pin the key and the shape in their
+ * tests; change them together.
+ */
+export const PEOPLE_LIST_KEY = ["people", "list"] as const;
+
 /** The people directory, fetched only when `needed` (a step owner is not listed on the matter). */
 export function usePeopleDirectory(needed: boolean): UseQueryResult<Person[]> {
   return useQuery({
-    queryKey: ["people"],
-    queryFn: async () => (await api.request("peopleList")).people,
+    queryKey: PEOPLE_LIST_KEY,
+    queryFn: () => api.request("peopleList"),
+    select: (response) => response.people,
     enabled: needed,
     staleTime: 60_000,
   });
@@ -86,7 +94,10 @@ export function useOwnerLookup(page: MatterPageResponse) {
   const steps = [...page.chains.flatMap((chain) => chain.steps), ...page.standaloneSteps];
   const missing = steps.some((step) => !listed.has(step.ownerPersonId));
   const directory = usePeopleDirectory(missing);
-  const extra = useMemo(() => new Map((directory.data ?? []).map((p) => [p.id, p] as const)), [directory.data]);
+  // Data that is not a list (a stale or foreign cache entry) is ignored for the lookup; a failed request still shows as
+  // `unavailable` below, and a select that throws surfaces as that same error state.
+  const directoryList = Array.isArray(directory.data) ? directory.data : undefined;
+  const extra = useMemo(() => new Map((directoryList ?? []).map((p) => [p.id, p] as const)), [directoryList]);
   return {
     /** Undefined while the directory is loading or after it failed. */
     find: (personId: string): { fullName: string; initials: string; kind: "user" | "external" } | undefined =>
