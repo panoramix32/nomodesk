@@ -64,6 +64,16 @@ test.describe("wave 2 screens in a real browser", () => {
       const text = ((await link.innerText()).replace(/\s+/g, " ")).trim();
       if (!/^Nomodesk\s+\S/.test(text)) problems.push(`${item.label}: link reads "${text}"`);
       if ((await horizontalOverflow(page)) > 0 && item.width === 390) problems.push(`${item.label}: page wider than the viewport`);
+      if (item.width === 390) {
+        // The practice name is really on screen: a box a reader can see, inside the viewport (not squeezed to 0-1 px).
+        const office = await link.getByText(item.name.slice(0, 20)).first().boundingBox();
+        if (!office) problems.push(`${item.label}: the practice name has no box`);
+        else {
+          if (office.width < 40) problems.push(`${item.label}: practice name only ${office.width}px wide`);
+          if (office.height <= 0) problems.push(`${item.label}: practice name has no height`);
+          if (office.x < 0 || office.x + office.width > item.width) problems.push(`${item.label}: practice name outside the viewport`);
+        }
+      }
       heights[item.label] = (await page.locator("header").first().boundingBox())?.height ?? -1;
 
       if (item.name === LONG_NAME) {
