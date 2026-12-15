@@ -84,11 +84,26 @@ describe("detectType", () => {
     }
   });
 
-  it("names a compound file by the extension of DOC, XLS, PPT or MSG, and by its format otherwise", async () => {
+  it("accepts a compound file only as DOC, XLS, PPT or MSG, typed by that extension", async () => {
     expect((await detectType(cfb(), "παλιό.doc"))?.mime).toBe("application/msword");
     expect((await detectType(cfb(), "πίνακας.XLS"))?.mime).toBe("application/vnd.ms-excel");
+    expect((await detectType(cfb(), "παρουσίαση.ppt"))?.mime).toBe("application/vnd.ms-powerpoint");
     expect((await detectType(cfb(), "μήνυμα.msg"))?.mime).toBe("application/vnd.ms-outlook");
-    expect((await detectType(cfb(), "χωρίς-κατάληξη"))?.mime).toBe("application/x-cfb");
+    for (const name of ["setup.msi", "document.pdf", "χωρίς-κατάληξη", "πρότυπο.dot", "Thumbs.db"]) {
+      expect(await detectType(cfb(), name), name).toBeNull();
+    }
+  });
+
+  it("refuses a ZIP-based file that is not DOCX, XLSX or PPTX whatever its name", async () => {
+    const zip = storedZip([{ name: "readme.txt", data: "κείμενο" }]);
+    const jar = storedZip([
+      { name: "META-INF/MANIFEST.MF", data: "Manifest-Version: 1.0\r\nMain-Class: x.Main\r\n" },
+      { name: "x/Main.class", data: "cafebabe" },
+    ]);
+    for (const name of ["σύμβαση.docx", "πίνακας.xlsx", "παρουσίαση.pptx"]) {
+      expect(await detectType(zip, name), name).toBeNull();
+      expect(await detectType(jar, name), name).toBeNull();
+    }
   });
 
   it("accepts plain text only as .txt or .eml, valid UTF-8, without NUL", async () => {

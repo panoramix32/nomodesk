@@ -4,6 +4,7 @@ import { isAppError } from "../../lib/problem.js";
 import { collectLimited } from "./receive.js";
 import { canDeleteAttachment, removeObjects, storageProblem, type OrphanReport } from "./service.js";
 import { StorageError, type ObjectStore } from "./storage/types.js";
+import { UPLOADS_ACTIVE_PER_PRACTICE, UPLOADS_WAITING_PER_PRACTICE, UploadGate } from "./upload-gate.js";
 
 /** A file stream as @fastify/multipart hands it over: chunks, then `truncated` once the parser hit the limit. */
 function partOf(chunks: Buffer[], truncatedAfter: number | null = null) {
@@ -74,5 +75,38 @@ describe("storageProblem", () => {
     expect(storageProblem(new StorageError("unavailable", "InternalError"))).toMatchObject({ status: 503, code: "storage.unavailable" });
     expect(storageProblem(new StorageError("invalid-key"))).toMatchObject({ status: 503, code: "storage.unavailable" });
     expect(storageProblem(new StorageError("not-found"))).toMatchObject({ status: 404, code: "not-found" });
+  });
+});
+
+describe("UploadGate", () => {
+  it("lets the active uploads of a practice run, queues the next in arrival order, refuses beyond the waiting room and ignores a second release", async () => {
+    const gate = new UploadGate(2, 1);
+    const first = await gate.acquire("p1");
+    const second = await gate.acquire("p1");
+    const order: string[] = [];
+    const third = gate.acquire("p1").then((release) => {
+      order.push("third");
+      return release;
+    });
+    expect(gate.stats("p1")).toEqual({ active: 2, waiting: 1 });
+    await expect(gate.acquire("p1")).rejects.toMatchObject({ status: 429, code: "rate-limited" });
+    // another practice is not held up
+    const other = await gate.acquire("p2");
+    first();
+    first();
+    const releaseThird = await third;
+    expect(order).toEqual(["third"]);
+    expect(gate.stats("p1")).toEqual({ active: 2, waiting: 0 });
+    second();
+    releaseThird();
+    other();
+    expect(gate.stats("p1")).toEqual({ active: 0, waiting: 0 });
+    expect(gate.stats("p2")).toEqual({ active: 0, waiting: 0 });
+  });
+
+  it("defaults to four running and sixteen waiting per practice", () => {
+    const gate = new UploadGate();
+    expect([gate.active, gate.waiting]).toEqual([UPLOADS_ACTIVE_PER_PRACTICE, UPLOADS_WAITING_PER_PRACTICE]);
+    expect([UPLOADS_ACTIVE_PER_PRACTICE, UPLOADS_WAITING_PER_PRACTICE]).toEqual([4, 16]);
   });
 });

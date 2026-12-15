@@ -10,8 +10,10 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import type { Env } from "../../config/env.js";
 import type { AuditEntry, AuditRecorder } from "../../lib/audit.js";
+import { createDb, withTransaction } from "../../db/client.js";
 import type { AuthContext } from "../../lib/types.js";
 import { placeholderDocx, placeholderPdf } from "../../seed/fixtures/placeholder-files.js";
+import { storeUpload, type OrphanReport } from "./service.js";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 4 });
 afterAll(async () => {
@@ -42,10 +44,25 @@ class Store {
   putDelayMs = 0;
   failPut = false;
   failDelete = false;
+  /** Puts running right now, and the most that ever ran at once. */
+  putting = 0;
+  maxPutting = 0;
+  private started: Array<() => void> = [];
+  /** Resolves once a put has started. */
+  putStarted(): Promise<void> {
+    return this.putting > 0 ? Promise.resolve() : new Promise((resolve) => this.started.push(resolve));
+  }
   async put(key: string, body: Buffer): Promise<void> {
     if (this.failPut) throw Object.assign(new Error(`down while writing ${key}`), { code: "ECONNRESET" });
-    if (this.putDelayMs) await new Promise((resolve) => setTimeout(resolve, this.putDelayMs));
-    this.objects.set(key, Buffer.from(body));
+    this.putting += 1;
+    this.maxPutting = Math.max(this.maxPutting, this.putting);
+    for (const resolve of this.started.splice(0)) resolve();
+    try {
+      if (this.putDelayMs) await new Promise((resolve) => setTimeout(resolve, this.putDelayMs));
+      this.objects.set(key, Buffer.from(body));
+    } finally {
+      this.putting -= 1;
+    }
   }
   async get(key: string): Promise<Readable> {
     const body = this.objects.get(key);
@@ -263,6 +280,51 @@ describe("uploading", () => {
     expect(await countRows()).toBe(0);
   });
 
+  it("answers 400 to two files in one request and to a field before the file, storing nothing", async () => {
+    await start();
+    const filePart = (field: string, name: string) =>
+      Buffer.concat([
+        Buffer.from(`--${BOUNDARY}\r\nContent-Disposition: form-data; name="${field}"; filename="${name}"\r\nContent-Type: application/pdf\r\n\r\n`),
+        placeholderPdf(),
+        Buffer.from("\r\n"),
+      ]);
+    const fieldPart = Buffer.from(`--${BOUNDARY}\r\nContent-Disposition: form-data; name="note"\r\n\r\nκείμενο\r\n`);
+    const end = Buffer.from(`--${BOUNDARY}--\r\n`);
+    const send = (payload: Buffer) =>
+      app!.inject({
+        method: "POST",
+        url: `/events/${world.event}/attachments`,
+        headers: { [HEADER]: "mt", "content-type": `multipart/form-data; boundary=${BOUNDARY}` },
+        payload,
+      });
+    for (const [what, payload] of [
+      ["two files", Buffer.concat([filePart("file", "a.pdf"), filePart("file", "b.pdf"), end])],
+      ["a second file under another field", Buffer.concat([filePart("file", "a.pdf"), filePart("other", "b.pdf"), end])],
+      ["a field before the file", Buffer.concat([fieldPart, filePart("file", "a.pdf"), end])],
+      ["a field after the file", Buffer.concat([filePart("file", "a.pdf"), fieldPart, end])],
+    ] as const) {
+      const res = await send(payload);
+      expect(res.statusCode, what).toBe(400);
+      expect(res.json().code, what).toBe("validation.failed");
+    }
+    expect(await countRows()).toBe(0);
+    expect(store.objects.size).toBe(0);
+    expect((await send(Buffer.concat([filePart("file", "a.pdf"), end]))).statusCode).toBe(201);
+  });
+
+  it("refuses a compound file unless it is named as DOC, XLS, PPT or MSG", async () => {
+    await start();
+    const cfb = Buffer.concat([Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]), Buffer.alloc(1016)]);
+    for (const name of ["setup.msi", "document.pdf", "χωρίς-κατάληξη"]) {
+      const res = await upload("mt", world.event, name, cfb);
+      expect(res.statusCode, name).toBe(415);
+      expect(res.json().code, name).toBe("upload.unsupported-type");
+    }
+    expect(await countRows()).toBe(0);
+    expect(store.objects.size).toBe(0);
+    expect((await upload("mt", world.event, "παλιό.DOC", cfb)).json().mimeType).toBe("application/msword");
+  });
+
   it("stores a name of control characters only under a safe non-empty name", async () => {
     await start();
     const res = await upload("mt", world.event, "\u0001\u0002\u0003", placeholderDocx());
@@ -270,10 +332,10 @@ describe("uploading", () => {
     expect(res.json().fileName).toBe("αρχείο.docx");
   });
 
-  it("lets six parallel uploads take exactly the room the quota leaves", async () => {
+  it("lets six parallel uploads to a slow store take exactly the room the quota leaves, removing the refused objects", async () => {
     const size = placeholderPdf().length;
     await start({ STORAGE_QUOTA_BYTES: size * 3 + 10 });
-    store.putDelayMs = 25;
+    store.putDelayMs = 1000;
     const events = [world.event, world.npEvent];
     const results = await Promise.all(Array.from({ length: 6 }, (_, i) => upload("mt", events[i % 2] as string, `f${i}.pdf`)));
     const codes = results.map((r) => r.statusCode).sort();
@@ -284,14 +346,94 @@ describe("uploading", () => {
     expect(store.objects.size).toBe(3);
   });
 
-  it("lets twelve parallel uploads to one event leave exactly ten", async () => {
+  it("lets twelve parallel uploads to one event on a slow store leave exactly ten objects and rows", async () => {
     await start();
-    store.putDelayMs = 10;
+    store.putDelayMs = 1000;
     const results = await Promise.all(Array.from({ length: 12 }, (_, i) => upload("mt", world.event, `f${i}.pdf`)));
     expect(results.filter((r) => r.statusCode === 201)).toHaveLength(10);
     expect(results.filter((r) => r.statusCode === 409).every((r) => r.json().code === "event.too-many-files")).toBe(true);
     expect(await countRows("event_id = $1", [world.event])).toBe(10);
     expect(store.objects.size).toBe(10);
+  });
+});
+
+describe("a slow store", () => {
+  it("keeps /health and a timeline read answering while ten uploads wait on the store", async () => {
+    await start();
+    store.putDelayMs = 1500;
+    const uploads = Promise.all(
+      Array.from({ length: 10 }, (_, i) => upload("mt", i % 2 === 0 ? world.event : world.npEvent, `f${i}.pdf`)),
+    );
+    await store.putStarted();
+    for (let probe = 0; probe < 3; probe += 1) {
+      const began = Date.now();
+      const health = await app!.inject({ method: "GET", url: "/health" });
+      const read = await app!.inject({ method: "GET", url: `/matters/${world.matter}/events`, headers: { [HEADER]: "tl" } });
+      expect(health.statusCode, `probe ${probe}`).toBe(200);
+      expect(health.json().db, `probe ${probe}`).toBe("ok");
+      expect(read.statusCode, `probe ${probe}`).toBe(200);
+      expect(Date.now() - began, `probe ${probe}`).toBeLessThan(1000);
+    }
+    const results = await uploads;
+    expect(results.map((r) => r.statusCode)).toEqual(Array.from({ length: 10 }, () => 201));
+    expect(store.objects.size).toBe(10);
+  });
+
+  it("runs at most four uploads of a practice at once and answers 429 beyond the waiting room", async () => {
+    await start({ STORAGE_QUOTA_BYTES: 1024 ** 3 });
+    store.putDelayMs = 1000;
+    const third = await eventRow(world.practiceId, world.matter, world.mt);
+    const events = [world.event, world.npEvent, third];
+    const results = await Promise.all(Array.from({ length: 30 }, (_, i) => upload("mt", events[i % 3] as string, `f${i}.pdf`)));
+    expect(store.maxPutting).toBeLessThanOrEqual(4);
+    const created = results.filter((r) => r.statusCode === 201).length;
+    const limited = results.filter((r) => r.statusCode === 429);
+    expect(limited.length).toBeGreaterThan(0);
+    expect(limited.every((r) => r.json().code === "rate-limited")).toBe(true);
+    expect(created + limited.length).toBe(30);
+    expect(store.objects.size).toBe(created);
+    expect(await countRows()).toBe(created);
+  });
+
+  it("keeps the object when the commit's outcome is unknown and removes it when the transaction surely rolled back", async () => {
+    const { db, pool: ownPool } = createDb({ DATABASE_URL: process.env.DATABASE_URL });
+    try {
+      const auth: AuthContext = { personId: world.mt, practiceId: world.practiceId, isAdmin: true, authUserId: "auth-mt" };
+      const bytes = placeholderPdf();
+      const file = { bytes, fileName: "a.pdf", mimeType: "application/pdf", sha256: createHash("sha256").update(bytes).digest("hex") };
+      const reports: OrphanReport[] = [];
+      const deps = { db, store, quotaBytes: 1024 ** 3, audit: async () => {}, onOrphan: (r: OrphanReport) => reports.push(r) };
+
+      const unknown = await storeUpload(
+        {
+          ...deps,
+          transaction: async (fn) => {
+            await withTransaction(db, fn);
+            throw new Error("connection lost after COMMIT");
+          },
+        },
+        auth,
+        world.event,
+        file,
+      ).catch((e: unknown) => e);
+      expect(unknown).toBeInstanceOf(Error);
+      expect(await countRows()).toBe(1);
+      expect(store.objects.size).toBe(1);
+      expect(reports).toEqual([expect.objectContaining({ reason: "commit-unknown" })]);
+
+      const rolledBack = await storeUpload(
+        { ...deps, audit: async () => { throw new Error("audit down"); } },
+        auth,
+        world.event,
+        file,
+      ).catch((e: unknown) => e);
+      expect(rolledBack).toBeInstanceOf(Error);
+      expect(await countRows()).toBe(1);
+      expect(store.objects.size).toBe(1);
+      expect(reports).toHaveLength(1);
+    } finally {
+      await ownPool.end();
+    }
   });
 });
 

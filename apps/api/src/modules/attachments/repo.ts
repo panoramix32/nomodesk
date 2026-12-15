@@ -156,14 +156,4 @@ export const attachmentsRepo = {
       .where(and(eq(attachments.practiceId, practiceId), eq(attachments.clientId, clientId)))
       .returning({ id: attachments.id, storageKey: attachments.storageKey });
   },
-
-  /** True when the row exists (checked after a failed commit, before an object is removed). */
-  async exists(db: Db | Tx, practiceId: string, attachmentId: string): Promise<boolean> {
-    const rows = await (db as Db)
-      .select({ id: attachments.id })
-      .from(attachments)
-      .where(and(eq(attachments.practiceId, practiceId), eq(attachments.id, attachmentId)))
-      .limit(1);
-    return rows.length > 0;
-  },
 };

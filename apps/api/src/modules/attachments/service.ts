@@ -2,12 +2,17 @@
 // free: the store, the audit call and the reporter of orphaned objects are passed in.
 //
 // Order and failure rules.
-// - Upload: inside ONE transaction the event row is locked, the matter share-locked and checked active, the practice's
-//   uploads are serialised by an advisory lock, the per-event count and the practice quota are read, the object is
-//   written, the row inserted and the audit row recorded. The quota and the count therefore hold under concurrent
-//   uploads (the second upload reads the first one's committed row). If anything after the put fails (insert, audit,
-//   commit) the object is removed again, unless the row turns out to exist (a commit that succeeded but reported an
-//   error): a row never points at a missing object; at worst an object is orphaned, and that is reported by id.
+// - Upload (`storeUpload`), with no database connection or lock held during storage I/O:
+//   1. cheap checks without locks: the event is in the practice, its matter active, the event below ten files, the
+//      practice below its quota with this file (an obviously refused upload never writes an object);
+//   2. the object is written (no transaction open);
+//   3. one short transaction: the event row is locked, the matter share-locked and checked active, the practice's
+//      uploads serialised by an advisory lock, the per-event count and the quota RE-CHECKED, the row inserted and the
+//      audit row recorded. The re-check under the lock keeps both limits exact under concurrent uploads;
+//   4. if the transaction refuses or fails before COMMIT is sent (nothing can have committed), the object is removed
+//      again (best effort; a failed removal is reported by attachment id). If COMMIT itself fails the outcome is
+//      unknown: the row may exist, so the object is kept and reported as possibly orphaned, never deleted on a guess.
+//   A row therefore never points at a missing object; at worst an object is orphaned, and that is reported by id.
 // - Delete (one attachment, an event, a client): the rows go in the transaction, the objects only after it committed,
 //   through the returned after-commit callback. A failed object removal leaves an orphaned object (reported by
 //   attachment id only), never a row without its file.
@@ -22,13 +27,16 @@ import { attachmentsRepo, type AttachmentRow } from "./repo.js";
 import { attachmentKey } from "./storage/keys.js";
 import { toStorageError, type ObjectStore, type StorageError } from "./storage/types.js";
 
+/** The entry moved to another matter between the pre-check and the transaction (the key would name the old one). */
+export const UPLOAD_CONFLICT = "upload.conflict";
+
 /** Runs once the transaction has committed. */
 export type AfterCommit = () => Promise<void>;
 
 /** Why an object may be left without a row; only ids and a short error code are reported, never a key or a name. */
 export interface OrphanReport {
   attachmentId: string;
-  reason: "delete-failed" | "cleanup-failed" | "cleanup-unverified";
+  reason: "delete-failed" | "cleanup-failed" | "commit-unknown";
   errorCode: string | null;
 }
 
@@ -42,6 +50,9 @@ export interface ReceivedFile {
   sha256: string;
 }
 
+/** Runs `fn` in one transaction; resolves once COMMIT succeeded. */
+export type TransactionRunner = <T>(fn: (tx: Tx) => Promise<T>) => Promise<T>;
+
 export interface UploadDeps {
   db: Db;
   store: ObjectStore;
@@ -51,6 +62,8 @@ export interface UploadDeps {
   onOrphan: OrphanReporter;
   /** The id of the new attachment (tests); a random uuid by default. */
   newId?: () => string;
+  /** The transaction runner (tests simulate a lost COMMIT); `withTransaction(db, …)` by default. */
+  transaction?: TransactionRunner;
 }
 
 /** The problem answered for a failed store call: switched off or unreachable is 503 `storage.unavailable`. */
@@ -59,29 +72,31 @@ export function storageProblem(error: StorageError): AppError {
   return problem(503, PROBLEM_CODES.storageUnavailable);
 }
 
+export interface UploadTarget {
+  matterId: string;
+  clientId: string;
+}
+
 /**
- * The refusals that need no lock, answered before the body is read: 404 for an event outside the practice, 409
- * `matter.archived`, 409 `event.too-many-files`. The same checks run again under the locks in `storeUpload`.
+ * The refusals that need no lock: 404 for an event outside the practice, 409 `matter.archived`, 409
+ * `event.too-many-files`, and with `sizeBytes` 413 `storage.quota-exceeded`. Answered before the body is read (without
+ * a size) and again before the object is written (with it). The authoritative checks run under the locks.
  */
-export async function precheckUpload(db: Db | Tx, auth: AuthContext, eventId: string): Promise<void> {
+export async function precheckUpload(db: Db | Tx, auth: AuthContext, eventId: string, quota?: { sizeBytes: number; quotaBytes: number }): Promise<UploadTarget> {
   const context = await attachmentsRepo.eventContext(db, auth.practiceId, eventId);
   if (!context) throw problem(404, PROBLEM_CODES.notFound);
   if (!context.active) throw problem(409, PROBLEM_CODES.matterArchived);
   if ((await attachmentsRepo.countForEvent(db, auth.practiceId, eventId)) >= ATTACHMENT_LIMITS.perEvent) {
     throw problem(409, PROBLEM_CODES.eventTooManyFiles);
   }
+  if (quota && (await attachmentsRepo.usedBytes(db, auth.practiceId)) + quota.sizeBytes > quota.quotaBytes) {
+    throw problem(413, PROBLEM_CODES.storageQuotaExceeded);
+  }
+  return { matterId: context.matterId, clientId: context.clientId };
 }
 
-/** Removes an object written for an upload that did not commit, unless its row exists after all. */
-async function cleanUpFailedUpload(deps: UploadDeps, practiceId: string, attachmentId: string, key: string): Promise<void> {
-  let committed: boolean;
-  try {
-    committed = await attachmentsRepo.exists(deps.db, practiceId, attachmentId);
-  } catch (error) {
-    deps.onOrphan({ attachmentId, reason: "cleanup-unverified", errorCode: toStorageError(error).causeCode });
-    return;
-  }
-  if (committed) return;
+/** Removes the object of an upload whose transaction surely did not commit; a failure is reported, never thrown. */
+async function removeUncommitted(deps: UploadDeps, attachmentId: string, key: string): Promise<void> {
   try {
     await deps.store.delete(key);
   } catch (error) {
@@ -91,14 +106,26 @@ async function cleanUpFailedUpload(deps: UploadDeps, practiceId: string, attachm
 
 /** Stores one upload (see the order and failure rules above) and returns its row. */
 export async function storeUpload(deps: UploadDeps, auth: AuthContext, eventId: string, file: ReceivedFile): Promise<AttachmentRow> {
+  const target = await precheckUpload(deps.db, auth, eventId, { sizeBytes: file.bytes.length, quotaBytes: deps.quotaBytes });
   const attachmentId = (deps.newId ?? randomUUID)();
-  let written: string | null = null;
+  const key = attachmentKey({ practiceId: auth.practiceId, clientId: target.clientId, matterId: target.matterId, attachmentId });
   try {
-    return await withTransaction(deps.db, async (tx) => {
+    await deps.store.put(key, file.bytes, file.mimeType);
+  } catch (error) {
+    throw storageProblem(toStorageError(error));
+  }
+
+  const run: TransactionRunner = deps.transaction ?? ((fn) => withTransaction(deps.db, fn));
+  // True once the callback has finished: from then on only COMMIT is outstanding and a failure has an unknown outcome.
+  let bodyDone = false;
+  try {
+    return await run(async (tx) => {
       const event = await eventsRepo.lockForWrite(tx, auth.practiceId, eventId);
       if (!event) throw problem(404, PROBLEM_CODES.notFound);
       await eventsRepo.lockMatterShared(tx, auth.practiceId, event.matterId);
       const matter = await mattersRepo.assertActive(tx, auth.practiceId, event.matterId);
+      // The key names the matter and client read before the put; an entry moved in between is refused, not mislabelled.
+      if (matter.id !== target.matterId || matter.clientId !== target.clientId) throw problem(409, UPLOAD_CONFLICT);
       await attachmentsRepo.lockPracticeUploads(tx, auth.practiceId);
 
       if ((await attachmentsRepo.countForEvent(tx, auth.practiceId, eventId)) >= ATTACHMENT_LIMITS.perEvent) {
@@ -106,14 +133,6 @@ export async function storeUpload(deps: UploadDeps, auth: AuthContext, eventId: 
       }
       const used = await attachmentsRepo.usedBytes(tx, auth.practiceId);
       if (used + file.bytes.length > deps.quotaBytes) throw problem(413, PROBLEM_CODES.storageQuotaExceeded);
-
-      const key = attachmentKey({ practiceId: auth.practiceId, clientId: matter.clientId, matterId: matter.id, attachmentId });
-      try {
-        await deps.store.put(key, file.bytes, file.mimeType);
-      } catch (error) {
-        throw storageProblem(toStorageError(error));
-      }
-      written = key;
 
       const row = await attachmentsRepo.insert(tx, {
         id: attachmentId,
@@ -129,10 +148,12 @@ export async function storeUpload(deps: UploadDeps, auth: AuthContext, eventId: 
         uploadedBy: auth.personId,
       });
       await deps.audit(tx, row);
+      bodyDone = true;
       return row;
     });
   } catch (error) {
-    if (written !== null) await cleanUpFailedUpload(deps, auth.practiceId, attachmentId, written);
+    if (bodyDone) deps.onOrphan({ attachmentId, reason: "commit-unknown", errorCode: toStorageError(error).causeCode });
+    else await removeUncommitted(deps, attachmentId, key);
     throw error;
   }
 }

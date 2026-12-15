@@ -69,17 +69,17 @@ const SNIFFED: Record<string, string> = {
   "image/png": "png",
 };
 
-/** Legacy Office and Outlook files share the compound file format; the name's extension picks the stored type. */
+/**
+ * Legacy Office and Outlook files share the compound file format, so the bytes alone cannot tell them from any other
+ * compound file (an installer, a thumbnail cache). SPEC §8 lists exactly DOC, XLS, PPT and MSG: a compound file is
+ * accepted only under one of those four extensions, which also picks its stored type; every other one is refused.
+ */
 const COMPOUND_BY_EXTENSION: Record<string, string> = {
   doc: "application/msword",
-  dot: "application/msword",
   xls: "application/vnd.ms-excel",
-  xlt: "application/vnd.ms-excel",
   ppt: "application/vnd.ms-powerpoint",
-  pps: "application/vnd.ms-powerpoint",
   msg: "application/vnd.ms-outlook",
 };
-const COMPOUND_FALLBACK = "application/x-cfb";
 
 /** Plain text, only under these extensions, only valid UTF-8 without NUL bytes. */
 const TEXT_BY_EXTENSION: Record<string, string> = {
@@ -98,9 +98,14 @@ function isUtf8Text(bytes: Buffer): boolean {
 }
 
 /**
- * The type of an upload from its bytes, or null when SPEC §8 does not allow it (answer 415). `fileName` is the
- * stored (safe) name: its extension only narrows a compound file to DOC/XLS/PPT/MSG and admits plain text as .txt or
- * .eml; it never makes bytes of another type acceptable.
+ * The type of an upload, or null when SPEC §8 does not allow it (answer 415). How each family is decided:
+ * - PDF, JPEG, PNG: magic bytes (file-type); the name plays no part.
+ * - DOCX, XLSX, PPTX: file-type reads the ZIP's `[Content_Types].xml` / part names; a plain ZIP, a JAR, an APK or any
+ *   other ZIP-based format is reported as such and refused, whatever it is called. The name plays no part.
+ * - DOC, XLS, PPT, MSG: compound-file magic bytes AND one of those four extensions; any other compound file is refused.
+ * - Plain text (no magic bytes): only when nothing was recognised in the bytes, the name ends in .txt or .eml, and the
+ *   bytes are valid UTF-8 without NUL. Every other text (.csv, .html, .svg, .xml, …) is refused.
+ * - Anything else, including an empty file, is refused.
  */
 export async function detectType(bytes: Buffer, fileName: string): Promise<DetectedType | null> {
   if (bytes.length === 0) return null;
@@ -111,7 +116,7 @@ export async function detectType(bytes: Buffer, fileName: string): Promise<Detec
     if (allowed) return { mime: sniffed.mime, ext: allowed };
     if (sniffed.mime === "application/x-cfb") {
       const mime = COMPOUND_BY_EXTENSION[ext];
-      return mime ? { mime, ext } : { mime: COMPOUND_FALLBACK, ext: "cfb" };
+      return mime ? { mime, ext } : null;
     }
     return null;
   }
@@ -126,7 +131,6 @@ export async function detectType(bytes: Buffer, fileName: string): Promise<Detec
 const SERVED: Record<string, string> = {
   ...Object.fromEntries(Object.keys(SNIFFED).map((mime) => [mime, mime])),
   ...Object.fromEntries(Object.values(COMPOUND_BY_EXTENSION).map((mime) => [mime, mime])),
-  [COMPOUND_FALLBACK]: COMPOUND_FALLBACK,
   "text/plain": "text/plain; charset=utf-8",
   "message/rfc822": "message/rfc822",
 };

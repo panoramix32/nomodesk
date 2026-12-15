@@ -26,6 +26,7 @@ import { attachmentsService, storageProblem, type AfterCommit, type OrphanReport
 import { createObjectStore } from "./storage/index.js";
 import { OffObjectStore } from "./storage/off.js";
 import { toStorageError, type ObjectStore } from "./storage/types.js";
+import { UploadGate } from "./upload-gate.js";
 
 declare module "fastify" {
   interface FastifyInstance {
@@ -70,13 +71,18 @@ async function attachmentRoutes(app: FastifyInstance): Promise<void> {
     );
   };
 
-  // The events module loads after this one (name order); its hook registry exists once the app is ready.
+  // The events module loads after this one (name order); its hook registry exists once the app is ready. Without it an
+  // event delete would drop the rows and leave every object behind, so the app refuses to start.
   app.addHook("onReady", async () => {
-    if (!app.hasDecorator("eventDeleteHooks")) return;
+    if (!app.hasDecorator("eventDeleteHooks")) {
+      throw new Error("attachments: app.eventDeleteHooks is missing; the events module must be loaded with attachments");
+    }
     app.eventDeleteHooks.add((tx: Tx, eventId: string) =>
       attachmentsService.deleteForEvent(tx, eventId, { store: app.storage, onOrphan: orphaned }),
     );
   });
+
+  const gate = new UploadGate();
 
   await app.register(async (scope) => {
     await scope.register(multipart, {
@@ -90,35 +96,41 @@ async function attachmentRoutes(app: FastifyInstance): Promise<void> {
       if (storage instanceof OffObjectStore) throw problem(503, PROBLEM_CODES.storageUnavailable);
       await attachmentsService.precheckUpload(app.db, auth, eventId);
 
-      const raw = await receiveUpload(request, app.config.UPLOAD_MAX_BYTES);
-      const provisional = safeFileName(raw.fileName, "");
-      const type = await detectType(raw.bytes, provisional);
-      if (!type) throw problem(415, PROBLEM_CODES.uploadType);
-      const fileName = safeFileName(raw.fileName, type.ext);
+      // A slot of the practice before the body is read: memory is bounded by the gate (see upload-gate.ts).
+      const release = await gate.acquire(auth.practiceId);
+      try {
+        const raw = await receiveUpload(request, app.config.UPLOAD_MAX_BYTES);
+        const provisional = safeFileName(raw.fileName, "");
+        const type = await detectType(raw.bytes, provisional);
+        if (!type) throw problem(415, PROBLEM_CODES.uploadType);
+        const fileName = safeFileName(raw.fileName, type.ext);
 
-      const row = await attachmentsService.storeUpload(
-        {
-          db: app.db,
-          store: storage,
-          quotaBytes: app.config.STORAGE_QUOTA_BYTES,
-          onOrphan: orphaned,
-          audit: (tx, created) =>
-            app.audit.record(
-              tx,
-              auditEntryFor(request, {
-                action: "upload",
-                entityType: "attachment",
-                entityId: created.id,
-                clientId: created.clientId,
-                matterId: created.matterId,
-              }),
-            ),
-        },
-        auth,
-        eventId,
-        { bytes: raw.bytes, fileName, mimeType: type.mime, sha256: sha256Hex(raw.bytes) },
-      );
-      return toAttachment(row);
+        const row = await attachmentsService.storeUpload(
+          {
+            db: app.db,
+            store: storage,
+            quotaBytes: app.config.STORAGE_QUOTA_BYTES,
+            onOrphan: orphaned,
+            audit: (tx, created) =>
+              app.audit.record(
+                tx,
+                auditEntryFor(request, {
+                  action: "upload",
+                  entityType: "attachment",
+                  entityId: created.id,
+                  clientId: created.clientId,
+                  matterId: created.matterId,
+                }),
+              ),
+          },
+          auth,
+          eventId,
+          { bytes: raw.bytes, fileName, mimeType: type.mime, sha256: sha256Hex(raw.bytes) },
+        );
+        return toAttachment(row);
+      } finally {
+        release();
+      }
     });
 
     defineRoute(scope, routes.attachmentDownload, async (request, reply) => {
