@@ -76,6 +76,14 @@ describe("buildCalendar", () => {
     expect(calendarCounts(response)).toEqual({ stepCount: 3, eventCount: 3 });
   });
 
+  it("carries each note as an excerpt, not the whole text", () => {
+    const long = "λέξη ".repeat(400).trim();
+    const calendar = buildCalendar({ from: "2026-12-03", to: "2026-12-03", steps: [], events: [entry(30, "2026-12-03", { note: long })] });
+    const note = calendar.days[0]?.events[0]?.note ?? "";
+    expect(note.length).toBeLessThan(long.length);
+    expect(long.startsWith(note.replace(/…$/, "").trimEnd())).toBe(true);
+  });
+
   it("orders untimed entries of one day by creation time, then id", () => {
     const a = entry(21, "2026-12-03", { createdAt: new Date("2026-12-03T08:00:00Z") });
     const b = entry(22, "2026-12-03", { createdAt: new Date("2026-12-03T07:00:00Z") });

@@ -10,7 +10,9 @@ import { buildApp } from "../../app.js";
 import { withTransaction } from "../../db/client.js";
 import type { AuditEntry, AuditRecorder } from "../../lib/audit.js";
 import type { AuthContext } from "../../lib/types.js";
+import { inReadSnapshot, readStatementInputs } from "./reads.js";
 import { financeRepo } from "./repo.js";
+import { buildStatement } from "./service.js";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 4 });
 afterAll(async () => {
@@ -324,6 +326,51 @@ describe("the statement", () => {
     expect(s.ledger.clients.map((c) => c.clientId)).toEqual([world.client]);
     expect(s.ledger.clients[0]?.invoices).toEqual([expect.objectContaining({ id: invoice, status: "partial" })]);
     expect(audit.entries).toEqual([expect.objectContaining({ action: "view", entityType: "finance", meta: { clientCount: 1, invoiceCount: 1 } })]);
+  });
+});
+
+describe("the statement snapshot", () => {
+  it("shows a payment that commits between its reads in neither receipts nor outstanding, and in both on the next request", async () => {
+    const a = await start();
+    const invoice = await invoiceRow(world.practiceId, world.client, world.mt, "Α-1", "2026-12-01", 100_000);
+    let committed = "";
+    const inputs = await inReadSnapshot(a.db, (tx) =>
+      readStatementInputs(tx, world.practiceId, "2026-12", async () => {
+        // Commits on another connection after the snapshot exists (receipts already read, outstanding not yet).
+        committed = await paymentRow(world.practiceId, invoice, world.mt, "2026-12-14", 24_000);
+      }),
+    );
+    expect(await countOf("payments", "id = $1", [committed])).toBe(1);
+    const during = buildStatement(inputs);
+    expect(during.current.receiptsCents).toBe(0);
+    expect(during.current.outstandingGrossCents).toBe(124_000);
+    expect(during.ledger.clients).toEqual([]);
+
+    const after = json<FinanceStatementResponse>(await req(a, "np", "GET", "/finance/statement"));
+    expect(after.current.receiptsCents).toBe(24_000);
+    expect(after.current.outstandingGrossCents).toBe(100_000);
+  });
+
+  it("answers 500 with no figures when the view row cannot be written after the snapshot", async () => {
+    const a = await start();
+    audit.failing = true;
+    const res = await req(a, "np", "GET", "/finance/statement");
+    expect(res.statusCode).toBe(500);
+    expect(res.body).not.toContain("receipts");
+  });
+});
+
+describe("the net amount bound", () => {
+  it("records a net whose gross is exactly 2 147 483 647 and refuses one cent more with 400 at netCents", async () => {
+    const a = await start();
+    const base = { clientId: world.client, issuedOn: "2026-12-14" };
+    const max = await req(a, "np", "POST", "/invoices", { ...base, externalNumber: "Α-MAX", netCents: 1_731_841_651 });
+    expect(max.statusCode).toBe(201);
+    expect(json<Invoice>(max).grossCents).toBe(2_147_483_647);
+    const over = await req(a, "np", "POST", "/invoices", { ...base, externalNumber: "Α-OVER", netCents: 1_731_841_652 });
+    expect(over.statusCode).toBe(400);
+    expect(json<{ code: string; errors: unknown[] }>(over)).toMatchObject({ code: "validation.failed", errors: [{ path: "netCents", code: "too_big" }] });
+    expect(await countOf("invoices", "external_number = 'Α-OVER'")).toBe(0);
   });
 });
 

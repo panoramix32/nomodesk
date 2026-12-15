@@ -17,18 +17,8 @@ import type { AuthContext } from "../../lib/types.js";
 import { requireAuth } from "../practice/auth.js";
 import { assertSingleLineText } from "../search/text.js";
 import { financeRepo } from "./repo.js";
-import {
-  buildStatement,
-  dateRangeOf,
-  invoiceFields,
-  LEDGER_MONTHS,
-  monthOfDate,
-  monthsEndingWith,
-  multilineTextFault,
-  PAYMENT_FIELDS,
-  RECEIPT_MONTHS,
-  toInvoiceList,
-} from "./service.js";
+import { inReadSnapshot, readStatementInputs } from "./reads.js";
+import { assertNetFits, buildStatement, invoiceFields, monthOfDate, multilineTextFault, PAYMENT_FIELDS, toInvoiceList } from "./service.js";
 import { financeWrites } from "./writes.js";
 
 function requireAdmin(auth: AuthContext): void {
@@ -45,20 +35,10 @@ export default async function financeRoutes(app: FastifyInstance): Promise<void>
   defineRoute(app, routes.financeStatement, async (request) => {
     const auth = requireAuth(request);
     const month = monthOfDate(app.clock.today());
-    const ledgerMonths = monthsEndingWith(month, LEDGER_MONTHS);
-    const receiptMonths = monthsEndingWith(month, RECEIPT_MONTHS);
-    const ledger = dateRangeOf(ledgerMonths[0] as string, month);
-    const current = dateRangeOf(month, month);
-    const receipts = dateRangeOf(receiptMonths[0] as string, month);
-
-    const [billable, nonBillableMinutes, received, outstandingGrossCents, ledgerInvoices] = await Promise.all([
-      financeRepo.billableGroups(app.db, auth.practiceId, ledger.from, ledger.to),
-      financeRepo.nonBillableMinutes(app.db, auth.practiceId, current.from, current.to),
-      financeRepo.receiptsByMonth(app.db, auth.practiceId, receipts.from, receipts.to),
-      financeRepo.outstandingGross(app.db, auth.practiceId),
-      financeRepo.invoicesIssuedBetween(app.db, auth.practiceId, ledger.from, ledger.to),
-    ]);
-    const statement = buildStatement({ month, billable, nonBillableMinutes, receipts: received, outstandingGrossCents, ledgerInvoices });
+    // One read-only REPEATABLE READ snapshot for every figure; the `view` row is written after it commits and before
+    // the answer (a read-only transaction cannot hold the insert), so a failed audit insert still answers 500 with no data.
+    const inputs = await inReadSnapshot(app.db, (tx) => readStatementInputs(tx, auth.practiceId, month));
+    const statement = buildStatement(inputs);
 
     await app.audit.record(
       app.db,
@@ -98,6 +78,7 @@ export default async function financeRoutes(app: FastifyInstance): Promise<void>
     const body = request.body;
     assertSingleLineText({ externalNumber: body.externalNumber });
     assertNoteText(body.note);
+    assertNetFits(body.netCents, body.vatRateBp);
     return withTransaction(app.db, async (tx) => {
       const { invoice, values } = await financeWrites.recordInvoice(tx, auth, body);
       await app.audit.record(

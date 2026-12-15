@@ -2,7 +2,9 @@ import { FinanceStatementResponse, InvoiceSchema } from "@nomodesk/shared";
 import { describe, expect, it } from "vitest";
 import { AppError } from "../../lib/problem.js";
 import {
+  assertNetFits,
   assertPaymentFits,
+  MAX_GROSS_CENTS,
   buildNewInvoice,
   buildStatement,
   dateRangeOf,
@@ -184,6 +186,19 @@ describe("recorded invoices and payments", () => {
     expect(codeOf(() => assertPaymentFits(124_000, 50_000, 74_000))).toBeNull();
     expect(codeOf(() => assertPaymentFits(124_000, 124_000, 1))).toBe("400 payment.exceeds-balance");
     expect(codeOf(() => assertPaymentFits(124_000, 0, 124_001))).toBe("400 payment.exceeds-balance");
+  });
+
+  it("accepts a net whose gross is exactly the int4 maximum and refuses one cent more at netCents", () => {
+    // 1 731 841 651 net at 24 % is 2 147 483 647 gross; one more cent of net is 2 147 483 648.
+    expect(codeOf(() => assertNetFits(1_731_841_651, 2400))).toBeNull();
+    expect(codeOf(() => assertNetFits(1_731_841_652, 2400))).toBe("400 validation.failed");
+    expect(codeOf(() => assertNetFits(MAX_GROSS_CENTS, 0))).toBeNull();
+    expect(codeOf(() => assertNetFits(MAX_GROSS_CENTS + 1, 0))).toBe("400 validation.failed");
+    try {
+      assertNetFits(1_731_841_652, 2400);
+    } catch (error) {
+      expect((error as AppError).extra.errors).toEqual([{ path: "netCents", code: "too_big" }]);
+    }
   });
 
   it("accepts tabs and line breaks in a note but not other control characters or a lone surrogate", () => {

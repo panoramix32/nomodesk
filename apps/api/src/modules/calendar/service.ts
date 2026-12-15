@@ -50,7 +50,8 @@ export function buildCalendar(input: CalendarInput): CalendarResponse {
     steps: [...(stepsByDay.get(date) ?? [])].sort(compareTodayRows).map((s): TodayAction => toTodayAction(s)),
     events: [...(eventsByDay.get(date) ?? [])]
       .sort(compareCalendarEvents)
-      .map((e) => toEventSummary(e, { name: e.clientName, shortName: e.clientShortName })),
+      // A month of entries: each note as an excerpt, as on the client card (the full text is on the matter timeline).
+      .map((e) => toEventSummary(e, { name: e.clientName, shortName: e.clientShortName }, { noteExcerpt: true })),
   });
   return { from: input.from, to: input.to, days: days.map(toDay) };
 }
