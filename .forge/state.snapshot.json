@@ -606,6 +606,21 @@
           "at": "2026-12-15T06:02:07.679Z",
           "files": 7
         }
+      },
+      "T-31": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T06:04:51.149Z",
+            "hypothesis": "measured by reviewer with EXPLAIN ANALYZE on PG16: the chain-length subquery correlates on practice_id + chain_id only, no index leads with chain_id, so it seq-scans actions once per candidate row (4000 matters x 8 steps: 25.2 s); cause: missing matter_id correlation; fix: add chain_steps.matter_id = actions.matter_id so the existing (matter_id, chain_id, position) index is used (87 ms measured), plus a volume test that pins it"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T06:04:51.096Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {
@@ -666,5 +681,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T06:02:07.679Z"
+  "updatedAt": "2026-12-15T06:04:51.149Z"
 }
