@@ -1,0 +1,122 @@
+/* Ευρετήριο › Χρήστες και αμοιβές (S-WEB-16c): the users ledger, the external associates, the forms and the dialogs. */
+.usr-intro {
+  font-size: 17px;
+  max-width: 760px;
+  margin: 0 0 14px;
+}
+.usr-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  margin-bottom: 14px;
+}
+.usr-toolbar p {
+  margin: 0;
+}
+.usr-region:focus {
+  outline: none;
+}
+.usr-h {
+  font-size: 18px;
+  margin: 22px 0 8px;
+}
+.usr-h-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.usr-name {
+  font-family: var(--font-serif);
+  overflow-wrap: anywhere;
+}
+.usr-ledger td {
+  overflow-wrap: anywhere;
+}
+.usr-ledger .r .btn {
+  min-height: 44px;
+}
+.usr-flag {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.usr-form {
+  margin: 0;
+}
+.usr-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 16px;
+}
+.usr-echo {
+  display: block;
+}
+.usr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.usr-fail {
+  background: var(--color-ochre-soft);
+  border-left: 3px solid var(--color-ochre);
+  padding: 10px 14px;
+  margin: 0 0 14px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.usr-fail p {
+  margin: 0 0 6px;
+}
+.usr-fail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.usr-flags {
+  border-top: 1px solid var(--color-rule);
+  margin-top: 6px;
+  padding-top: 10px;
+}
+.usr-flags h3 {
+  font-size: 16px;
+  margin: 0 0 6px;
+}
+.usr-note {
+  background: var(--color-tint);
+  border-left: 3px solid var(--color-rule-strong);
+  padding: 8px 12px;
+}
+.usr-consequences {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+.usr-consequences li {
+  margin-bottom: 6px;
+}
+.usr-result p {
+  margin: 0 0 8px;
+}
+.usr-code {
+  background: var(--color-tint);
+  border: 1px solid var(--color-rule);
+  padding: 8px 10px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.usr-email {
+  overflow-wrap: anywhere;
+}
+.usr-status:empty {
+  margin: 0;
+}
+@media (max-width: 819.98px) {
+  .usr-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
