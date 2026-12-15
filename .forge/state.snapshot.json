@@ -1116,6 +1116,21 @@
           "at": "2026-12-15T18:25:30.584Z",
           "files": 12
         }
+      },
+      "T-29": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T18:29:22.057Z",
+            "hypothesis": "found by reviewer reading Caddy 2.11.7 source: handler errors (e.g. 502 while the api restarts) are logged by http.log.error with the raw request URI to the default logger, which the access-log filter does not cover, so /ical/<token> reaches docker logs; fix: filter the default logger too and add a smoke step with the api stopped"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T18:29:21.928Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {
@@ -1183,5 +1198,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T18:25:30.584Z"
+  "updatedAt": "2026-12-15T18:29:22.057Z"
 }
