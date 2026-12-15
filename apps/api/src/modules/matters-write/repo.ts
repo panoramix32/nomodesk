@@ -163,11 +163,12 @@ export const mattersWriteRepo = {
   },
 
   /** Steps of the matter anchored to one of `labels`, their rows locked: the candidates of a recomputation. */
-  async lockAnchoredSteps(tx: Db | Tx, practiceId: string, matterId: string, labels: readonly string[]): Promise<AnchoredStep[]> {
+  async lockAnchoredSteps(tx: Db | Tx, practiceId: string, matterId: string, labels: readonly string[]): Promise<Array<AnchoredStep & { chainId: string | null }>> {
     if (labels.length === 0) return [];
     return (tx as Db)
       .select({
         id: actions.id,
+        chainId: actions.chainId,
         status: actions.status,
         dueSource: actions.dueSource,
         anchorLabel: actions.anchorLabel,

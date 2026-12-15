@@ -21,7 +21,8 @@ import { problem } from "../../lib/problem.js";
 import type { RouteRequest } from "../../lib/route.js";
 import type { AuthContext } from "../../lib/types.js";
 import { actionsRepo, chainsRepo, toChain } from "../actions/repo.js";
-import { fieldError } from "../actions/service.js";
+import { fieldError, STEP_PROBLEMS, textOrNull } from "../actions/service.js";
+import { activePerson } from "../actions/writes.js";
 import { clientsRepo } from "../clients/repo.js";
 import type { MatterRow } from "../matters/repo.js";
 import { loadMatterPage } from "../matters/reads.js";
@@ -34,7 +35,6 @@ import {
   codeYear,
   distinctIds,
   MATTER_PROBLEMS,
-  matterTextOrNull,
   openingAnchorRows,
   openingPeople,
   sameIds,
@@ -65,13 +65,6 @@ export function toMatter(row: MatterRow): Matter {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
-}
-
-/** An active person of the practice, or a 400 naming `path`. */
-async function activePerson(tx: Tx, practiceId: string, personId: string, path: string): Promise<PersonRow> {
-  const person = await peopleRepo.getById(tx, practiceId, personId);
-  if (!person || !person.active) throw fieldError(path, MATTER_PROBLEMS.personUnknown);
-  return person;
 }
 
 /** The lead: an active user of the practice (an external associate never leads a matter). */
@@ -156,8 +149,8 @@ export async function openMatter(tx: Tx, auth: AuthContext, input: OpenBody, tod
     title,
     titleSearch: normalizeGreek(title),
     leadPersonId: input.leadPersonId,
-    counterparty: matterTextOrNull(input.counterparty),
-    dropboxRef: matterTextOrNull(input.dropboxRef),
+    counterparty: textOrNull(input.counterparty),
+    dropboxRef: textOrNull(input.dropboxRef),
     openedOn: today,
     createdBy: auth.personId,
   });
@@ -230,7 +223,7 @@ export async function updateMatter(tx: Tx, auth: AuthContext, matterId: string, 
     if (!wanted.includes(leadId)) throw fieldError("peopleIds", MATTER_PROBLEMS.leadRequired);
     for (const [index, personId] of wanted.entries()) {
       if (listed.includes(personId) || personId === current.leadPersonId) {
-        if (!(await peopleRepo.getById(tx, practiceId, personId))) throw fieldError(`peopleIds.${index}`, MATTER_PROBLEMS.personUnknown);
+        if (!(await peopleRepo.getById(tx, practiceId, personId))) throw fieldError(`peopleIds.${index}`, STEP_PROBLEMS.personUnknown);
       } else {
         await activePerson(tx, practiceId, personId, `peopleIds.${index}`);
       }
@@ -243,7 +236,7 @@ export async function updateMatter(tx: Tx, auth: AuthContext, matterId: string, 
 
   if (people !== null) {
     await mattersWriteRepo.replacePeople(tx, practiceId, matterId, people);
-    if (input.peopleIds !== undefined) fields.push("peopleIds");
+    fields.push("peopleIds");
   }
   if (Object.keys(patch).length > 0) {
     await mattersWriteRepo.update(tx, practiceId, matterId, {
@@ -295,9 +288,16 @@ export async function setAnchorDates(tx: Tx, auth: AuthContext, matterId: string
     await mattersWriteRepo.upsertAnchorDate(tx, practiceId, matterId, label, valueOn);
     dates += 1;
   }
+  // Lock order matter → chains → steps. A chain whose steps get new dates is raised a version, so a chain edit
+  // drafted before answers 409 chain.stale instead of writing the old dates back.
+  await chainsRepo.lockForMatter(tx, practiceId, matterId);
   const candidates = await mattersWriteRepo.lockAnchoredSteps(tx, practiceId, matterId, Object.keys(input.anchorDates));
   const moves = anchorRecompute(candidates, input.anchorDates);
   for (const move of moves) await mattersWriteRepo.setStepDue(tx, practiceId, matterId, move.id, move.dueOn);
+  const movedChains = distinctIds(
+    candidates.filter((c) => c.chainId !== null && moves.some((m) => m.id === c.id)).map((c) => c.chainId as string),
+  );
+  for (const chainId of movedChains.sort()) await chainsRepo.bumpVersion(tx, practiceId, chainId);
   const fields = dates > 0 || moves.length > 0 ? ["anchorDates"] : [];
   return { page: await pageOf(tx, practiceId, matterId), matter: current, fields, dates, steps: moves.length };
 }

@@ -279,6 +279,8 @@ describe("named dates", () => {
     audit.entries = [];
     expect((await call(a, "np", "PUT", url, { anchorDates: { [DEATH]: "2026-01-31" } })).statusCode).toBe(200);
     expect(await dues()).toEqual(["2026-12-17", "2026-02-28", "2026-03-31"]);
+    // A chain whose steps got new dates is a new version: a step edit drafted before it is stale.
+    expect(await n(`select version as n from chains where id = $1`, [opened.chain.id])).toBe(opened.chain.version + 1);
     expect(audit.entries).toEqual([
       expect.objectContaining({ action: "update", entityType: "matter", entityId: opened.matter.id, meta: { fields: ["anchorDates"], count: 1, stepCount: 2 } }),
     ]);
@@ -418,6 +420,7 @@ describe("editing a matter", () => {
 
     const lead = await call(a, "mt", "PATCH", `/matters/${matter}`, { leadPersonId: w.tl });
     expect(lead.json().matter.leadPersonId).toBe(w.tl);
+    expect(audit.entries.at(-1)).toMatchObject({ action: "update", meta: { fields: ["leadPersonId", "peopleIds"] } });
     expect(await n(`select count(*) as n from matter_people where matter_id = $1 and person_id = $2`, [matter, w.tl])).toBe(1);
   });
 });

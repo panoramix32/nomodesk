@@ -172,6 +172,70 @@ describe("chain edits at the same moment", () => {
   });
 });
 
+const callAs = (a: FastifyInstance, who: string, method: Method, url: string, payload?: unknown) =>
+  a.inject({ method, url, headers: { [HEADER]: who }, ...(payload === undefined ? {} : { payload: payload as Record<string, unknown> }) });
+const versionOf = async () => (await q<{ version: number }>(`select version from chains where id = $1`, [w.chain]))[0]?.version;
+
+describe("a completion or reopening while a chain edit is drafted", () => {
+  it("makes the draft stale when a colleague reopens a done step, so the reopened step is not deleted by the draft", async () => {
+    const a = await start();
+    const draftVersion = await versionOf();
+    expect((await callAs(a, "mt", "POST", `/actions/${w.done}/reopen`)).statusCode).toBe(200);
+    const res = await call(a, "PUT", chainUrl(), { version: draftVersion, steps: [item(w.a, "Α"), item(w.b, "Β"), item(w.c, "Γ")] });
+    expect([res.statusCode, res.json().code]).toEqual([409, "chain.stale"]);
+    expect(await q(`select status from actions where id = $1`, [w.done])).toEqual([{ status: "open" }]);
+  });
+
+  it("makes the draft stale when a colleague completes one of its steps", async () => {
+    const a = await start();
+    const draftVersion = await versionOf();
+    expect((await callAs(a, "mt", "POST", `/actions/${w.b}/complete`)).statusCode).toBe(200);
+    const res = await call(a, "PUT", chainUrl(), { version: draftVersion, steps: [item(w.a, "Α"), item(w.b, "Β"), item(w.c, "Γ")] });
+    expect([res.statusCode, res.json().code]).toEqual([409, "chain.stale"]);
+    expect(await q(`select status from actions where id = $1`, [w.b])).toEqual([{ status: "done" }]);
+  });
+
+  it("raises the version once per real change: a repeated completion or reopening and quick time leave it alone", async () => {
+    const a = await start();
+    const start0 = await versionOf();
+    expect((await call(a, "POST", `/actions/${w.a}/complete`)).statusCode).toBe(200);
+    expect((await call(a, "POST", `/actions/${w.a}/complete`)).statusCode).toBe(200);
+    expect(await versionOf()).toBe((start0 ?? 0) + 1);
+    expect((await call(a, "POST", `/actions/${w.a}/reopen`)).statusCode).toBe(200);
+    expect((await call(a, "POST", `/actions/${w.a}/reopen`)).statusCode).toBe(200);
+    expect(await versionOf()).toBe((start0 ?? 0) + 2);
+    expect((await call(a, "POST", `/actions/${w.a}/quick-time`, { minutes: 15 })).statusCode).toBe(200);
+    expect(await versionOf()).toBe((start0 ?? 0) + 2);
+  });
+
+  it("raises the version when an entry marks a chain step done", async () => {
+    const a = await start();
+    const draftVersion = await versionOf();
+    const posted = await callAs(a, "mt", "POST", `/matters/${w.matter}/events`, {
+      occurredOn: "2026-12-14", kind: "note", note: "Σημείωση", billable: true, completeActionId: w.c,
+    });
+    expect(posted.statusCode).toBe(201);
+    expect(await versionOf()).toBe((draftVersion ?? 0) + 1);
+  });
+
+  it("never deadlocks a completion against a chain edit sent at the same moment, and every accepted change counts once", async () => {
+    const a = await start();
+    for (let round = 0; round < 15; round += 1) {
+      const version = await versionOf();
+      const [completed, edited] = await Promise.all([
+        callAs(a, "mt", "POST", `/actions/${w.a}/complete`),
+        call(a, "PUT", chainUrl(), { version, steps: [item(w.a, "Α"), item(w.b, `Β ${round}`), item(w.c, "Γ")] }),
+      ]);
+      expect(completed.statusCode, `round ${round}`).toBe(200);
+      expect([200, 409], `round ${round}`).toContain(edited.statusCode);
+      if (edited.statusCode === 409) expect(edited.json().code, `round ${round}`).toBe("chain.stale");
+      const accepted = edited.statusCode === 200 ? 1 : 0;
+      expect(await versionOf(), `round ${round}`).toBe((version ?? 0) + 1 + accepted);
+      expect((await callAs(a, "mt", "POST", `/actions/${w.a}/reopen`)).statusCode).toBe(200);
+    }
+  });
+});
+
 describe("references in a chain edit", () => {
   it("refuses a step of another matter's chain, a standalone step, a done step, a repeated id and an inactive owner, and changes nothing", async () => {
     const a = await start();

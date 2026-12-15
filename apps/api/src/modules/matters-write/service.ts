@@ -9,11 +9,10 @@ import {
   type OffsetUnit,
   type StepStatus,
 } from "@nomodesk/shared";
+import { textOrNull } from "../actions/service.js";
 
 /** Problem codes of matter writes that the shared contract does not list (field errors of a 400). */
 export const MATTER_PROBLEMS = {
-  /** A person that is not an active person of the practice. */
-  personUnknown: "person.unknown",
   /** The lead must be a user of the office, not an external associate. */
   leadNotUser: "person.not-user",
   /** A people list that leaves out the matter's lead. */
@@ -123,12 +122,6 @@ export interface MatterEdit {
 
 export type MatterPatch = Partial<EditableMatter>;
 
-const textOrNull = (value: string | null | undefined): string | null => {
-  if (value === undefined || value === null) return null;
-  const trimmed = value.trim();
-  return trimmed === "" ? null : trimmed;
-};
-
 /** The columns an edit changes and their names. An absent key is left alone; a value equal to the stored one is no change. */
 export function buildMatterPatch(current: EditableMatter, edit: MatterEdit): { patch: MatterPatch; fields: string[] } {
   const patch: MatterPatch = {};
@@ -166,5 +159,3 @@ export function sameIds(a: readonly string[], b: readonly string[]): boolean {
   const right = new Set(b);
   return left.size === right.size && [...left].every((id) => right.has(id));
 }
-
-export { textOrNull as matterTextOrNull };

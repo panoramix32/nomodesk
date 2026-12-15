@@ -2,7 +2,7 @@
 // written carries the matter id of its chain (`chainLengthSql` correlates on matter_id). Completing and reopening are
 // single conditional UPDATE statements (`where status = …`), so a double submit cannot overwrite the first completion.
 import { PROBLEM_CODES, type Chain, type DueSource, type OffsetUnit, type Step } from "@nomodesk/shared";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { Db, Tx } from "../../db/client.js";
 import { actions, chains } from "../../db/schema/index.js";
 import { problem } from "../../lib/problem.js";
@@ -55,6 +55,39 @@ const values = (input: NewAction) => ({
 
 /** Steps of a chain in position order (then creation, then id), as the matter page lists them. */
 const chainStepOrder = [asc(actions.position), asc(actions.createdAt), asc(actions.id)] as const;
+
+/**
+ * Completes or reopens a step with one conditional UPDATE (`where status <> target`): a step already in the target
+ * state is returned untouched (`changed: false`), so the first completion keeps its time and author. A step of a chain
+ * changes the chain: its row is locked before the step's (lock order matter → chain → step, the same as a chain edit)
+ * and its version is raised when, and only when, the step really changed, so a chain edit drafted before answers
+ * 409 `chain.stale` instead of deleting a reopened step. Every caller (complete, reopen, the composer's "mark this
+ * step done") goes through here. Null when the step is not in the practice.
+ */
+async function setStatus(
+  tx: Db | Tx,
+  practiceId: string,
+  actionId: string,
+  target: "open" | "done",
+  set: { status: "open" | "done"; doneAt: ReturnType<typeof sql> | null; doneBy: string | null },
+): Promise<StepChange | null> {
+  const found = await actionsRepo.getById(tx, practiceId, actionId);
+  if (!found) return null;
+  // A step never moves to another chain, so its chain id read without a lock is the chain to lock.
+  if (found.chainId !== null) await chainsRepo.lockById(tx, practiceId, found.chainId);
+  const updated = await (tx as Db)
+    .update(actions)
+    .set({ ...set, updatedAt: sql`now()` })
+    .where(and(eq(actions.practiceId, practiceId), eq(actions.id, actionId), ne(actions.status, target)))
+    .returning();
+  const row = updated[0];
+  if (row) {
+    if (row.chainId !== null) await chainsRepo.bumpVersion(tx, practiceId, row.chainId);
+    return { step: toStep(row), changed: true };
+  }
+  const current = await actionsRepo.getById(tx, practiceId, actionId);
+  return current ? { step: toStep(current), changed: false } : null;
+}
 
 export const actionsRepo = {
   /** One step of the practice, or null. `lock: "share"` keeps a concurrent complete or edit from slipping in. */
@@ -117,26 +150,12 @@ export const actionsRepo = {
    * in the practice.
    */
   async completeStep(tx: Db | Tx, practiceId: string, actionId: string, personId: string): Promise<StepChange | null> {
-    const updated = await (tx as Db)
-      .update(actions)
-      .set({ status: "done", doneAt: sql`now()`, doneBy: personId, updatedAt: sql`now()` })
-      .where(and(eq(actions.practiceId, practiceId), eq(actions.id, actionId), eq(actions.status, "open")))
-      .returning();
-    if (updated[0]) return { step: toStep(updated[0]), changed: true };
-    const current = await actionsRepo.getById(tx, practiceId, actionId);
-    return current ? { step: toStep(current), changed: false } : null;
+    return setStatus(tx, practiceId, actionId, "done", { status: "done", doneAt: sql`now()`, doneBy: personId });
   },
 
   /** The same as {@link actionsRepo.completeStep} for the reverse move: a done step becomes open, without completion data. */
   async reopenStep(tx: Db | Tx, practiceId: string, actionId: string): Promise<StepChange | null> {
-    const updated = await (tx as Db)
-      .update(actions)
-      .set({ status: "open", doneAt: null, doneBy: null, updatedAt: sql`now()` })
-      .where(and(eq(actions.practiceId, practiceId), eq(actions.id, actionId), eq(actions.status, "done")))
-      .returning();
-    if (updated[0]) return { step: toStep(updated[0]), changed: true };
-    const current = await actionsRepo.getById(tx, practiceId, actionId);
-    return current ? { step: toStep(current), changed: false } : null;
+    return setStatus(tx, practiceId, actionId, "open", { status: "open", doneAt: null, doneBy: null });
   },
 
   /** Completes a step (the composer's "mark this step done"); a step outside the practice is 404. */
@@ -148,6 +167,26 @@ export const actionsRepo = {
 };
 
 export const chainsRepo = {
+  /** Locks a chain of the practice `for update` (by id alone: the caller read it from a step of the practice). */
+  async lockById(tx: Db | Tx, practiceId: string, chainId: string): Promise<void> {
+    await (tx as Db)
+      .select({ id: chains.id })
+      .from(chains)
+      .where(and(eq(chains.practiceId, practiceId), eq(chains.id, chainId)))
+      .for("update");
+  },
+
+  /** Locks every chain of the matter `for update`, in id order (named dates move steps of several chains). */
+  async lockForMatter(tx: Db | Tx, practiceId: string, matterId: string): Promise<string[]> {
+    const rows = await (tx as Db)
+      .select({ id: chains.id })
+      .from(chains)
+      .where(and(eq(chains.practiceId, practiceId), eq(chains.matterId, matterId)))
+      .orderBy(asc(chains.id))
+      .for("update");
+    return rows.map((r) => r.id);
+  },
+
   /**
    * The chain of the matter, its row locked until the transaction ends (`for update`): chain edits, and edits of one of
    * its steps, run one after the other. Null when the chain is not on that matter of the practice.
