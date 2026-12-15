@@ -33,12 +33,17 @@
         "result": "fail",
         "url": "https://github.com/panoramix32/nomodesk/actions/runs/49412814705",
         "at": "2026-12-14T22:55:58.479Z"
+      },
+      "44d225ffd01402a184c30481eef3249958dab147": {
+        "result": "pass",
+        "url": "https://github.com/panoramix32/nomodesk/actions/runs/49464144011",
+        "at": "2026-12-15T04:57:49.642Z"
       }
     }
   },
   "build": {
     "maxParallel": 3,
-    "wave": 1,
+    "wave": null,
     "allowedTestEdits": [],
     "waves": {
       "0": {
@@ -58,13 +63,13 @@
         }
       },
       "1": {
-        "status": "committed",
+        "status": "done",
         "startSha": "04b426fdd235e34f9ec3e432abef5f9d2926c668",
         "testsSha": "6fa585bee071f8cf5beffad1e25cb5bf259c33ef",
         "sha": "e93433170161e49ed27f99493ac496c84374c1c4",
         "startedAt": "2026-12-14T22:49:29.848Z",
         "committedAt": "2026-12-15T04:34:30.124Z",
-        "doneAt": null,
+        "doneAt": "2026-12-15T04:57:49.702Z",
         "testsAt": "2026-12-14T23:12:34.018Z",
         "testsProof": {
           "report": "last-partial.json",
@@ -181,7 +186,8 @@
             "e2e/tests/shell.spec.ts"
           ],
           "lint": "clean"
-        }
+        },
+        "ciSha": "44d225ffd01402a184c30481eef3249958dab147"
       }
     },
     "cards": {
@@ -486,5 +492,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T04:34:31.164Z"
+  "updatedAt": "2026-12-15T04:57:49.727Z"
 }
