@@ -12,8 +12,8 @@
 - `apps/api/drizzle/` — SQL migrations and drizzle journal; one initial migration for the whole v1 schema [T-2]
 - `apps/api/src/app.ts`, `server.ts` — `buildApp()` factory and the listening entrypoint [T-5]
 - `apps/api/src/config/` — zod environment schema, production refusals [T-5]
-- `apps/api/src/plugins/` — helmet, CORS, Origin check, body limit, rate limit, error handler, default-deny auth hook, swagger, jobs (pg-boss), health registry [T-5]
-- `apps/api/src/lib/` — clock, problem and AppError, `defineRoute`, audit recorder interface, pagination helpers [T-5]
+- `apps/api/src/plugins/` — helmet, CORS, Origin check, body limit, rate limit, error handler, default-deny auth hook, swagger, jobs (pg-boss), health registry [T-5]; `logging.ts` passes every logged error through `lib/safe-error.ts` [wave 2 fix]
+- `apps/api/src/lib/` — clock, problem and AppError, `defineRoute`, audit recorder interface, pagination helpers [T-5]; `safe-error.ts`, the only shape in which an error reaches a log line [wave 2 fix]
 - `apps/api/src/db/` — `client.ts` (pool, `withTransaction`) [T-5]; `schema/` Drizzle tables including `calendar_feeds`, `migrate.ts` [T-2]
 - `apps/api/src/migrate.ts`, `seed.ts` — CLI entrypoints built to `dist/migrate.js`, `dist/seed.js` [T-2, T-10]
 - `apps/api/src/cli/` — operator commands (`set-password`) [T-6]
@@ -37,8 +37,8 @@
 - `apps/api/src/modules/ical/` — per-user calendar feed: token create, status, revoke, public `.ics` route, `buildIcs` [T-30]
 - `apps/api/src/modules/finance/` — statement, recorded invoices, payments [T-22]
 - `apps/api/src/modules/privacy/` — client export and deletion, own-data export, user removal [T-24]
-- `apps/api/src/seed/` — seed runner; `data/` prototype data as typed constants; `steps/` ordered seed steps; `fixtures/` placeholder PDF and DOCX [T-10, T-16]
-- `apps/api/test/setup/`, `test/helpers/` — per-worker schema setup, `createTestApp`, fake session and audit helpers [T-5]
+- `apps/api/src/seed/` — seed runner; `data/` prototype data as typed constants; `steps/` seed steps run in name order (`01` to `06`, `60-attachments`); `fixtures/placeholder-files.ts` builds the placeholder PDF and DOCX in code [T-10, T-16]
+- `apps/api/test/setup/`, `test/helpers/` — per-worker schema setup, `createTestApp`, fake session and audit helpers [T-5]; `test/helpers/ac/` is the plumbing of the acceptance tests and belongs to the tests-first set
 - `apps/api/test/ac/` — tests-first files with AC ids (`*.test.ts` unit, `*.int.test.ts` integration); test-engineer only
 
 ## apps/web — Next.js standalone (`@nomodesk/web`)
@@ -67,7 +67,7 @@
 - `apps/web/src/proxy.ts` — nonce CSP (Next 16 renamed middleware.ts to proxy.ts); the policy itself is the pure function in `src/lib/csp.ts` [T-4]
 - `apps/web/src/nav.ts` — navigation registry and enabled items (integration file: T-4, then T-11, then T-25)
 - `apps/web/test/setup/` — jsdom, Testing Library and MSW setup [T-4]
-- `apps/web/test/ac/` — tests-first component tests with AC ids; test-engineer only
+- `apps/web/test/ac/`, `test/fixtures/` — tests-first component tests with AC ids and the mocked API, route renderer and DOM helpers they share; test-engineer only
 
 ## packages
 - `packages/shared/src/` — zod schemas per domain (`common`, `auth`, `people`, `taxonomy`, `clients`, `matters`, `actions`, `events`, `attachments`, `search`, `calendar`, `finance`, `admin`, `audit`, `privacy`, `problem`), `routes.ts` route table, `index.ts` [T-3; contract owner per wave: T-8, T-31, T-23]
@@ -75,7 +75,7 @@
 - `packages/shared/test/ac/` — tests-first unit tests; test-engineer only
 - `packages/api-client/src/` — typed fetch client derived from the route table, `ApiError`, auth wrappers, upload and download helpers [T-3]
 - `packages/ui-tokens/` — `tokens.json` (copy of the design tokens of record), build script, generated CSS variables and Tailwind theme, light only [T-4]
-- `packages/repo-checks/` — repository-level static tests: README scripts, Greek literals outside the catalogue, compose environment coverage [T-1; tests by the test-engineer in `test/`]
+- `packages/repo-checks/` — repository-level static tests: README scripts, Greek literals outside the catalogue, compose environment coverage, one people-list query in the web app [T-1; tests by the test-engineer in `test/`]
 - `packages/repo-checks/src/dev.mjs` — launcher behind the root `pnpm dev` script: runs `turbo run dev`, forwards stop signals as SIGTERM, force-kills the whole tree after the grace period [T-1 fix for AC-SCAF-5]
 
 ## e2e — Playwright (`@nomodesk/e2e`)
@@ -97,6 +97,63 @@
 - `apps/api/src/seed/` — `index.ts` `runSeed`, `guard.ts` `assertDemoData` (reset refuses non-demo data), `reset.ts`, `data/*`, `steps/01..06`; CLI `src/seed.ts` (`pnpm --filter @nomodesk/api db:seed [-- --reset]`).
 - `packages/shared/src/domain/text.ts` — `excerpt()`.
 - `apps/web/src/app/(public)/{signin,forgot-password,reset-password}`, `(app)/{ready,account,today,register,clients/[clientId],matters/[matterId]}`.
-- `apps/web/src/features/auth/` (`redirect.ts` `safeNext`), `account/`, `today/` (`StepRow`, `mutations.ts`, `failures.ts` kept quick-time failures, `due.ts`), `register/` (`useBusinessDate`, `BusinessDateNotice`), `client/`, `matter/` (header, sidebar, timeline, steps, `useStepCompletion`). People list cache key `["people","list"]` is defined in both `client/queries.ts` and `matter/queries.ts` (harden: one module).
+- `apps/web/src/features/auth/` (`redirect.ts` `safeNext`), `account/`, `today/` (`StepRow`, `mutations.ts`, `failures.ts` kept quick-time failures, `due.ts`), `register/`, `client/`, `matter/` (header, sidebar, timeline, steps, `useStepCompletion`, `useBusinessDate` in `matter/queries.ts`). Changed in wave 2: `register/BusinessDateNotice.tsx` and the register's own `useBusinessDate` are gone (Φάκελοι and the client card read `businessDate` from their own answer); the people list key lives only in `lib/people.ts`.
 - `apps/web/src/components/shell/` — `AccountMenu`, `MobileMenu`, `DemoNotice`, `HeaderEnd`, `ShellNotices`; `nav.ts` enables `today`, `register`.
 - `e2e/lighthouse.mjs` (`runLighthouse`), `e2e/global-setup.ts` (seeds only a `_test` database).
+
+## Built in wave 2 (actual, 15 Dec 2026)
+> Cards T-31, T-32, T-15 to T-21 and the log-privacy integration fix (merge c574f78), all on `main`. One fix is still on a branch: the new-client problem classification (`features/new-client/problem.ts`, `useProblemText.ts`), the palette's busy list and the stale-template error of `NewMatterScreen`. Read those spots after it merges; they are not described here.
+
+### apps/api
+- `modules/events/writes.ts` — `eventsService.createEvent | updateEvent | deleteEvent(tx, auth, …)`, framework-free, inside the caller's transaction; the route (`POST /matters/:matterId/events`, `PATCH` and `DELETE /events/:eventId`) records the audit rows in the same transaction. Create share-locks the matter row; edit and delete lock the entry row first.
+- `modules/events/rules.ts` — `canModifyEvent` (author or admin), `mergeTimes`, `minutesOf`, `toNewLinks`, `buildPatch`, `invalidField`, `EVENT_PROBLEMS` (`event.step-other-matter` and `event.quick-conflict` are module-local codes).
+- `modules/events/repo.ts` — `resolveRateCents(tx, matterId, authorPersonId, practiceId?)`: the rate snapshot taken once at creation (matter rate, else the author's default, 0 for an external; a missing matter or author is 404, never 0). An edit never re-prices. Also `eventsRepo.lockMatterShared`, `lockForWrite`.
+- `modules/events/hooks.ts` — `app.eventDeleteHooks` (`add`, `run`, `size`); `EventDeleteHook = (tx, eventId) => Promise<void | AfterCommit>`; `runAfterCommit(callbacks, onError)`. A hook touches only rows inside the transaction and returns a callback for anything outside the database; the route runs callbacks after COMMIT. Register in `onReady`, never in a plugin body: modules load in name order and `attachments` loads before `events`.
+- `modules/attachments/routes.ts` — `POST /events/:eventId/attachments` (multipart `file`), `GET /attachments/:attachmentId/download`, `DELETE /attachments/:attachmentId`; decorates `app.storage` and `app.uploadGate`, adds the `storage` health check and the event-delete hook. Multipart is registered in an encapsulated child only.
+- `modules/attachments/service.ts` — `storeUpload(deps, auth, eventId, file)`: pre-check without locks, then `store.put` **with no transaction open**, then one short transaction that re-checks the count and the quota under locks, inserts the row and the audit row. A refused transaction removes the object; a failed COMMIT keeps it and reports a possible orphan by id. Deletes (`deleteAttachment`, `deleteForEvent`, `deleteForClient`) remove rows in the transaction and objects after it.
+- `modules/attachments/upload-gate.ts` — `UPLOAD_LIMITS` (per practice: 4 active, 16 waiting, queue wait 30 s, body idle 20 s, body total 300 s, lease 420 s, `Retry-After` 5 s; code constants, not environment variables), `UploadGate.acquire`, `UploadInterrupted`. `receive.ts` — `receiveUploadGuarded(request, maxBytes, { signal, idleMs, totalMs })`, a body read that always settles.
+- `modules/attachments/storage/` — `ObjectStore { put, get, delete, status }`, `createObjectStore(env, injected?)`, drivers `S3ObjectStore`, `FsObjectStore`, `OffObjectStore`; `attachmentKey` and `KEY_PATTERN` (`p/<practice>/c/<client>/m/<matter>/<attachment>`); `StorageError` carries a fixed word and a `causeCode`, never a key or a file name. `rules.ts` — `detectType` (sniffed from bytes), `safeFileName`, `contentDisposition`, `sha256Hex`.
+- `modules/clients-write/` — `POST /clients`, `PATCH /clients/:clientId`, `GET /clients/duplicates` (one `view` audit row per call); `service.ts`: `buildNewClient`, `buildPatch`, `buildDuplicates`, `EDITABLE_FIELDS`, `tidyName`.
+- `modules/search/` — `GET /lookup`, one `view` audit row per call (meta: query length and counts, never the text). `repo.ts`: `MAX_CLIENTS` 5, `MAX_MATTERS` 6, `MAX_RECENT_CLIENTS` 4, `MAX_RECENT_MATTERS` 4, every statement with its own LIMIT. `text.ts`: `assertSingleLineText(fields)` (400 before any database call for control characters and lone surrogates; also used by `clients-write`), `searchQuery`, `containsPattern` / `prefixPattern` (escape `!`), `normalizedSql` (a `translate` table, not `lower()`: the test database runs under ctype `C`).
+- `modules/matters-write/` — `GET /matters/next-code`, `POST /matters`, `PATCH /matters/:matterId`, `POST …/archive`, `POST …/reopen`, `PUT …/anchor-dates`; `writes.ts`: `openMatter`, `updateMatter`, `archiveMatter`, `reopenMatter`, `setAnchorDates`, `nextCode`, `toMatter`. Matter code counter: `mattersWriteRepo.allocateSeq` is one upsert on `matter_counters` whose row stays locked to the end of the transaction (a rolled-back open returns its number); `peekSeq` reserves nothing.
+- **Lock order for every write on a matter: matter row → chain row → step rows, never the reverse.** Content writes take the matter `for share` (`eventsRepo.lockMatterShared`, `actions/writes.ts` `activeMatterShared`); edit, archive, reopen and named dates take it `for update` (`mattersWriteRepo.lockForUpdate`).
+- `modules/actions/writes.ts` — `createStep`, `updateStep`, `deleteStep`, `replaceChainSteps` (`PUT /matters/:matterId/chains/:chainId/steps`, 409 `chain.stale` when the version differs), `activePerson`. `service.ts`: `planChainReplace`, `buildStepPatch`, `STEP_PROBLEMS`. `repo.ts`: `setStatus` is the one path for complete, reopen and the composer's "mark done"; it locks the chain before the step and raises the chain version only when the step really changed. `chainsRepo.lockById | lockForMatter | lockForWrite | bumpVersion`.
+- Read models (T-31): `matters/repo.ts` `chainLengthSql`; register order, `dueCounts` and `businessDate` in `matters/service.ts` (also home of `ClientMatterRow`); client card order and `leadName` in `clients/service.ts`; ready-screen names in `practice/`.
+- `lib/safe-error.ts` — `safeError(value)`, `safeErrorWithWithheld`, `isSafeError`. **What may reach a log line:** the error class, a stable code (SQLSTATE, Node or problem code), pg object names (constraint, table, column), strict V8 stack frames, zod issue paths and codes, and the message only of our own classes (`AppError`, `AuditEntryError`, `ConfigError`, `SeedRefusedError`). Never SQL, bound parameters, pg `detail`, a library's message, a file name or a storage key.
+- `plugins/logging.ts` — a pino `logMethod` hook rewrites every error handed to any log call (`sanitiseLogArgs`), serialisers and `REDACT_PATHS` are the second net; `fatalRecord` and `installProcessHandlers` cover startup, unhandled rejections and `db/migrate.ts`. `plugins/log-calls.test.ts` scans `apps/api/src` and fails on `err.message`, `${err}` or `String(err)` in a log call.
+- `seed/steps/60-attachments.ts` — the 10 prototype files, stored through the configured driver (`fixtures/placeholder-files.ts`, `data/uploads.ts`); stores nothing with `STORAGE_DRIVER=off`; removes what it wrote if a later put or insert fails.
+
+### packages/shared (contract owner T-31)
+- Added fields: `StepSummary.chainPosition` and `chainLength`; `TodayAction.chainLength`; `RegisterResponse.businessDate` and `dueCounts`; `RegisterLine.lastEventKind`, `lastEventAuthorName`, `lastEventAuthorInitials`; `ClientCardResponse.businessDate`; `ClientMatterSummary.leadName`; `LookupResponse.businessDate`; `PracticeSummaryResponse.counts.activeMatters` and `archivedMatters`, `categoryNames`, `templateNames`; `PROBLEM_CODES.actionDone` and `timeDayLimit`. `OpenMatterRequest` accepts and ignores `steps` (the one exception to its strict schema).
+- `domain/text.ts` — the Greek-first name order: `compareNamesGreekFirst`, `nameSortKey`, `compareNameKeys`, `sortByNameGreekFirst(items)` (Greek, then Latin, then the rest; ties by id), `compareCodePoints`. Independent of database collation; the SQL twin is `search/text.ts` `scriptRankSql`.
+
+### apps/web
+- Routes added under `app/(app)`: `clients/new` (`?name=`), `matters/new` (`?clientId=`); `today` now reads `?log=1` (opens the matter picker). No new entry in `nav.ts`.
+- `lib/people.ts` — `usePeopleList({ enabled, staleTime, select })` and `PEOPLE_LIST_KEY`; the only reader of `GET /people`, caches the raw answer (`packages/repo-checks/test/people-query.test.ts` enforces it).
+- `features/composer/` — `Composer`, `MatterPicker` (active matters of `GET /register`, filtered in the browser), `EntryFields`, `EntryUploads`; `form.ts` (`checkEntry`, `buildCreateRequest`, `buildUpdateRequest`, `refuseFile`, `FILE_ACCEPT`), `mutations.ts` (`useCreateEvent`, `useUpdateEvent`, `useDeleteEvent`), `invalidate.ts` `invalidateAfterEventWrite(queryClient, matterId)`.
+- `features/composer/drafts.ts` + `owner.ts` — in-memory drafts (`matterDraftKey`, `todayDraftKey`, `editDraftKey`) bound to the signed-in person: `watchPerson` and `OwnerWatch` empty the stores when the person in the `["me"]` cache changes or disappears. Nothing goes to localStorage or sessionStorage (notes can be privileged).
+- `features/composer/outcome.ts` — the unknown-outcome flow: a save with no answer or a 5xx (`isUnknownOutcome`) is never resent blindly; `findSavedCopy` matches by entry ids read before the save. `unloadGuard.ts` `holdUnloadGuard(holder, hold)` is the one `beforeunload` listener. `uploads.ts` `UploadStore`: one request per file after the entry exists, failed files stay with a retry, items belong to the person who chose them.
+- `features/matter/timeline/` — `ComposerBar`, `EntryEditForm` (PATCH in place), `DeleteEntryDialog`, entry actions in `TimelineEntry`.
+- `features/today/log/` — `useTodayLogState`, `TodayLogProvider`, `LogBar`, `PenButton`; the state lives in `TodayScreen`, which keeps the last answer on screen when a refetch fails, so an open composer is not torn down.
+- `features/new-matter/` — `NewMatterScreen`, `Preview` (shared `instantiateTemplate` on the API's business date), `model.ts`, `queries.ts` (`useCategories`, `useTemplates`, `useClientList`, `useNextCode`).
+- `features/matter/steps/` — `StepEditor`, `AddStepForm`, `StepDateField`, `useUnsavedGuard`; `draft.ts` (`draftFromChain`, `requestOf`, `isDraftDirty`); `stale.ts` (`diffStale`, `rebaseOnLive`, `withoutVanishedSteps`) merges the user's own edits onto the live chain after a 409, and `StalePanel` names every removal and overwrite before saving the list as it is. `mutations.ts`: `useReplaceChain`, `useAddStandaloneStep`, `refreshEverything`, `storeMatterPage`.
+- `features/matter/header/` (`EditMatterDialog`, `ArchiveDialog`, mutations) and `sidebar/` (`NamedDates`, `useSetAnchorDates`, `changedStepDates`): every answer is the whole matter page.
+- `features/lookup/` — `LookupPalette`, `items.ts`, `useLookupShortcuts` (`/`, Ctrl+K, Cmd+K), `queries.ts` (`fetchLookup(q, signal)`, `LOOKUP_DEBOUNCE_MS` 250). **Request discipline: every lookup is an audit row.** No request while closed, "recent" once on opening, one request per distinct string, unwanted requests aborted. It calls `fetch` itself because the api-client has no abort option.
+- `features/new-client/` — `NewClientScreen`, `ClientFields`, `DuplicateHint`, `form.ts`, `useDuplicates` (300 ms, from 4 normalised characters, once per name: the route is audited), `mutations.ts` (`useCreateClient`, `useUpdateClient`, `refreshAfterClientWrite`). A create is never repeated automatically.
+- `features/client/edit/EditClientDialog.tsx` — sends only changed fields, `null` clears an optional one.
+- `components/shell/entry/` — `LookupHost` (owns the one palette, `useLookupControl`), `HeaderEntries` (`LookupButton`, `NewEntryLink`, `NEW_ENTRY_HREF = "/today?log=1"`).
+
+### Tests
+- `apps/api/test/ac/` (wave 2): `events-write`, `attachments`, `actions-write`, `matters-write`, `lookup-clients`, `register-order`, `audit-writes`, `logs-privacy`, `seed-attachments` (all `.int.test.ts`). Helpers in `test/helpers/ac/`: `wave2.ts` (`seededWorld`, `officeWorld`, `call`, `postMultipart`, `problemOf`, SQL fixtures), `files.ts` (real bytes per file type, `multipartUpload`), `store.ts` (`MemoryStore`, passed as `createTestApp({ storage })`).
+- `apps/web/test/ac/` (wave 2): `composer`, `lookup`, `new-client`, `new-matter`, `step-editing`, `amendment`. Fixtures: `demo-api-w2.ts` (`installDemoApiW2`, `watchRequests`), `route-w2.tsx` (`renderRouteW2`, optional shared QueryClient), `w2-dom.ts` (`usePinnedBrowserClock`, pinned to 2031 so nothing may read the browser clock).
+- `packages/shared/test/ac/wave2-contract.test.ts`; `e2e/tests/wave2-screens.spec.ts` (long practice name, 390 px, axe, the three seconds of the lookup; read-only on the seed).
+
+### Traps for wave 3
+- React Query: one key, one cached shape; cache the raw answer and pick with `select`. Keys: `PEOPLE_LIST_KEY` `["people","list"]` (only from `lib/people.ts`), `["clients","list"]`, `["clients","duplicates", name]`, `["client", id]`, `["matter", id]`, `["timeline", id]`, `["register", groupBy, categoryId]`, `["today", scope]`, `["lookup", q]`, `["categories","list"]`, `["templates","list"]`, `["matters","next-code"]`, `["me"]`. A second shape under an existing key crashed the matter page in wave 1.
+- No Greek letter in any `.tsx` under `apps/web/src`, comments included; text lives in `apps/web/messages/el`. New problem codes need a text in `errors.json`.
+- Chain version: any change to a chain step raises it (chain replace, a single-step edit, complete, reopen, named dates that move a step), so a draft made before answers 409 `chain.stale`. New writes on chain steps must lock the chain and call `chainsRepo.bumpVersion`.
+- Audited reads (`/lookup`, `/clients/duplicates`, `/today`, detail pages) cost an audit row per request: debounce, cache per key, abort. The matter page and `NewMatterScreen` still take the business date from `GET /today` (`useBusinessDate`).
+- Never call storage inside a database transaction; never log an error by its message (`request.log.error({ err })` only).
+- Module-local problem codes (`EVENT_PROBLEMS`, `STEP_PROBLEMS`, `MATTER_PROBLEMS`, `UPLOAD_CONFLICT`) are not in `PROBLEM_CODES`.
+- Worktrees: check `git log -1` first. At the time of writing `origin/main` stops at the tests-first commit d4442ae, 57 commits behind local `main`; a worktree cut from it has no wave 2 code.
+- Red proof: automatic targeting only sees files changed since `wave start`. A tests-first set committed before that needs `--red-proof --all` or `--files`.
