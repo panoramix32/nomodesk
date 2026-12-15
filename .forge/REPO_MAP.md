@@ -9,15 +9,15 @@
 - `.github/workflows/` — CI, release, deploy, visual baselines (Forge scaffold; CI mode is off)
 
 ## apps/api — Fastify API (`@nomodesk/api`)
-- `apps/api/drizzle/` — SQL migrations and drizzle journal; one initial migration for the whole v1 schema [T-2]
+- `apps/api/drizzle/` — SQL migrations and drizzle journal; one initial migration for the whole v1 schema [T-2]; `0001` in wave 3: link order column, chain and matter integrity, the only follow-up migration of v1 [T-34]
 - `apps/api/src/app.ts`, `server.ts` — `buildApp()` factory and the listening entrypoint [T-5]
 - `apps/api/src/config/` — zod environment schema, production refusals [T-5]
 - `apps/api/src/plugins/` — helmet, CORS, Origin check, body limit, rate limit, error handler, default-deny auth hook, swagger, jobs (pg-boss), health registry [T-5]; `logging.ts` passes every logged error through `lib/safe-error.ts` [wave 2 fix]
 - `apps/api/src/lib/` — clock, problem and AppError, `defineRoute`, audit recorder interface, pagination helpers [T-5]; `safe-error.ts`, the only shape in which an error reaches a log line [wave 2 fix]
 - `apps/api/src/db/` — `client.ts` (pool, `withTransaction`) [T-5]; `schema/` Drizzle tables including `calendar_feeds`, `migrate.ts` [T-2]
 - `apps/api/src/migrate.ts`, `seed.ts` — CLI entrypoints built to `dist/migrate.js`, `dist/seed.js` [T-2, T-10]
-- `apps/api/src/cli/` — operator commands (`set-password`) [T-6]
-- `apps/api/src/modules/system/` — `/health`, `/config` [T-5]
+- `apps/api/src/cli/` — operator commands (`set-password`) [T-6]; `storage-check`, the object-store round trip of the production smoke run [T-29]
+- `apps/api/src/modules/system/` — `/health`, `/config` [T-5]; `/business-date`, not recorded in the audit log [T-35]
 - `apps/api/src/modules/auth/` — Better Auth behind a six-path allow-list, session resolver (12 h idle, 7 days absolute), `/me`, `AuthAdmin`, cleanup job [T-6]
 - `apps/api/src/modules/mail/` — mailer, capturing transport, Greek templates in `templates/el/` [T-6]
 - `apps/api/src/modules/audit/` — Postgres recorder, `GET /audit`, retention job [T-7]
@@ -42,16 +42,17 @@
 - `apps/api/test/ac/` — tests-first files with AC ids (`*.test.ts` unit, `*.int.test.ts` integration); test-engineer only
 
 ## apps/web — Next.js standalone (`@nomodesk/web`)
-- `apps/web/messages/el/` — one JSON file per namespace: common, errors, auth, account, today, register, client, matter, timeline, steps, composer, lookup, newClient, newMatter, calendar, finance, settings, privacy, legal [T-4 creates all; feature cards fill their own]
+- `apps/web/messages/el/` — one JSON file per namespace: common, errors, auth, account, today, register, client, matter, timeline, steps, composer, lookup, newClient, newMatter, calendar, finance, settings, privacy, legal [T-4 creates all; feature cards fill their own]; wave 3 adds ical, settingsTemplates and settingsUsers, created empty and registered in `src/i18n/messages.ts` by the orchestrator before the wave [filled by T-37, T-39, T-38]
 - `apps/web/src/app/` — root layout, `not-found.tsx`, `error.tsx`, `global-error.tsx`, `healthz/route.ts` (web liveness, 200 without a session) [T-4]
-- `apps/web/src/app/(public)/` — `signin`, `forgot-password`, `reset-password` [T-11]; `legal/terms`, `legal/privacy`, `legal/cookies` [T-28]
+- `apps/web/src/app/(public)/` — `signin`, `forgot-password`, `reset-password` [T-11]; `legal/terms`, `legal/privacy`, `legal/cookies` and the footer links in `layout.tsx` [T-40]
 - `apps/web/src/app/(app)/` — signed-in layout with `AuthGate` and `AppShell` [T-4]
 - `apps/web/src/app/(app)/ready/`, `account/` — first-login screen, account page [T-11]
 - `apps/web/src/app/(app)/today/` — Σήμερα [T-12; composer mounting T-19]
 - `apps/web/src/app/(app)/register/` — Φάκελοι [T-13]
 - `apps/web/src/app/(app)/clients/` — `[clientId]` client card [T-13]; `new` [T-20]
 - `apps/web/src/app/(app)/matters/` — `[matterId]` matter page [T-14]; `new` [T-21]
-- `apps/web/src/app/(app)/calendar/`, `finance/`, `settings/` — wave 3 screens [T-25, T-26, T-27]
+- `apps/web/src/app/(app)/calendar/`, `finance/` — wave 3 screens [T-25, T-26]
+- `apps/web/src/app/(app)/settings/` — Ευρετήριο as four routes under one layout: `layout.tsx` with the sub-navigation, `page.tsx` (redirect) and `categories/` [T-27]; `templates/` [T-39]; `users/` and `audit/` [T-38]
 - `apps/web/src/components/ui/` — primitives from the tokens: Button, Field, inputs, ToggleGroup, SectionHead, Ledger, Notice, EmptyState, ErrorState, Skeleton, Dialog, Kbd, WhoBadge [T-4]
 - `apps/web/src/components/shell/` — AppShell, header navigation, toast and live region [T-4]; account menu, mobile menu, demo notice [T-11]; practice name beside the mark in `AppShell` [T-32]; lookup trigger, "Νέα εγγραφή" link in `HeaderEnd` and `entry/` [T-20]
 - `apps/web/src/features/auth/`, `account/` — sign-in, recovery, change password [T-11]; my-data download [T-28]
@@ -61,7 +62,8 @@
 - `apps/web/src/features/composer/` — `Composer`, `MatterPicker`, uploads with retry [T-19]
 - `apps/web/src/features/lookup/`, `new-client/` — palette and shortcuts, new-client form [T-20]
 - `apps/web/src/features/new-matter/` — category index, template choice, live preview [T-21]
-- `apps/web/src/features/calendar/`, `finance/`, `settings/`, `privacy/` — wave 3 features; `calendar/` also holds the iCal subscription panel [T-25, T-26, T-27, T-28]
+- `apps/web/src/features/calendar/`, `finance/`, `privacy/` — wave 3 features [T-25, T-26, T-28]; `ical/` — the iCal subscription panel `IcalPanel`, mounted by the calendar page [T-37]; `legal/` [T-40]
+- `apps/web/src/features/settings/` — `shell/` (`useIsAdmin`) and `categories/` [T-27]; `templates/` [T-39]; `users/` and `audit/` [T-38]
 - `apps/web/src/lib/` — `api` client instance, `usePublicConfig` (demo and mail flags from `GET /config`), query client, keyboard helpers [T-4]; `people.ts`, the one module that owns the people list query [T-32]
 - `apps/web/src/i18n/` — next-intl request config and the namespace index [T-4]
 - `apps/web/src/proxy.ts` — nonce CSP (Next 16 renamed middleware.ts to proxy.ts); the policy itself is the pure function in `src/lib/csp.ts` [T-4]
@@ -70,7 +72,7 @@
 - `apps/web/test/ac/`, `test/fixtures/` — tests-first component tests with AC ids and the mocked API, route renderer and DOM helpers they share; test-engineer only
 
 ## packages
-- `packages/shared/src/` — zod schemas per domain (`common`, `auth`, `people`, `taxonomy`, `clients`, `matters`, `actions`, `events`, `attachments`, `search`, `calendar`, `finance`, `admin`, `audit`, `privacy`, `problem`), `routes.ts` route table, `index.ts` [T-3; contract owner per wave: T-8, T-31, T-23]
+- `packages/shared/src/` — zod schemas per domain (`common`, `auth`, `people`, `taxonomy`, `clients`, `matters`, `actions`, `events`, `attachments`, `search`, `calendar`, `finance`, `admin`, `audit`, `privacy`, `problem`), `routes.ts` route table, `index.ts` [T-3; contract owner per wave: T-8, T-31, T-33]
 - `packages/shared/src/domain/` — pure rules: dates and working days, template instantiation, step moves, Greek normalisation, matter codes, money, formatters, links [T-3]
 - `packages/shared/test/ac/` — tests-first unit tests; test-engineer only
 - `packages/api-client/src/` — typed fetch client derived from the route table, `ApiError`, auth wrappers, upload and download helpers [T-3]
@@ -84,10 +86,11 @@
 - `e2e/regression/` — visual baselines and golden responses, added after the user accepts the screens
 - `e2e/lighthouse.mjs` — `runLighthouse`, used by the Lighthouse acceptance test and by the gate step, auditing `/signin` [T-11]
 
-## Infrastructure (Forge scaffold, completed by T-29)
+## Infrastructure (Forge scaffold, completed by T-29; documents by T-42)
 - `docker/` — Dockerfiles for api and web, Caddyfile, compose files for dev, test, prod and smoke, Garage config
 - `deploy/` — deploy, backup, restore, restore drill, smoke, storage init, `.env.example` for the server
-- `docs/` — deployment notes (same-site domains, storage profile, seed), pre-production checklist, DPA template, subprocessor list [T-29]
+- `docs/` — deployment notes (same-site domains, storage profile, seed), pre-production checklist, DPA template, subprocessor list [T-42]
+- `.nvmrc` — Node 24, with `engines` `>=24` in the root `package.json` [T-29; merged only once the build machine runs Node 24]
 
 ## Built in wave 1 (actual, 15 Dec 2026)
 - `apps/api/src/modules/auth/` — routes (six allow-listed `/auth` paths), `better-auth.ts`, `session.ts` + `lifetime.ts` (7-day cap, `sessionGate`), `keyed-lock.ts` (sign-in attempts serialised per email+IP), `admin.ts` (`createAuthAdmin`), `tokens.ts`. `modules/mail/` mailer + `templates/el`. `src/cli/set-password.ts`.
@@ -152,8 +155,9 @@
 - React Query: one key, one cached shape; cache the raw answer and pick with `select`. Keys: `PEOPLE_LIST_KEY` `["people","list"]` (only from `lib/people.ts`), `["clients","list"]`, `["clients","duplicates", name]`, `["client", id]`, `["matter", id]`, `["timeline", id]`, `["register", groupBy, categoryId]`, `["today", scope]`, `["lookup", q]`, `["categories","list"]`, `["templates","list"]`, `["matters","next-code"]`, `["me"]`. A second shape under an existing key crashed the matter page in wave 1.
 - No Greek letter in any `.tsx` under `apps/web/src`, comments included; text lives in `apps/web/messages/el`. New problem codes need a text in `errors.json`.
 - Chain version: any change to a chain step raises it (chain replace, a single-step edit, complete, reopen, named dates that move a step), so a draft made before answers 409 `chain.stale`. New writes on chain steps must lock the chain and call `chainsRepo.bumpVersion`.
-- Audited reads (`/lookup`, `/clients/duplicates`, `/today`, detail pages) cost an audit row per request: debounce, cache per key, abort. The matter page and `NewMatterScreen` still take the business date from `GET /today` (`useBusinessDate`).
+- Audited reads (`/lookup`, `/clients/duplicates`, `/today`, detail pages) cost an audit row per request: debounce, cache per key, abort. The matter page and `NewMatterScreen` still take the business date from `GET /today` (`useBusinessDate`); wave 3 moves the hook to `GET /business-date` (T-35 route, T-41 hook), and the frozen AC-UX-5 test then needs an approved edit.
 - Never call storage inside a database transaction; never log an error by its message (`request.log.error({ err })` only).
-- Module-local problem codes (`EVENT_PROBLEMS`, `STEP_PROBLEMS`, `MATTER_PROBLEMS`, `UPLOAD_CONFLICT`) are not in `PROBLEM_CODES`.
+- Module-local problem codes (`EVENT_PROBLEMS`, `STEP_PROBLEMS`, `MATTER_PROBLEMS`, `UPLOAD_CONFLICT`) are not in `PROBLEM_CODES` yet: T-33 adds the 12 codes, T-34 and T-35 delete the module constants.
+- Wave 3 ownership: `packages/shared` and `packages/api-client` belong to T-33 only; `apps/api/drizzle` and `db/schema` to T-34; `modules/attachments`, `matters`, `matters-write`, `search`, `clients-write`, `system` to T-35; `modules/events`, `actions` and `seed` to T-34; `apps/api/src/config` to T-29. A card that needs a change there reports it.
 - Worktrees: check `git log -1` first. At the time of writing `origin/main` stops at the tests-first commit d4442ae, 57 commits behind local `main`; a worktree cut from it has no wave 2 code.
 - Red proof: automatic targeting only sees files changed since `wave start`. A tests-first set committed before that needs `--red-proof --all` or `--files`.

@@ -1257,7 +1257,7 @@
       "produces": [
         "implementations of `routes.eventCreate`, `routes.eventUpdate`, `routes.eventDelete`",
         "`eventsService.deleteEvent(tx, auth: AuthContext, eventId: string, hooks: { beforeDelete?: (tx, eventId: string) => Promise<void> })`",
-        "`app.eventDeleteHooks.add(fn: (tx, eventId: string) => Promise<void>)` so the attachments module can remove objects without this card importing it"
+        "`app.eventDeleteHooks.add(hook: EventDeleteHook)` with the types `EventDeleteHook` (`(tx: Tx, eventId: string) => Promise<void | AfterCommit>`) and `AfterCommit` (`() => Promise<void>`) in apps/api/src/modules/events/hooks.ts, so the attachments module can remove objects without this card importing it: a hook touches only rows inside the transaction and may return a callback that the route runs after COMMIT (as built; ruling 2026-12-15T05:58:17.764Z)"
       ],
       "consumes": [
         "`actionsRepo.create…` from T-9",
@@ -1328,7 +1328,7 @@
       "produces": [
         "`ObjectStore` `{ put(key: string, body: Buffer, contentType: string): Promise<void>; get(key: string): Promise<Readable>; delete(key: string): Promise<void>; status(): Promise<\"ok\" | \"off\" | \"error\"> }` on `app.storage` (apps/api/src/modules/attachments/storage/)",
         "implementations of `routes.attachmentUpload`, `routes.attachmentDownload`, `routes.attachmentDelete`",
-        "`attachmentsService.deleteForEvent(tx, eventId: string)`, registered on `app.eventDeleteHooks`, and `attachmentsService.deleteForClient(tx, practiceId: string, clientId: string): Promise<number>`",
+        "`attachmentsService.deleteForEvent(tx, eventId: string)`, registered on `app.eventDeleteHooks`, and `attachmentsService.deleteForClient(tx, practiceId: string, clientId: string, deps: { store: ObjectStore; onOrphan: OrphanReporter }): Promise<{ count: number; afterCommit: AfterCommit }>`; both remove rows inside the transaction and stored objects only after COMMIT (as built; ruling 2026-12-15T06:25:49.371Z)",
         "`attachmentsRepo.listForClient(db, practiceId: string, clientId: string): Promise<AttachmentRow[]>`"
       ],
       "consumes": [
@@ -1695,12 +1695,154 @@
     ]
   },
   {
+    "id": "T-33",
+    "title": "Wave 3 contract: problem codes, free-text rule, one legal-date function, business date, lookup client step",
+    "wave": 3,
+    "agent": "api-builder",
+    "size": "M",
+    "risk": "high",
+    "scope": [
+      "packages/shared/src/**",
+      "packages/api-client/src/**"
+    ],
+    "acs": [
+      "AC-CONTRACT-4",
+      "AC-DOM-15",
+      "AC-LIM-2",
+      "AC-LIM-3"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-31"
+    ],
+    "interfaces": {
+      "produces": [
+        "`PROBLEM_CODES.chainStepUnknown` = `\"chain.step-unknown\"`, `PROBLEM_CODES.chainStepDuplicate` = `\"chain.step-duplicate\"`, `PROBLEM_CODES.chainStepDone` = `\"chain.step-done\"`, `PROBLEM_CODES.personUnknown` = `\"person.unknown\"`, `PROBLEM_CODES.personNotUser` = `\"person.not-user\"`, `PROBLEM_CODES.matterLeadRequired` = `\"matter.lead-required\"`, `PROBLEM_CODES.categoryArchived` = `\"category.archived\"`, `PROBLEM_CODES.templateArchived` = `\"template.archived\"`, `PROBLEM_CODES.templateCategoryMismatch` = `\"template.category-mismatch\"`, `PROBLEM_CODES.eventStepOtherMatter` = `\"event.step-other-matter\"`, `PROBLEM_CODES.eventQuickConflict` = `\"event.quick-conflict\"`, `PROBLEM_CODES.uploadConflict` = `\"upload.conflict\"` in packages/shared/src/problem.ts: the 12 codes that waves 1 and 2 answered from module-local constants, unchanged in value",
+        "`dueFromAnchor` with the signature `(step: { offsetValue: number | null; offsetUnit: \"days\" | \"months\" | null; isDeadline: boolean }, base: string | null) => string | null` in packages/shared/src/domain/templates.ts: base plus offset, months clamped to the end of the month, an ordinary step rolled from Saturday or Sunday to Monday, a deadline step never rolled, null for a null base, value or unit; `instantiateTemplate` computes every due date through it",
+        "`textFault` with the signature `(text: string, options: { multiline: boolean }) => \"control-character\" | \"encoding\" | null` in packages/shared/src/domain/text.ts, applied by every free-text field of every request body and query schema (a text with a length limit of SPEC §5.2; ids, dates, times, enumerations, email, ΑΦΜ and passwords are judged by their own format); multi-line only for the event note, the step \"Πώς\" note and the invoice note",
+        "`routes.businessDate` (`GET /business-date`, auth `user`, no params, query or body) in packages/shared/src/routes.ts and `BusinessDateResponse` (`{ businessDate: IsoDate }`) in packages/shared/src/common.ts",
+        "`LookupClient.nextStep` (`StepSummary | null`, required) in packages/shared/src/search.ts: the schema only, the value is filled by T-35"
+      ],
+      "consumes": [
+        "`rollToWorkingDay(date: string): string` from T-3",
+        "`addOffset(base: string, value: number, unit: \"days\" | \"months\"): string` from T-3",
+        "`instantiateTemplate(template: Template, input: { openedOn: string; leadPersonId: string; anchorDates: Record<string, string | null> }): InstantiatedStep[]` from T-3",
+        "`PROBLEM_CODES.actionDone` from T-31"
+      ]
+    },
+    "reviewFocus": [
+      "a multi-line note of 10 000 characters with Greek text, tabs, `\\r\\n` line breaks and an emoji (a surrogate pair) is accepted; the check is one pass over the text with no regular expression that backtracks",
+      "optional and nullable text fields: `null` and an absent key pass, and an empty string is judged by the field's own minimum, not by the new rule; the query schemas (`LookupQuery.q`, `ClientDuplicatesQuery.name`) refuse a control character with 400 before any database call",
+      "month arithmetic at the edges: 31/01 plus 1 month, 29/02 plus 12 months, 31/08 plus 6 months; a Saturday or Sunday result is rolled for an ordinary step and never for a deadline step; `instantiateTemplate` and `dueFromAnchor` cannot disagree because one calls the other"
+    ]
+  },
+  {
+    "id": "T-34",
+    "title": "Migration 0001 and entry links: link order column, chain and matter integrity, shared codes in events and steps",
+    "wave": 3,
+    "agent": "api-builder",
+    "size": "M",
+    "risk": "high",
+    "scope": [
+      "apps/api/drizzle/**",
+      "apps/api/src/db/schema/**",
+      "apps/api/src/modules/events/**",
+      "apps/api/src/modules/actions/**",
+      "apps/api/src/seed/**"
+    ],
+    "acs": [
+      "AC-DATA-3",
+      "AC-LINK-3",
+      "AC-CONTRACT-6"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-33",
+      "T-15",
+      "T-18"
+    ],
+    "interfaces": {
+      "produces": [
+        "migration `apps/api/drizzle/0001_*.sql` (one file, forward-only): `event_links.position` (`integer not null default 0`, backfilled per entry in id order), unique `(id, matter_id)` on the chains table, foreign key `actions(chain_id, matter_id)` to `chains(id, matter_id)` with `on delete cascade`",
+        "`eventLinks.position` and the composite reference in the Drizzle schema (apps/api/src/db/schema/events.ts and matters.ts)",
+        "links of an entry stored and read in `position` order by the events module; a `PATCH /events/:eventId` with `links` replaces the list in the order sent, and a `PATCH` without `links` leaves it alone"
+      ],
+      "consumes": [
+        "`eventLinks` from T-2",
+        "`chains` from T-2",
+        "`actions` from T-2",
+        "`PROBLEM_CODES.chainStepUnknown` from T-33",
+        "`PROBLEM_CODES.eventStepOtherMatter` from T-33",
+        "`AuditRecorder` from T-5",
+        "`EventLinkInput` from T-3"
+      ]
+    },
+    "reviewFocus": [
+      "a PATCH with the same links in another order writes the new positions and one audit row; a PATCH with 10 links succeeds and one with 11 answers 400 and leaves the stored list as it was; two PATCH requests on one entry at the same moment leave one complete list, never a mix (the entry row is locked first)",
+      "deleting a matter, a chain or a client still cascades through the composite key without an error; `PUT …/steps`, complete, reopen and the composer's \"mark this step done\" behave as before on PostgreSQL 16 and 17",
+      "an entry without links and a database without any link migrate cleanly; running the migrator a second time changes nothing"
+    ]
+  },
+  {
+    "id": "T-35",
+    "title": "Business-date route, matter scope by ids, lookup client step, shared codes and one date function in matter writes and uploads",
+    "wave": 3,
+    "agent": "api-builder",
+    "size": "M",
+    "risk": "high",
+    "scope": [
+      "apps/api/src/modules/system/**",
+      "apps/api/src/modules/matters/**",
+      "apps/api/src/modules/matters-write/**",
+      "apps/api/src/modules/search/**",
+      "apps/api/src/modules/attachments/**",
+      "apps/api/src/modules/clients-write/**"
+    ],
+    "acs": [
+      "AC-DATE-1",
+      "AC-LOOKUP-10",
+      "AC-CONTRACT-6",
+      "AC-PERM-4"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-33",
+      "T-16",
+      "T-17",
+      "T-18",
+      "T-31"
+    ],
+    "interfaces": {
+      "produces": [
+        "the handler of `GET /business-date` (apps/api/src/modules/system/routes.ts): answers `app.clock.today()` as `businessDate` with `Cache-Control: no-store` and records no audit row",
+        "`MatterScope.matterIds` and `MatterScope.clientIds` (`string[] | undefined` each) in apps/api/src/modules/matters/repo.ts, honoured by the next-step query of the matters module; the copy of that query in the search module is deleted",
+        "the value of the next step on every lookup client in the answer of `GET /lookup`: the earliest dated open step among the client's active matters (due date, then matter code), or null"
+      ],
+      "consumes": [
+        "`routes.businessDate` from T-33",
+        "`LookupClient.nextStep` from T-33",
+        "`dueFromAnchor` from T-33",
+        "`textFault` from T-33",
+        "`PROBLEM_CODES.matterLeadRequired` from T-33",
+        "`PROBLEM_CODES.uploadConflict` from T-33",
+        "`Clock` from T-5",
+        "`toStepSummary` from T-31",
+        "`mattersRepo.nextSteps` from T-31"
+      ]
+    },
+    "reviewFocus": [
+      "every statement touched is scoped by `practice_id` on every join; a step of another practice or of an archived matter never becomes a client's next step, and an undated open step never does either",
+      "a client whose only open steps are undated, a client with no matter and a client with only archived matters each answer `nextStep: null`; two steps due on the same day resolve by matter code, the same on every run",
+      "`GET /business-date` just before and just after midnight in Athens answers the date of the business clock (the pinned date with `FIXED_NOW`), and neither the browser nor Caddy caches it"
+    ]
+  },
+  {
     "id": "T-22",
     "title": "Calendar and finance API",
     "wave": 3,
     "agent": "api-builder",
     "size": "M",
-    "risk": "normal",
+    "risk": "high",
     "scope": [
       "apps/api/src/modules/calendar/**",
       "apps/api/src/modules/finance/**"
@@ -1724,7 +1866,7 @@
     ],
     "interfaces": {
       "produces": [
-        "implementations of `routes.calendar`, `routes.financeStatement`, `routes.invoicesList`, `routes.invoiceRecord`, `routes.invoiceDelete`, `routes.paymentRecord`, `routes.paymentDelete`",
+        "handlers of the route keys calendar, financeStatement, invoicesList, invoiceRecord, invoiceDelete, paymentRecord and paymentDelete (SPEC §5)",
         "`financeRepo.listForClient(db, practiceId: string, clientId: string): Promise<{ invoices: InvoiceRow[]; payments: PaymentRow[] }>` and `financeRepo.deleteForClient(tx, practiceId: string, clientId: string): Promise<number>`"
       ],
       "consumes": [
@@ -1757,9 +1899,7 @@
     "risk": "high",
     "scope": [
       "apps/api/src/modules/taxonomy/**",
-      "apps/api/src/modules/people/**",
-      "packages/shared/src/**",
-      "packages/api-client/src/**"
+      "apps/api/src/modules/people/**"
     ],
     "acs": [
       "AC-ADMIN-2",
@@ -1783,7 +1923,7 @@
     ],
     "interfaces": {
       "produces": [
-        "implementations of `routes.categoryCreate`, `routes.categoryUpdate`, `routes.templateCreate`, `routes.templateSave`, `routes.templateReview`, `routes.templateArchive`, `routes.usersList`, `routes.userInvite`, `routes.userUpdate`, `routes.userResendInvite`, `routes.externalCreate`, `routes.externalUpdate`",
+        "handlers of the route keys categoryCreate, categoryUpdate, templateCreate, templateSave, templateReview, templateArchive, usersList, userInvite, userUpdate, userResendInvite, externalCreate and externalUpdate (SPEC §5)",
         "`peopleService.assertNotLastAdmin(tx, practiceId: string, personId: string): Promise<void>` (apps/api/src/modules/people/service.ts): locks the admin rows and throws 409 `people.last-admin` when the change would leave no active admin; called by the user-update route of this card and by the user-removal route of T-24"
       ],
       "consumes": [
@@ -1809,7 +1949,59 @@
     "reviewFocus": [
       "two admins demoting each other at the same moment cannot leave the practice without an admin (row lock in `assertNotLastAdmin`)",
       "inviting an email that already belongs to a user, active or removed, answers 409 without revealing more; with mail disabled the answer is 201 with `inviteSent: false` and no mail is attempted",
-      "replacing a template's steps never touches matters already opened from it"
+      "replacing a template's steps never touches matters already opened from it",
+      "new admin handlers answer problem codes only through `PROBLEM_CODES` of `packages/shared` (`category.archived`, `template.archived`, `person.unknown`, `people.last-admin` and the rest): no module-local code constant and no string literal equal to one of the 12 codes of AC-CONTRACT-4 under `modules/taxonomy` or `modules/people`, or AC-CONTRACT-6, which T-34 and T-35 hold, turns red"
+    ]
+  },
+  {
+    "id": "T-30",
+    "title": "iCal feed API: token, feed, revocation",
+    "wave": 3,
+    "agent": "api-builder",
+    "size": "M",
+    "risk": "high",
+    "scope": [
+      "apps/api/src/modules/ical/**"
+    ],
+    "acs": [
+      "AC-ICAL-1",
+      "AC-ICAL-2",
+      "AC-ICAL-3",
+      "AC-ICAL-4",
+      "AC-ICAL-5",
+      "AC-ICAL-6",
+      "AC-PERM-4"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-5"
+    ],
+    "interfaces": {
+      "produces": [
+        "handlers of the route keys calendarFeedStatus, calendarFeedCreate, calendarFeedRevoke and calendarFeedIcs (SPEC §5)",
+        "`buildIcs(input: { events: IcsEvent[]; generatedAt: Date; webUrl: string }): string` (apps/api/src/modules/ical/ics.ts), a pure function"
+      ],
+      "consumes": [
+        "`calendarFeeds` from T-2",
+        "`actions` from T-2",
+        "`defineRoute…` from T-5",
+        "`AuthContext` from T-5",
+        "`AuditRecorder` from T-5",
+        "`Clock` from T-5",
+        "rate-limit helper `limit…` from T-5",
+        "`routes.calendarFeedStatus` from T-3",
+        "`routes.calendarFeedCreate` from T-3",
+        "`routes.calendarFeedRevoke` from T-3",
+        "`routes.calendarFeedIcs` from T-3",
+        "`matters` from T-2",
+        "`people` from T-2",
+        "`PUBLIC_WEB_URL` from T-5"
+      ]
+    },
+    "reviewFocus": [
+      "the token is generated with `crypto.randomBytes(32)`, compared only through its hash, returned once, and absent from logs, audit rows, error bodies and the response of the status route",
+      "a step title containing commas, semicolons, backslashes, line breaks or emoji produces a valid, correctly folded SUMMARY (folding counts octets, not characters, and never splits a UTF-8 sequence)",
+      "the 404 for a revoked token and for an unknown token are indistinguishable in body, headers and timing class; a feed with zero events is still a valid VCALENDAR"
     ]
   },
   {
@@ -1858,25 +2050,27 @@
       "T-7",
       "T-16",
       "T-22",
-      "T-23"
+      "T-23",
+      "T-34"
     ],
     "interfaces": {
       "produces": [
-        "implementations of `routes.clientExport`, `routes.clientDelete`, `routes.meExport`, `routes.userRemove`"
+        "handlers of the route keys clientExport, clientDelete, meExport and userRemove (SPEC §5)"
       ],
       "consumes": [
-        "`attachmentsService.deleteForClient…` from T-16",
-        "`attachmentsRepo.listForClient…` from T-16",
+        "`attachmentsService.deleteForClient(tx, practiceId: string, clientId: string, deps: { store: ObjectStore; onOrphan: OrphanReporter }): Promise<{ count: number; afterCommit: AfterCommit }>` from T-16",
+        "`attachmentsRepo.listForClient(db, practiceId: string, clientId: string): Promise<AttachmentRow[]>` from T-16",
         "`ObjectStore` from T-16",
-        "`financeRepo.listForClient…` from T-22",
-        "`financeRepo.deleteForClient…` from T-22",
-        "`auditRepo.listForClient…` from T-7",
-        "`auditRepo.listForActor…` from T-7",
+        "`AfterCommit` from T-15",
+        "`financeRepo.listForClient(db, practiceId: string, clientId: string): Promise<{ invoices: InvoiceRow[]; payments: PaymentRow[] }>` from T-22",
+        "`financeRepo.deleteForClient(tx, practiceId: string, clientId: string): Promise<number>` from T-22",
+        "`auditRepo.listForClient(db, practiceId: string, clientId: string): Promise<AuditRow[]>` from T-7",
+        "`auditRepo.listForActor(db, practiceId: string, personId: string): Promise<AuditRow[]>` from T-7",
         "`AuthAdmin` from T-6",
-        "`peopleService.assertNotLastAdmin…` from T-23",
-        "`clientsRepo.getById…` from T-8",
+        "`peopleService.assertNotLastAdmin(tx, practiceId: string, personId: string): Promise<void>` from T-23",
+        "`clientsRepo.getById(db, practiceId: string, clientId: string)` from T-8",
         "`calendarFeeds` from T-2",
-        "rate-limit helper `limit…` from T-5",
+        "rate-limit helper `limit(app, { key, max, windowMs })` from T-5",
         "`AuditRecorder` from T-5",
         "`routes.clientExport` from T-3",
         "`routes.clientDelete` from T-3",
@@ -1885,18 +2079,140 @@
       ]
     },
     "reviewFocus": [
-      "`DELETE /users/:personId` calls `assertNotLastAdmin` before anything is deleted, so the last admin cannot remove herself by this route either; deletion order for a client: rows in one transaction, objects after commit, a failed object delete is logged with the key and retried",
+      "`DELETE /users/:personId` calls `assertNotLastAdmin` before anything is deleted, so the last admin cannot remove herself by this route either; deletion order for a client: rows in one transaction, objects after COMMIT through `afterCommit`, a failed object removal reported by attachment id (never by key) and left as an orphan",
       "file names inside the ZIP are made unique and safe (two attachments named alike; names with slashes)",
       "the export of a client with no matters and no files is still a valid ZIP"
     ]
   },
   {
+    "id": "T-29",
+    "title": "Production wiring: environment, storage default and Garage check, Node 24, production smoke",
+    "wave": 3,
+    "agent": "api-builder",
+    "size": "L",
+    "risk": "high",
+    "scope": [
+      "docker/**",
+      "deploy/**",
+      ".github/**",
+      ".env.example",
+      "package.json",
+      ".nvmrc",
+      "apps/api/src/config/**",
+      "apps/api/src/cli/storage-check.ts"
+    ],
+    "acs": [
+      "AC-OPS-1",
+      "AC-OPS-3",
+      "AC-OPS-4",
+      "AC-OPS-5",
+      "AC-OPS-6"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-16"
+    ],
+    "interfaces": {
+      "produces": [
+        "`docker/compose.prod.yml` api environment complete for SPEC §17",
+        "`STORAGE_DRIVER` default in `loadConfig` (apps/api/src/config/env.ts): `s3` with `S3_ENDPOINT` set, otherwise `off`",
+        "`storage-check` CLI (apps/api/src/cli/storage-check.ts, built to `dist/cli/storage-check.js`): writes one object of 1 MB to the configured object store, reads it back, compares the bytes, deletes it and checks it is gone; exit code 0, or 1 with the failed step named",
+        "`.nvmrc` holding `24` and `engines.node` `>=24` in the root `package.json`"
+      ],
+      "consumes": [
+        "`app.config: Env` from T-5",
+        "CLI `apps/api/src/seed.ts` from T-10",
+        "CLI `apps/api/src/cli/set-password.ts` from T-6",
+        "`ObjectStore` from T-16"
+      ]
+    },
+    "reviewFocus": [
+      "`deploy/smoke-local.sh` boots from `.env.example` plus the secrets it generates, with storage on Garage and mail off; the placeholder-secret refusal is not bypassed and a failed `storage-check` fails the job",
+      "no secret value is written into any committed file; `SEED_USER_PASSWORD` is documented as set-then-remove; the runtime image contains `dist/seed.js`, the seed fixtures and `dist/cli/`",
+      "the Caddy log filter is verified against the pinned Caddy version's syntax and a sample request, not assumed"
+    ]
+  },
+  {
+    "id": "T-42",
+    "title": "Operations documents",
+    "wave": 3,
+    "agent": "api-builder",
+    "size": "S",
+    "risk": "normal",
+    "scope": [
+      "docs/**",
+      "README.md"
+    ],
+    "acs": [
+      "AC-OPS-7"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-29"
+    ],
+    "interfaces": {
+      "produces": [
+        "`docs/deploy.md`, `docs/pre-production-checklist.md`, `docs/dpa-template.md`, `docs/subprocessors.md`"
+      ],
+      "consumes": [
+        "`storage-check` CLI from T-29",
+        "CLI `apps/api/src/seed.ts` from T-10",
+        "CLI `apps/api/src/cli/set-password.ts` from T-6"
+      ]
+    },
+    "reviewFocus": [
+      "the documents agree with `deploy/.env.example` and `compose.prod.yml` variable by variable; a variable T-29 renamed is not left behind in the text",
+      "the DPA template and the subprocessor list name roles, not invented companies, and say what the controller must fill in",
+      "links between the documents and from the README resolve"
+    ]
+  },
+  {
+    "id": "T-37",
+    "title": "Web: iCal subscription panel",
+    "wave": 3,
+    "agent": "web-builder",
+    "size": "S",
+    "risk": "high",
+    "scope": [
+      "apps/web/src/features/ical/**",
+      "apps/web/messages/el/ical.json"
+    ],
+    "acs": [
+      "AC-ICAL-7",
+      "AC-A11Y-4"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-4",
+      "T-30"
+    ],
+    "interfaces": {
+      "produces": [
+        "`IcalPanel` (apps/web/src/features/ical/IcalPanel.tsx; a client component without props): the \"Συνδρομή iCal\" panel with create, show once, copy, `webcal://` link, regenerate and revoke"
+      ],
+      "consumes": [
+        "`Dialog` from T-4",
+        "`QueryBoundary` from T-4",
+        "`routes.calendarFeedStatus` from T-3",
+        "`routes.calendarFeedCreate` from T-3",
+        "`routes.calendarFeedRevoke` from T-3",
+        "`CalendarFeedStatus` from T-3",
+        "`CalendarFeedCreated` from T-3"
+      ]
+    },
+    "reviewFocus": [
+      "regenerating while the old URL is still shown replaces it and says that the old link stopped working; a failed create or revoke stays visible with a retry and never shows a stale URL",
+      "the `webcal://` link is built from the URL the API returned by replacing the scheme only; nothing else of the URL is parsed, stored or logged",
+      "the confirmation of \"Κατάργηση\" names what stops working (subscribed calendars), keeps focus inside and returns it to the button"
+    ]
+  },
+  {
     "id": "T-25",
-    "title": "Web: Ημερολόγιο (month and week) and the iCal subscription panel",
+    "title": "Web: Ημερολόγιο (month and week) and the navigation",
     "wave": 3,
     "agent": "web-builder",
     "size": "M",
-    "risk": "high",
+    "risk": "normal",
     "scope": [
       "apps/web/src/app/(app)/calendar/**",
       "apps/web/src/features/calendar/**",
@@ -1917,7 +2233,7 @@
     "deps": [],
     "dependsOn": [
       "T-12",
-      "T-30"
+      "T-37"
     ],
     "interfaces": {
       "produces": [
@@ -1925,20 +2241,17 @@
       ],
       "consumes": [
         "`StepRow` from T-12",
-        "`useQuickTime()…` from T-12",
+        "`useQuickTime(): UseMutationResult<QuickTimeResponse, ApiError, { actionId: string; minutes: 15 | 30 }>` from T-12",
         "`NAV_ITEMS` from T-4",
         "`QueryBoundary` from T-4",
         "`formatDateLong` from T-3",
         "`routes.calendar` from T-3",
-        "`routes.calendarFeedStatus` from T-3",
-        "`routes.calendarFeedCreate` from T-3",
-        "`routes.calendarFeedRevoke` from T-3",
-        "`Dialog` from T-4"
+        "`IcalPanel` from T-37"
       ]
     },
     "reviewFocus": [
       "arrow keys across a month edge load the neighbouring month and keep focus on the new day; months that span 6 weeks render complete",
-      "the feed URL lives only in component state: it is not written to the query cache, to storage or to the address bar, and it is gone after a reload",
+      "one request per visible range: moving the selection inside a loaded month sends nothing, and a failed range shows its error in place with a retry while the month already shown stays",
       "days with many steps show a count, not an overflowing list, and the text alternative carries the same information"
     ]
   },
@@ -1992,22 +2305,22 @@
   },
   {
     "id": "T-27",
-    "title": "Web: Ευρετήριο και ρυθμίσεις",
+    "title": "Web: Ευρετήριο frame with its navigation, Κατηγορίες",
     "wave": 3,
     "agent": "web-builder",
-    "size": "L",
+    "size": "M",
     "risk": "normal",
     "scope": [
-      "apps/web/src/app/(app)/settings/**",
-      "apps/web/src/features/settings/**",
+      "apps/web/src/app/(app)/settings/layout.tsx",
+      "apps/web/src/app/(app)/settings/page.tsx",
+      "apps/web/src/app/(app)/settings/categories/**",
+      "apps/web/src/features/settings/shell/**",
+      "apps/web/src/features/settings/categories/**",
       "apps/web/messages/el/settings.json"
     ],
     "acs": [
       "AC-ADMIN-1",
-      "AC-ADMIN-3",
-      "AC-ADMIN-7",
-      "AC-ADMIN-10",
-      "AC-ADMIN-11",
+      "AC-ADMIN-14",
       "AC-A11Y-4",
       "AC-RESP-3"
     ],
@@ -2017,62 +2330,140 @@
     ],
     "interfaces": {
       "produces": [
-        "route `/settings` with tabs `?tab=categories|templates|users|audit`"
+        "layout of `/settings/*` with the sub-navigation of Ευρετήριο (apps/web/src/app/(app)/settings/layout.tsx) and the redirect from `/settings` to `/settings/categories`",
+        "route `/settings/categories`",
+        "`useIsAdmin` (apps/web/src/features/settings/shell/useIsAdmin.ts): `() => boolean | undefined`, read from `useMe`, undefined while it is pending; the one admin check of the three settings cards"
       ],
       "consumes": [
-        "`useMe()…` from T-4",
+        "`useMe(): UseQueryResult<MeResponse>` from T-4",
         "`Dialog` from T-4",
-        "`Ledger` from T-4",
-        "`moveStep…` from T-3",
-        "`routes.categoriesList` from T-3",
-        "`routes.templatesList` from T-3",
+        "`QueryBoundary` from T-4",
         "`routes.categoryCreate` from T-3",
-        "`routes.categoryUpdate` from T-3",
-        "`routes.templateCreate` from T-3",
-        "`routes.templateSave` from T-3",
-        "`routes.templateReview` from T-3",
-        "`routes.templateArchive` from T-3",
-        "`routes.usersList` from T-3",
-        "`routes.userInvite` from T-3",
-        "`routes.userUpdate` from T-3",
-        "`routes.userResendInvite` from T-3",
-        "`routes.externalCreate` from T-3",
-        "`routes.externalUpdate` from T-3",
-        "`routes.peopleList` from T-3",
-        "`routes.auditList` from T-3",
-        "`routes.clientsList` from T-3"
+        "`routes.categoryUpdate` from T-3"
       ]
     },
     "reviewFocus": [
-      "after an invitation with mail disabled the dialog says that no email was sent and how the first password is set (SPEC §6); it does not pretend the invitation went out",
-      "the tablist uses `role=\"tab\"` with arrow keys and `aria-selected` only (the prototype also set `aria-pressed`, which is wrong)",
-      "editing a reviewed template warns that the review mark will be cleared"
+      "`GET /me` pending: no admin control flashes in and no section jumps once the role is known; a user demoted while the page is open gets 403 on save, shown in place, and the controls go after the refetch",
+      "archiving a category that still holds active matters is allowed and says what it means (hidden from pickers, kept on its matters); the duplicate-name error lands on the name field in Greek and keeps the typed value",
+      "at 390 px the sub-navigation scrolls inside its own container and the current section is visible without scrolling the page"
     ]
   },
   {
-    "id": "T-28",
-    "title": "Web: client data controls, my data, legal pages",
+    "id": "T-39",
+    "title": "Web: Ευρετήριο › Πρότυπα with the template editor and the review mark",
+    "wave": 3,
+    "agent": "web-builder",
+    "size": "M",
+    "risk": "normal",
+    "scope": [
+      "apps/web/src/app/(app)/settings/templates/**",
+      "apps/web/src/features/settings/templates/**",
+      "apps/web/messages/el/settingsTemplates.json"
+    ],
+    "acs": [
+      "AC-ADMIN-3",
+      "AC-ADMIN-1",
+      "AC-A11Y-4",
+      "AC-RESP-3"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-27"
+    ],
+    "interfaces": {
+      "produces": [
+        "route `/settings/templates`"
+      ],
+      "consumes": [
+        "`useIsAdmin` from T-27",
+        "`Dialog` from T-4",
+        "`QueryBoundary` from T-4",
+        "`usePeopleList` from T-32",
+        "`routes.templateCreate` from T-3",
+        "`routes.templateSave` from T-3",
+        "`routes.templateReview` from T-3",
+        "`routes.templateArchive` from T-3"
+      ]
+    },
+    "reviewFocus": [
+      "a template with 30 steps and 5 named dates is editable at 390 px without horizontal page scroll; the 31st step and the 6th named date are refused in the form before any request",
+      "reordering with the keyboard keeps focus on the moved step's control and announces the new position; removing a step moves focus to a neighbour, not to the top of the page",
+      "two admins saving the same template: the screen then shows what the API stored, never a mix of both drafts, and a failed save keeps the draft with its error until it is retried or dismissed"
+    ]
+  },
+  {
+    "id": "T-38",
+    "title": "Web: Ευρετήριο › Χρήστες και αμοιβές, εξωτερικοί συνεργάτες, Καταγραφή πρόσβασης",
     "wave": 3,
     "agent": "web-builder",
     "size": "M",
     "risk": "high",
     "scope": [
-      "apps/web/src/app/(public)/legal/**",
-      "apps/web/src/app/(public)/layout.tsx",
+      "apps/web/src/app/(app)/settings/users/**",
+      "apps/web/src/app/(app)/settings/audit/**",
+      "apps/web/src/features/settings/users/**",
+      "apps/web/src/features/settings/audit/**",
+      "apps/web/messages/el/settingsUsers.json"
+    ],
+    "acs": [
+      "AC-ADMIN-7",
+      "AC-ADMIN-10",
+      "AC-ADMIN-11",
+      "AC-ADMIN-1",
+      "AC-A11Y-4",
+      "AC-RESP-3"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-27",
+      "T-32"
+    ],
+    "interfaces": {
+      "produces": [
+        "routes `/settings/users` and `/settings/audit`"
+      ],
+      "consumes": [
+        "`useIsAdmin` from T-27",
+        "`Dialog` from T-4",
+        "`Ledger` from T-4",
+        "`QueryBoundary` from T-4",
+        "`usePublicConfig(): UseQueryResult<PublicConfigResponse>` from T-4",
+        "`usePeopleList` from T-32",
+        "`parseMoneyInput` from T-3",
+        "`formatMoney` from T-3",
+        "`routes.usersList` from T-3",
+        "`routes.userInvite` from T-3",
+        "`routes.userUpdate` from T-3",
+        "`routes.userResendInvite` from T-3",
+        "`routes.externalCreate` from T-3",
+        "`routes.externalUpdate` from T-3"
+      ]
+    },
+    "reviewFocus": [
+      "an admin editing her own row: as the only admin the flag and the active switch answer 409 and say why; with a second admin she can demote herself, and the admin controls disappear after the refetch without an error page",
+      "the access log with 0 rows, with exactly 100 and with 101 rows: the empty text, no next-page control, one next-page control; a filter change resets the cursor; a failed page keeps the rows already shown",
+      "the invite form shows the API's 409 for an email already in use on the email field and keeps the typed values; a second press while the first request is pending sends nothing"
+    ]
+  },
+  {
+    "id": "T-28",
+    "title": "Web: client data controls and my data",
+    "wave": 3,
+    "agent": "web-builder",
+    "size": "M",
+    "risk": "high",
+    "scope": [
       "apps/web/src/features/privacy/**",
-      "apps/web/src/features/client/**",
+      "apps/web/src/features/client/ClientDangerZone*",
       "apps/web/src/features/account/**",
       "apps/web/src/app/(app)/account/**",
       "apps/web/messages/el/privacy.json",
-      "apps/web/messages/el/legal.json",
-      "apps/web/messages/el/client.json",
       "apps/web/messages/el/account.json"
     ],
     "acs": [
       "AC-GDPR-7",
       "AC-GDPR-8",
       "AC-LEGAL-1",
-      "AC-LEGAL-2",
       "AC-A11Y-4"
     ],
     "deps": [],
@@ -2082,113 +2473,147 @@
     ],
     "interfaces": {
       "produces": [
-        "routes `/legal/terms`, `/legal/privacy`, `/legal/cookies`",
         "`ClientDangerZone` content on the client card"
       ],
       "consumes": [
         "`ClientCard` composition from T-13",
-        "`clientExportUrl…` from T-3",
+        "`clientExportUrl(id: string): string` from T-3",
         "`Dialog` from T-4",
-        "`useMe()…` from T-4",
+        "`useMe(): UseQueryResult<MeResponse>` from T-4",
         "`routes.clientDelete` from T-3",
-        "`routes.clientCard` from T-3",
         "`routes.meExport` from T-3"
       ]
     },
     "reviewFocus": [
       "the name comparison is exact, including dots and case (\"Ι.Κ.Ε.\"), and pasting with a trailing space is trimmed",
       "after deletion the user lands on Φάκελοι and cached queries of that client are dropped",
-      "the legal pages state only what the build does (no analytics, one cookie) and carry a visible date and version"
+      "the export downloads through the browser with the session cookie; a 429 (5 exports per hour) or a 403 is shown as a Greek message on the card, not as a broken download"
     ]
   },
   {
-    "id": "T-29",
-    "title": "Production wiring and operations documents",
+    "id": "T-40",
+    "title": "Web: legal pages",
     "wave": 3,
-    "agent": "api-builder",
+    "agent": "web-builder",
+    "size": "S",
+    "risk": "normal",
+    "scope": [
+      "apps/web/src/app/(public)/legal/**",
+      "apps/web/src/app/(public)/layout.tsx",
+      "apps/web/src/features/legal/**",
+      "apps/web/messages/el/legal.json"
+    ],
+    "acs": [
+      "AC-LEGAL-1",
+      "AC-LEGAL-2",
+      "AC-A11Y-4"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-11"
+    ],
+    "interfaces": {
+      "produces": [
+        "routes `/legal/terms`, `/legal/privacy`, `/legal/cookies`"
+      ],
+      "consumes": [
+        "`usePublicConfig(): UseQueryResult<PublicConfigResponse>` from T-4"
+      ]
+    },
+    "reviewFocus": [
+      "opened with a session and without one the pages look the same and never redirect to sign-in; the footer links exist on `/signin`, `/forgot-password` and `/reset-password`",
+      "one `h1` per page and headings in order; the text reads at 390 px without horizontal scroll and passes axe",
+      "`GET /config` failing leaves the pages readable without the version line, with no error state covering the text"
+    ]
+  },
+  {
+    "id": "T-36",
+    "title": "Web: entry edit with links and single-file removal; full names in the composer's owner select",
+    "wave": 3,
+    "agent": "web-builder",
     "size": "M",
     "risk": "normal",
     "scope": [
-      "docker/**",
-      "deploy/**",
-      ".github/**",
-      "docs/**",
-      ".env.example",
-      "README.md"
+      "apps/web/src/features/matter/timeline/**",
+      "apps/web/src/features/composer/**",
+      "apps/web/messages/el/timeline.json",
+      "apps/web/messages/el/composer.json"
     ],
     "acs": [
-      "AC-OPS-1"
+      "AC-TL-13",
+      "AC-FILE-11",
+      "AC-A11Y-5"
     ],
     "deps": [],
     "dependsOn": [
-      "T-16"
+      "T-19"
     ],
     "interfaces": {
       "produces": [
-        "`docker/compose.prod.yml` api environment complete for SPEC §17",
-        "`docs/deploy.md`, `docs/pre-production-checklist.md`, `docs/dpa-template.md`, `docs/subprocessors.md`"
+        "entry edit form with link editing and single-file removal (apps/web/src/features/matter/timeline/EntryEditForm.tsx); the update request carries `links` only for a changed list (apps/web/src/features/composer/form.ts)"
       ],
       "consumes": [
-        "`app.config: Env` from T-5",
-        "CLI `apps/api/src/seed.ts` from T-10",
-        "CLI `apps/api/src/cli/set-password.ts` from T-6"
+        "`Composer` from T-19",
+        "`Dialog` from T-4",
+        "`usePeopleList` from T-32",
+        "`EventLinkInput` from T-3"
       ]
     },
     "reviewFocus": [
-      "`deploy/smoke-local.sh` still boots from `.env.example` alone (storage `off`, mail off) and the placeholder-secret refusal is not bypassed",
-      "no secret value is written into any committed file; `SEED_USER_PASSWORD` is documented as set-then-remove; the runtime image contains `dist/seed.js`, the seed fixtures and `dist/cli/`",
-      "the Caddy log filter is verified against the pinned Caddy version's syntax and a sample request, not assumed"
+      "the entry is deleted or edited by a colleague while the form is open: the save answers 404, the form says so and nothing is lost silently; a removal while an upload of the same entry is still running does not drop the upload row",
+      "an 11th link, a URL of 2 049 characters and a `javascript:` URL are refused in the form with the field's Greek text before any request; the order shown after saving is the order typed",
+      "keyboard and focus: after a file is removed focus moves to the next remove control or to the upload control, the removal is announced in the live region, and a cancelled dialog returns focus to the control that opened it"
     ]
   },
   {
-    "id": "T-30",
-    "title": "iCal feed API: token, feed, revocation",
+    "id": "T-41",
+    "title": "Web: business date from its own request, lookup client step, office name title, selection in forced colours",
     "wave": 3,
-    "agent": "api-builder",
+    "agent": "web-builder",
     "size": "M",
-    "risk": "high",
+    "risk": "normal",
     "scope": [
-      "apps/api/src/modules/ical/**"
+      "apps/web/src/features/matter/queries*",
+      "apps/web/src/features/matter/MatterScreen.test.ts",
+      "apps/web/src/features/new-matter/**",
+      "apps/web/src/features/lookup/**",
+      "apps/web/src/components/shell/AppShell*",
+      "apps/web/src/styles/shell.css",
+      "apps/web/messages/el/lookup.json",
+      "apps/web/messages/el/newMatter.json",
+      "apps/web/messages/el/errors.json"
     ],
     "acs": [
-      "AC-ICAL-1",
-      "AC-ICAL-2",
-      "AC-ICAL-3",
-      "AC-ICAL-4",
-      "AC-ICAL-5",
-      "AC-ICAL-6",
-      "AC-PERM-4"
+      "AC-UX-7",
+      "AC-NEWM-12",
+      "AC-LOOKUP-11",
+      "AC-NAV-5",
+      "AC-A11Y-6"
     ],
     "deps": [],
     "dependsOn": [
-      "T-5"
+      "T-33",
+      "T-20",
+      "T-21",
+      "T-32"
     ],
     "interfaces": {
       "produces": [
-        "implementations of `routes.calendarFeedStatus`, `routes.calendarFeedCreate`, `routes.calendarFeedRevoke`, `routes.calendarFeedIcs`",
-        "`buildIcs(input: { events: IcsEvent[]; generatedAt: Date; webUrl: string }): string` (apps/api/src/modules/ical/ics.ts), a pure function"
+        "the business-date hook of apps/web/src/features/matter/queries.ts reads `GET /business-date` under the key `[\"business-date\"]`; its name, signature and 3 s rule are unchanged"
       ],
       "consumes": [
-        "`calendarFeeds` from T-2",
-        "`actions` from T-2",
-        "`defineRoute…` from T-5",
-        "`AuthContext` from T-5",
-        "`AuditRecorder` from T-5",
-        "`Clock` from T-5",
-        "rate-limit helper `limit…` from T-5",
-        "`routes.calendarFeedStatus` from T-3",
-        "`routes.calendarFeedCreate` from T-3",
-        "`routes.calendarFeedRevoke` from T-3",
-        "`routes.calendarFeedIcs` from T-3",
-        "`matters` from T-2",
-        "`people` from T-2",
-        "`PUBLIC_WEB_URL` from T-5"
+        "`routes.businessDate` from T-33",
+        "`BusinessDateResponse` from T-33",
+        "`LookupClient.nextStep` from T-33",
+        "`useBusinessDate` from T-32",
+        "`LookupPalette` from T-20",
+        "`AppShell` from T-4"
       ]
     },
     "reviewFocus": [
-      "the token is generated with `crypto.randomBytes(32)`, compared only through its hash, returned once, and absent from logs, audit rows, error bodies and the response of the status route",
-      "a step title containing commas, semicolons, backslashes, line breaks or emoji produces a valid, correctly folded SUMMARY (folding counts octets, not characters, and never splits a UTF-8 sequence)",
-      "the 404 for a revoked token and for an unknown token are indistinguishable in body, headers and timing class; a feed with zero events is still a valid VCALENDAR"
+      "`GET /business-date` answers 401 (the session expired) or 500: the matter page shows plain dates and the notice, the retry works, and no date from the browser clock or from a cached Σήμερα answer is used",
+      "a client row whose next step has a long title stays on its lines at 390 px, the active-option highlight and `aria-activedescendant` are unchanged, and a client without a step has no empty line",
+      "the `title` of the practice name is absent while `GET /me` is pending and never holds the text \"undefined\"; a short name that is not cut still carries it"
     ]
   }
 ]
