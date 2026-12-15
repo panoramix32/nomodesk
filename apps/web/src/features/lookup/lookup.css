@@ -69,6 +69,12 @@
 .pal-opt:hover {
   background: var(--color-paper);
 }
+.pal-opt-earlier,
+.pal-opt-earlier:hover {
+  background: transparent;
+  color: var(--color-ink-2);
+  cursor: default;
+}
 .pal-opt[aria-selected="true"] {
   background: var(--color-tint);
   border-left-color: var(--color-ox);

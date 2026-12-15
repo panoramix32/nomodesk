@@ -105,6 +105,30 @@ describe("the requests of the palette", () => {
     expect(dialog.textContent).not.toContain("LATE ANSWER");
   });
 
+  it("keeps the earlier list in view, marked busy and out of reach, while the answer to the new text is on its way", async () => {
+    installDemoApiW2();
+    server.use(
+      http.get(`${API}/lookup`, async ({ request }) => {
+        if (new URL(request.url).searchParams.get("q") !== "ζ") return undefined;
+        await delay(800);
+        return HttpResponse.json({ businessDate: "2026-12-15", mode: "search", clients: [], matters: [] });
+      }),
+    );
+    await renderRouteW2("/today");
+    await screen.findByRole("heading", { name: /^Εκπρόθεσμα\s*\d+$/ });
+    const dialog = await openPalette();
+    const earlierName = clientByShort("ΒΟΡΤΥΠ").name;
+    await userEvent.type(within(dialog).getByRole("combobox"), "ζ{Enter}");
+    const list = within(dialog).getByRole("listbox");
+    await waitFor(() => expect(list).toHaveAttribute("aria-busy", "true"));
+    expect(list.textContent).toContain(earlierName);
+    const options = within(dialog).getAllByRole("option");
+    expect(options.every((option) => !(option.textContent ?? "").includes(earlierName))).toBe(true);
+    expect(nav.history).toEqual([]);
+    await waitFor(() => expect(list).toHaveAttribute("aria-busy", "false"));
+    expect(list.textContent).not.toContain(earlierName);
+  });
+
   it("makes Enter wait for the answer to the text typed and then opens its first row, with one search", async () => {
     const { asked } = await openToday();
     const dialog = await openPalette();

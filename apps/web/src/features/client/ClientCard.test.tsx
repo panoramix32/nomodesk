@@ -3,7 +3,6 @@ import { http, HttpResponse } from "msw";
 import { createTranslator } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 import { messages } from "@/i18n/messages";
-import { ClientActions } from "./ClientActions";
 import { ClientCard } from "./ClientCard";
 import { ClientDangerZone } from "./ClientDangerZone";
 import { API, clientCardResponse, ids, installDemoApi } from "../../../test/fixtures/demo-api";
@@ -31,12 +30,14 @@ describe("ClientCard", () => {
     expect(container.textContent).not.toMatch(/null|undefined/);
   });
 
-  it("renders no button and leaves the action and data regions empty for features that arrive later", async () => {
+  it("renders the edit button and the new-matter link beside the name and leaves the danger zone empty", async () => {
     installDemoApi();
     const { container } = renderWithProviders(<ClientCard clientId={ids.client("c1")} />);
     await screen.findByRole("heading", { level: 1 });
-    expect(within(container).queryAllByRole("button")).toHaveLength(0);
-    expect(ClientActions({ client: bareCard().client, hasActiveMatter: true })).toBeNull();
+    const text = createTranslator({ locale: "el", messages, namespace: "newClient" });
+    const buttons = within(container).queryAllByRole("button");
+    expect(buttons.map((button) => button.textContent)).toEqual([text("edit.open")]);
+    expect(within(container).getByRole("link", { name: text("newMatter") })).toHaveAttribute("href", expect.stringContaining(ids.client("c1")));
     expect(ClientDangerZone({ client: bareCard().client })).toBeNull();
   });
 

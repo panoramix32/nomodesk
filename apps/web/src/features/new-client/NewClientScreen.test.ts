@@ -1,4 +1,5 @@
 // Builder tests of the new-client form: what each failure leaves on the screen and in the requests.
+import { createElement } from "react";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -8,6 +9,8 @@ import { CLIENTS, type DemoClient } from "../../../test/fixtures/demo-data";
 import { installDemoApiW2 } from "../../../test/fixtures/demo-api-w2";
 import { within } from "../../../test/fixtures/dom";
 import { nav, renderRouteW2 } from "../../../test/fixtures/route-w2";
+import { renderWithProviders } from "../../../test/setup/render";
+import { NewClientScreen } from "./NewClientScreen";
 import { server } from "../../../test/setup/server";
 
 vi.mock("next/navigation", async () => (await import("../../../test/fixtures/route")).navigationModule);
@@ -140,5 +143,44 @@ describe("a save that nobody answered", () => {
     expect(within(panel).queryByRole("link")).toBeNull();
     expect(name).toHaveValue(NAME);
     expect(save()).toBeEnabled();
+  });
+});
+
+describe("a second lookup while the form is open", () => {
+  const nameField = () => screen.getByRole("textbox", { name: /^Ονοματεπώνυμο ή επωνυμία/ });
+
+  it("takes the new name from the address while the field is empty or still holds the previous one", () => {
+    installDemoApiW2();
+    const view = renderWithProviders(createElement(NewClientScreen, { initialName: "Πρώτος" }));
+    expect(nameField()).toHaveValue("Πρώτος");
+    view.rerender(createElement(NewClientScreen, { initialName: "Δεύτερος" }));
+    expect(nameField()).toHaveValue("Δεύτερος");
+    view.rerender(createElement(NewClientScreen));
+    expect(nameField()).toHaveValue("");
+    view.rerender(createElement(NewClientScreen, { initialName: "Τρίτος" }));
+    expect(nameField()).toHaveValue("Τρίτος");
+  });
+
+  it("keeps what the person typed over the name of the address", async () => {
+    installDemoApiW2();
+    const view = renderWithProviders(createElement(NewClientScreen, { initialName: "Πρώτος" }));
+    await userEvent.type(nameField(), " Γραμμένος");
+    await userEvent.type(screen.getByRole("textbox", { name: /^Πόλη/ }), "Βέροια");
+    view.rerender(createElement(NewClientScreen, { initialName: "Δεύτερος" }));
+    expect(nameField()).toHaveValue("Πρώτος Γραμμένος");
+    expect(screen.getByRole("textbox", { name: /^Πόλη/ })).toHaveValue("Βέροια");
+  });
+});
+
+describe("a success whose answer cannot be read", () => {
+  it("is not offered as a direct retry: the form checks whether the client exists first", async () => {
+    const { name } = await openForm();
+    server.use(http.post(`${API}/clients`, () => new HttpResponse("not json", { status: 201 })));
+    await userEvent.type(name, NAME);
+    await userEvent.click(save());
+    const panel = await screen.findByRole("alert");
+    await within(panel).findByText("Δεν βρέθηκε πελάτης με αυτό το όνομα.");
+    expect(within(panel).getByRole("button", { name: "Αποθήκευση ξανά" })).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Δοκιμάστε ξανά" })).toBeNull();
   });
 });

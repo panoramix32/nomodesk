@@ -65,6 +65,20 @@ export function NewClientScreen({ initialName }: NewClientScreenProps) {
   // True from the first click until the answer: one request per save. It stays true after a success (the screen is leaving).
   const sending = useRef(false);
 
+  // The palette can ask again while this page is open (/clients/new?name=X from /clients/new): the new name replaces the
+  // old one only while the field is empty or still holds the previous query name, so typed text is never thrown away.
+  const queryName = useRef(nameFromQuery(initialName));
+  useEffect(() => {
+    const incoming = nameFromQuery(initialName);
+    const previous = queryName.current;
+    if (incoming === previous) return;
+    queryName.current = incoming;
+    setValues((current) => {
+      const typed = cleanName(current.name);
+      return typed === "" || typed === previous ? { ...current, name: incoming } : current;
+    });
+  }, [initialName]);
+
   // Focus in the name field. The shell moves the focus to the page on a navigation, in the same commit, so it is set again
   // once that is done.
   useEffect(() => {

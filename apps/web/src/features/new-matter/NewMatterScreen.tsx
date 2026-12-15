@@ -63,6 +63,10 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
   const [anchors, setAnchors] = useState<Record<string, string | null>>({});
   const [badAnchors, setBadAnchors] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<LocalErrors>({});
+  // The server error whose message for the category or the template the person has since changed: that message is about a
+  // choice that is gone. A later failure is a new error object and shows again.
+  const [staleCategory, setStaleCategory] = useState<unknown>(null);
+  const [staleTemplate, setStaleTemplate] = useState<unknown>(null);
   const submitting = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   const clientField = useRef<HTMLSelectElement>(null);
@@ -120,6 +124,8 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
     setTemplateId(first?.id ?? "");
     setTemplateName(first?.name ?? "");
     setErrors((current) => ({ ...current, category: undefined }));
+    setStaleCategory(open.error);
+    setStaleTemplate(open.error);
   }
 
   function chooseTemplate(nextId: string) {
@@ -128,6 +134,7 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
     setTitle((current) => titleAfterTemplateChange(current, previous || null, next?.name ?? null));
     setTemplateId(nextId);
     setTemplateName(next?.name ?? "");
+    setStaleTemplate(open.error);
   }
 
   function validate(): LocalErrors {
@@ -187,9 +194,9 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
   }
 
   const clientError = errors.client ?? serverMessage("clientId");
-  const categoryError = errors.category ?? serverMessage("categoryId");
+  const categoryError = errors.category ?? (open.error !== null && open.error === staleCategory ? undefined : serverMessage("categoryId"));
   const titleError = errors.title ?? serverMessage("title");
-  const templateError = withdrawnTemplate ? undefined : serverMessage("templateId");
+  const templateError = withdrawnTemplate || (open.error !== null && open.error === staleTemplate) ? undefined : serverMessage("templateId");
 
   return (
     <>
