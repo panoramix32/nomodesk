@@ -586,6 +586,21 @@
           "at": "2026-12-15T00:08:21.133Z",
           "files": 20
         }
+      },
+      "T-15": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T05:58:17.691Z",
+            "hypothesis": "by reviewer analysis: event delete hooks run inside the transaction with signature (tx, eventId) => Promise<void>, so a hook that deletes stored objects does it before commit; a later failure leaves rows pointing at deleted files; fix: a hook may return an after-commit callback that the route runs once the transaction has committed; failures there are logged and leave orphaned objects, never lost files"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T05:58:17.623Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {
@@ -646,5 +661,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T05:56:05.092Z"
+  "updatedAt": "2026-12-15T05:58:17.691Z"
 }
