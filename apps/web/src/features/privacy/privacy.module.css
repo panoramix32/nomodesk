@@ -1,0 +1,155 @@
+/* Data controls of the client card (S-WEB-22) and the status line of the "my data" download on /account (S-WEB-17). Built from the existing panels,
+   buttons and notices; colours come from ui-tokens only. The destructive parts carry a word and an icon as well as the
+   accent colour, so they do not depend on colour alone. */
+
+.zone {
+  margin-top: 28px;
+  background: var(--color-sheet);
+  border: 1px solid var(--color-rule);
+  border-radius: var(--radius-lg);
+  padding: 18px 20px 20px;
+  min-width: 0;
+}
+.zone h2 {
+  margin-bottom: 4px;
+}
+.lead {
+  font-size: 13px;
+  color: var(--color-ink-2);
+  margin: 0 0 16px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px 24px;
+  align-items: start;
+}
+.block {
+  min-width: 0;
+  border-top: 1px solid var(--color-rule);
+  padding-top: 12px;
+}
+.block h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+.block p {
+  margin: 0 0 10px;
+  font-size: 14px;
+  max-width: 560px;
+  overflow-wrap: anywhere;
+}
+.danger {
+  border-top: 2px solid var(--color-ox);
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--color-ox);
+  border: 1px solid var(--color-ox);
+  border-radius: var(--radius-sm);
+  padding: 1px 6px;
+  background: var(--color-ox-soft);
+}
+.warning {
+  background: var(--color-ochre-soft);
+  border-left: 3px solid var(--color-ochre);
+  padding: 8px 12px;
+  color: var(--color-ink);
+}
+.dangerButton {
+  border-color: var(--color-ox);
+  color: var(--color-ox);
+  border-width: 2px;
+}
+.dangerButton:hover {
+  background: var(--color-ox-soft);
+  color: var(--color-ox-hover);
+}
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.status {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--color-ink-2);
+}
+.status:empty {
+  margin: 0;
+}
+.failure {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--color-ox);
+  background: var(--color-ox-soft);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.requestId {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--color-ink-2);
+  word-break: break-all;
+}
+
+/* Deletion dialog */
+.deleteList {
+  margin: 6px 0 12px;
+  padding-left: 20px;
+  font-size: 14px;
+}
+.deleteList li {
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.remains {
+  font-size: 14px;
+  color: var(--color-ink-2);
+}
+.cannotUndo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--color-ox);
+}
+.exportFirst {
+  border-top: 1px solid var(--color-rule);
+  border-bottom: 1px solid var(--color-rule);
+  padding: 10px 0;
+  margin: 12px 0;
+}
+.exportFirst p {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+.nameToType {
+  display: block;
+  margin-top: 2px;
+  font-weight: 700;
+  color: var(--color-ink);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.confirmButton {
+  gap: 6px;
+}
+
+@media (max-width: 819.98px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .zone {
+    padding: 14px 14px 16px;
+  }
+}

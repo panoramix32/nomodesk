@@ -58,6 +58,23 @@
 .acct-status:empty {
   margin: 0;
 }
+.acct-after {
+  margin-top: 20px;
+}
+.acct-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.acct-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 600;
+}
 
 @media (max-width: 819.98px) {
   .acct-grid {

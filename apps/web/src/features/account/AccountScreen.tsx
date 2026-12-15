@@ -1,10 +1,19 @@
 "use client";
 import type { MeResponse } from "@nomodesk/shared";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Button, QueryBoundary } from "@/components/ui";
 import { useSignOut } from "@/features/auth/useSignOut";
 import { useMe } from "@/lib/me";
 import { ChangePasswordForm } from "./ChangePasswordForm";
+import { MyDataPanel } from "./MyDataPanel";
+
+/** The three legal pages (SPEC 11.2 "Information"), readable without a session. */
+export const LEGAL_LINKS = [
+  { href: "/legal/terms", key: "terms" },
+  { href: "/legal/privacy", key: "privacy" },
+  { href: "/legal/cookies", key: "cookies" },
+] as const;
 
 function Profile({ me }: { me: MeResponse }) {
   const t = useTranslations("account.profile");
@@ -45,9 +54,26 @@ function Session() {
   );
 }
 
+function LegalLinks() {
+  const t = useTranslations("account.legal");
+  return (
+    <section className="acct-section" aria-labelledby="acct-legal-title">
+      <h2 id="acct-legal-title">{t("title")}</h2>
+      <p className="acct-lead">{t("lead")}</p>
+      <ul className="acct-links">
+        {LEGAL_LINKS.map((link) => (
+          <li key={link.href}>
+            <Link href={link.href}>{t(link.key)}</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /**
  * S-WEB-17, my account: the person's details read-only (the administrator edits them), change password and sign
- * out. The data download and the legal links arrive with their own cards.
+ * out, the download of the person's own data and the links to the legal pages.
  */
 export function AccountScreen() {
   const t = useTranslations("account");
@@ -64,10 +90,15 @@ export function AccountScreen() {
             <section className="acct-section">
               <ChangePasswordForm email={data.person.email ?? ""} />
             </section>
+            <MyDataPanel />
             <Session />
           </div>
         )}
       </QueryBoundary>
+      {/* Outside the boundary: the legal pages stay reachable when the profile cannot be read. */}
+      <div className="acct-grid acct-after">
+        <LegalLinks />
+      </div>
     </div>
   );
 }

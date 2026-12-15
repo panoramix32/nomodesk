@@ -88,6 +88,51 @@ describe("AccountScreen", () => {
   });
 });
 
+describe("my data and the legal pages", () => {
+  it("links to the three legal pages", async () => {
+    server.use(meHandler());
+    renderWithProviders(<AccountScreen />);
+    const section = (await screen.findByRole("heading", { name: messages.account.legal.title })).closest("section") as HTMLElement;
+    const hrefs = within(section).getAllByRole("link").map((link) => link.getAttribute("href"));
+    expect(hrefs).toEqual(["/legal/terms", "/legal/privacy", "/legal/cookies"]);
+  });
+
+  it("downloads the own data as a JSON file and shows a refusal as text", async () => {
+    const clicks: { href: string; download: string }[] = [];
+    const created: Blob[] = [];
+    Object.assign(URL, {
+      createObjectURL: vi.fn((blob: Blob) => {
+        created.push(blob);
+        return "blob:my-data";
+      }),
+      revokeObjectURL: vi.fn(),
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      clicks.push({ href: this.href, download: this.download });
+    });
+    const person = meFixture().person;
+    server.use(
+      meHandler(),
+      http.get(`${API_URL}/me/export`, () =>
+        HttpResponse.json({ exportedAt: "2026-12-14T08:00:00.000Z", person, auditEntries: [] }),
+      ),
+    );
+    renderWithProviders(<AccountScreen />);
+    const myData = messages.privacy.myData;
+    expect(await screen.findByText(myData.body)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: myData.action }));
+    await vi.waitFor(() => expect(clicks).toEqual([{ href: "blob:my-data", download: "nomodesk-my-data-2026-12-14.json" }]));
+    expect(JSON.parse(await created[0]!.text()).person.id).toBe(person.id);
+    expect(await screen.findByText(myData.started)).toBeInTheDocument();
+
+    server.use(http.get(`${API_URL}/me/export`, () => problemResponse(429, "rate-limited")));
+    await userEvent.click(screen.getByRole("button", { name: myData.action }));
+    expect(await screen.findByText(messages.errors.codes.rate_limited)).toBeInTheDocument();
+    expect(clicks).toHaveLength(1);
+    click.mockRestore();
+  });
+});
+
 describe("changePasswordErrorOf", () => {
   it("maps the API answers to the form's messages", () => {
     const err = (status: number, code: string) => new ApiError({ status, code, requestId: "r" });
