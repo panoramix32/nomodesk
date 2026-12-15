@@ -7,7 +7,7 @@
 // inside the statement. It is a table (`translate`), not `lower()`, for the Greek capitals: `lower()` follows the
 // database's ctype, and under `C` (the test database, and any image built without a locale) it leaves Greek capitals
 // alone. text.test.ts holds the table against `normalizeGreek` letter by letter.
-import { normalizeGreek } from "@nomodesk/shared";
+import { normalizeGreek, textFault } from "@nomodesk/shared";
 import { sql, type SQL } from "drizzle-orm";
 import { PROBLEM_CODES, problem } from "../../lib/problem.js";
 
@@ -32,34 +32,26 @@ export function prefixPattern(normalised: string): string {
 
 /**
  * The query of the lookup or of the duplicate hint, ready to bind: normalised by `normalizeGreek`. Empty when the text
- * has no searchable character, which is the "recent" mode of the lookup. The text has passed `assertSingleLineText`
- * before, so it holds no control character.
+ * has no searchable character, which is the "recent" mode of the lookup. The text has passed the contract's
+ * free-text rule before, so it holds no control character.
  */
 export function searchQuery(text: string): string {
   return normalizeGreek(text);
 }
 
-/** C0 controls (tab and line breaks included: every field of these routes is one line) and DEL. */
-const CONTROL = /[\u0000-\u001f\u007f]/;
-/** A UTF-16 surrogate without its pair: not a character, and not storable as UTF-8. */
-const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
-
-/** Why a text cannot be stored or searched, or null when it can. */
-export function textFault(text: string): "control-character" | "encoding" | null {
-  if (CONTROL.test(text)) return "control-character";
-  if (LONE_SURROGATE.test(text)) return "encoding";
-  return null;
-}
-
 /**
  * Refuses, with a 400 validation problem and before any database call, a single-line text field that holds a control
- * character (NUL, tab, line feed, … and DEL) or a lone surrogate. Postgres rejects the NUL character in text, which
+ * character (NUL, tab, line feed, … and DEL) or a lone surrogate: a thin wrapper over the shared `textFault` with
+ * `multiline: false`, the one statement of the rule (SPEC §5.2). Postgres rejects the NUL character in text, which
  * would otherwise be a 500 whose logged statement carries the values. The answer names the field and the fault, never
  * the value. Fields that are absent, null or not text are skipped (the contract schema has already judged them).
+ *
+ * The contract schemas of the lookup and of the client routes already refuse these texts with the same answer, so those
+ * routes no longer call it; it stays for a route that must check a text its schema does not cover.
  */
 export function assertSingleLineText(fields: Record<string, unknown>): void {
   const errors = Object.entries(fields).flatMap(([path, value]) => {
-    const fault = typeof value === "string" ? textFault(value) : null;
+    const fault = typeof value === "string" ? textFault(value, { multiline: false }) : null;
     return fault ? [{ path, code: fault }] : [];
   });
   if (errors.length > 0) throw problem(400, PROBLEM_CODES.validation, { errors });

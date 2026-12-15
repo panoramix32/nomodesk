@@ -1,7 +1,7 @@
+import { dueFromAnchor } from "@nomodesk/shared";
 import { describe, expect, it } from "vitest";
 import {
   anchorRecompute,
-  anchoredDue,
   buildMatterPatch,
   codeYear,
   openingAnchorRows,
@@ -51,23 +51,24 @@ describe("openingAnchorRows", () => {
   });
 });
 
-describe("anchoredDue", () => {
+// The dates matter writes computed with their own function before it was replaced one for one by the shared one.
+describe("dueFromAnchor, the date function of matter writes", () => {
   it("clamps month arithmetic to the end of the month: 31/01 + 1 month is 28/02, 29/02/2028 + 12 months is 28/02/2029", () => {
-    expect(anchoredDue({ offsetValue: 1, offsetUnit: "months", isDeadline: true }, "2026-01-31")).toBe("2026-02-28");
-    expect(anchoredDue({ offsetValue: 1, offsetUnit: "months", isDeadline: true }, "2028-01-31")).toBe("2028-02-29");
-    expect(anchoredDue({ offsetValue: 12, offsetUnit: "months", isDeadline: true }, "2028-02-29")).toBe("2029-02-28");
+    expect(dueFromAnchor({ offsetValue: 1, offsetUnit: "months", isDeadline: true }, "2026-01-31")).toBe("2026-02-28");
+    expect(dueFromAnchor({ offsetValue: 1, offsetUnit: "months", isDeadline: true }, "2028-01-31")).toBe("2028-02-29");
+    expect(dueFromAnchor({ offsetValue: 12, offsetUnit: "months", isDeadline: true }, "2028-02-29")).toBe("2029-02-28");
   });
 
   it("rolls an ordinary step from a weekend to Monday and leaves a deadline on its exact date", () => {
     // 2026-07-14 + 4 days = Saturday 2026-07-18
-    expect(anchoredDue({ offsetValue: 4, offsetUnit: "days", isDeadline: false }, "2026-07-14")).toBe("2026-07-20");
-    expect(anchoredDue({ offsetValue: 4, offsetUnit: "days", isDeadline: true }, "2026-07-14")).toBe("2026-07-18");
+    expect(dueFromAnchor({ offsetValue: 4, offsetUnit: "days", isDeadline: false }, "2026-07-14")).toBe("2026-07-20");
+    expect(dueFromAnchor({ offsetValue: 4, offsetUnit: "days", isDeadline: true }, "2026-07-14")).toBe("2026-07-18");
   });
 
   it("gives no date without a named date or without an offset snapshot", () => {
-    expect(anchoredDue({ offsetValue: 1, offsetUnit: "months", isDeadline: true }, null)).toBeNull();
-    expect(anchoredDue({ offsetValue: null, offsetUnit: "months", isDeadline: true }, "2026-07-14")).toBeNull();
-    expect(anchoredDue({ offsetValue: 1, offsetUnit: null, isDeadline: true }, "2026-07-14")).toBeNull();
+    expect(dueFromAnchor({ offsetValue: 1, offsetUnit: "months", isDeadline: true }, null)).toBeNull();
+    expect(dueFromAnchor({ offsetValue: null, offsetUnit: "months", isDeadline: true }, "2026-07-14")).toBeNull();
+    expect(dueFromAnchor({ offsetValue: 1, offsetUnit: null, isDeadline: true }, "2026-07-14")).toBeNull();
   });
 });
 

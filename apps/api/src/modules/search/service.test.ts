@@ -40,6 +40,7 @@ describe("buildLookup", () => {
       counts: [{ clientId: "c1", activeCount: 2, archivedCount: 3 }],
       matters: [matter("001", "active"), matter("002", "archived")],
       nextSteps: [step("001", 4, 6), step("002", null, null)],
+      clientSteps: [],
     });
     expect(answer.businessDate).toBe("2026-12-14");
     expect(answer.mode).toBe("search");
@@ -48,17 +49,32 @@ describe("buildLookup", () => {
     expect(answer.matters[1]?.nextStep).toBeNull();
   });
 
-  it("answers every client with a next step that is present and null, as the shared LookupClient requires", () => {
+  it("gives each client the step found for it and null to a client without one, the member always present", () => {
+    const answer = buildLookup({
+      businessDate: "2026-12-14",
+      mode: "search",
+      clients: [client("c1", "Α"), client("c2", "Β")],
+      counts: [{ clientId: "c1", activeCount: 1, archivedCount: 0 }],
+      matters: [matter("001", "active")],
+      nextSteps: [step("001", 1, 2)],
+      clientSteps: [{ ...step("001", 1, 2), clientId: "c1" }],
+    });
+    expect(answer.clients[0]?.nextStep).toEqual(answer.matters[0]?.nextStep);
+    expect(answer.clients[0]?.nextStep).not.toHaveProperty("clientId");
+    expect(answer.clients[1]).toHaveProperty("nextStep", null);
+  });
+
+  it("ignores a client step whose client is not listed", () => {
     const answer = buildLookup({
       businessDate: "2026-12-14",
       mode: "search",
       clients: [client("c1", "Α")],
-      counts: [{ clientId: "c1", activeCount: 1, archivedCount: 0 }],
-      matters: [matter("001", "active")],
-      nextSteps: [step("001", 1, 2)],
+      counts: [],
+      matters: [],
+      nextSteps: [],
+      clientSteps: [{ ...step("009", null, null), clientId: "c9" }],
     });
     expect(answer.clients.map((c) => c.nextStep)).toEqual([null]);
-    expect(answer.clients[0]).toHaveProperty("nextStep", null);
   });
 
   it("gives a standalone step null for both chain fields", () => {
@@ -69,6 +85,7 @@ describe("buildLookup", () => {
       counts: [],
       matters: [matter("001", "active")],
       nextSteps: [step("001", null, null)],
+      clientSteps: [],
     });
     expect(answer.mode).toBe("recent");
     expect(answer.matters[0]?.nextStep).toMatchObject({ chainPosition: null, chainLength: null });

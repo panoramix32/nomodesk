@@ -36,17 +36,34 @@ import type {
 
 export type MatterRow = typeof matters.$inferSelect;
 
-/** Which matters a per-matter read covers: one client's, and/or only the active ones. */
+/**
+ * Which matters a per-matter read covers: one client's, the matters of a list of clients, a list of matters, and/or only
+ * the active ones. The conditions add up. An empty list covers no matter (never "all matters"): `matterIds: []` and
+ * `clientIds: []` read no row.
+ */
 export interface MatterScope {
   clientId?: string;
+  clientIds?: readonly string[] | undefined;
+  matterIds?: readonly string[] | undefined;
   activeOnly?: boolean;
 }
 
 function scopeConditions(practiceId: string, scope: MatterScope): SQL[] {
   const conditions: SQL[] = [eq(matters.practiceId, practiceId)];
   if (scope.clientId) conditions.push(eq(matters.clientId, scope.clientId));
+  if (scope.clientIds !== undefined) {
+    conditions.push(scope.clientIds.length > 0 ? inArray(matters.clientId, [...scope.clientIds]) : sql`false`);
+  }
+  if (scope.matterIds !== undefined) {
+    conditions.push(scope.matterIds.length > 0 ? inArray(matters.id, [...scope.matterIds]) : sql`false`);
+  }
   if (scope.activeOnly) conditions.push(eq(matters.status, "active"));
   return conditions;
+}
+
+/** True when a list in the scope is empty, so the read can answer no rows without asking the database. */
+function scopeIsEmpty(scope: MatterScope): boolean {
+  return scope.clientIds?.length === 0 || scope.matterIds?.length === 0;
 }
 
 /**
@@ -99,6 +116,34 @@ const stepColumns = {
   createdAt: actions.createdAt,
   updatedAt: actions.updatedAt,
 };
+
+/** The columns of a next step (`StepSummaryRow`): the step, its matter's code, its owner, chain position and length. */
+function stepSummaryColumns(practiceId: string) {
+  return {
+    id: actions.id,
+    matterId: actions.matterId,
+    matterCode: matters.code,
+    title: actions.title,
+    dueOn: actions.dueOn,
+    isDeadline: actions.isDeadline,
+    anchorLabel: actions.anchorLabel,
+    ownerPersonId: actions.ownerPersonId,
+    ownerName: people.fullName,
+    ownerInitials: people.initials,
+    chainPosition: actions.position,
+    chainLength: chainLengthSql(practiceId),
+  };
+}
+
+/** The candidates of a next step: open dated steps of active matters in scope, every join scoped by practice_id. */
+function nextStepConditions(practiceId: string, scope: MatterScope): SQL | undefined {
+  return and(
+    eq(actions.practiceId, practiceId),
+    eq(actions.status, "open"),
+    isNotNull(actions.dueOn),
+    ...scopeConditions(practiceId, { ...scope, activeOnly: true }),
+  );
+}
 
 export const mattersRepo = {
   /** One matter of the practice (active or archived), or null. */
@@ -344,32 +389,13 @@ export const mattersRepo = {
    * length of SPEC §4.11 (both null for a standalone step). Consumed by the register, the client card and the lookup.
    */
   async nextSteps(db: Db | Tx, practiceId: string, scope: MatterScope): Promise<StepSummaryRow[]> {
+    if (scopeIsEmpty(scope)) return [];
     return (db as Db)
-      .selectDistinctOn([actions.matterId], {
-        id: actions.id,
-        matterId: actions.matterId,
-        matterCode: matters.code,
-        title: actions.title,
-        dueOn: actions.dueOn,
-        isDeadline: actions.isDeadline,
-        anchorLabel: actions.anchorLabel,
-        ownerPersonId: actions.ownerPersonId,
-        ownerName: people.fullName,
-        ownerInitials: people.initials,
-        chainPosition: actions.position,
-        chainLength: chainLengthSql(practiceId),
-      })
+      .selectDistinctOn([actions.matterId], stepSummaryColumns(practiceId))
       .from(actions)
       .innerJoin(matters, and(eq(matters.id, actions.matterId), eq(matters.practiceId, actions.practiceId)))
       .innerJoin(people, and(eq(people.id, actions.ownerPersonId), eq(people.practiceId, actions.practiceId)))
-      .where(
-        and(
-          eq(actions.practiceId, practiceId),
-          eq(actions.status, "open"),
-          isNotNull(actions.dueOn),
-          ...scopeConditions(practiceId, { ...scope, activeOnly: true }),
-        ),
-      )
+      .where(nextStepConditions(practiceId, scope))
       .orderBy(
         actions.matterId,
         asc(actions.dueOn),
@@ -377,6 +403,38 @@ export const mattersRepo = {
         asc(actions.createdAt),
         asc(actions.id),
       );
+  },
+
+  /**
+   * The next step of each of the given clients (SPEC §4.7, the lookup's client rows): the earliest open dated step
+   * among the client's active matters, by due date, then matter code (year, number, code text), then, inside one
+   * matter, the order of {@link mattersRepo.nextSteps} (chain position, creation, id), so a client's step is the next
+   * step of one of its matters and the same on every run. One statement for all the clients, with its own LIMIT; a
+   * client without such a step (no matter, only archived matters, only undated or done steps) is absent.
+   */
+  async clientNextSteps(
+    db: Db | Tx,
+    practiceId: string,
+    clientIds: readonly string[],
+  ): Promise<Array<StepSummaryRow & { clientId: string }>> {
+    if (clientIds.length === 0) return [];
+    return (db as Db)
+      .selectDistinctOn([matters.clientId], { clientId: matters.clientId, ...stepSummaryColumns(practiceId) })
+      .from(actions)
+      .innerJoin(matters, and(eq(matters.id, actions.matterId), eq(matters.practiceId, actions.practiceId)))
+      .innerJoin(people, and(eq(people.id, actions.ownerPersonId), eq(people.practiceId, actions.practiceId)))
+      .where(nextStepConditions(practiceId, { clientIds }))
+      .orderBy(
+        matters.clientId,
+        asc(actions.dueOn),
+        asc(matters.year),
+        asc(matters.seq),
+        sql`${matters.code} collate "C" asc`,
+        sql`${actions.position} asc nulls last`,
+        asc(actions.createdAt),
+        asc(actions.id),
+      )
+      .limit(clientIds.length);
   },
 
   /**

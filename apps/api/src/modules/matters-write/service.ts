@@ -1,27 +1,14 @@
 // Rules of matter writes, framework-free (SPEC §4.4, §4.5, §4.6, §6.1): who is on a new matter, which named dates it
 // stores, what an edit changes, and which steps a named date moves. Civil dates only (`YYYY-MM-DD`, the business date
-// of the Europe/Athens clock); month arithmetic clamps to the last day of the month (`addMonths`).
+// of the Europe/Athens clock); due dates come from the shared `dueFromAnchor`, the one legal-date function.
 import {
-  addOffset,
-  rollToWorkingDay,
+  dueFromAnchor,
   yearOf,
   type DueSource,
   type OffsetUnit,
   type StepStatus,
 } from "@nomodesk/shared";
 import { textOrNull } from "../actions/service.js";
-
-/** Problem codes of matter writes that the shared contract does not list (field errors of a 400). */
-export const MATTER_PROBLEMS = {
-  /** The lead must be a user of the office, not an external associate. */
-  leadNotUser: "person.not-user",
-  /** A people list that leaves out the matter's lead. */
-  leadRequired: "matter.lead-required",
-  categoryArchived: "category.archived",
-  templateArchived: "template.archived",
-  /** The template does not belong to the chosen category. */
-  templateCategory: "template.category-mismatch",
-} as const;
 
 /** The year of a matter code: the Athens year of the opening date (SPEC §4.5). */
 export function codeYear(openedOn: string): number {
@@ -69,19 +56,6 @@ export interface AnchoredStep {
 }
 
 /**
- * Due date of a template step anchored to a named date (SPEC §4.4): the named date plus the offset; an ordinary step
- * that lands on a weekend rolls forward to Monday, a deadline keeps the exact date; an empty named date gives no date.
- */
-export function anchoredDue(
-  step: Pick<AnchoredStep, "offsetValue" | "offsetUnit" | "isDeadline">,
-  valueOn: string | null,
-): string | null {
-  if (valueOn === null || step.offsetValue === null || step.offsetUnit === null) return null;
-  const computed = addOffset(valueOn, step.offsetValue, step.offsetUnit);
-  return step.isDeadline ? computed : rollToWorkingDay(computed);
-}
-
-/**
  * The steps a change of named dates moves, with their new dates: open steps anchored to one of the dates sent whose
  * `due_source` is still `template`. A step whose date was set by hand (`manual`) and a completed step keep theirs.
  * A step whose date does not change is left out (nothing to write).
@@ -95,7 +69,7 @@ export function anchorRecompute(
     if (step.status !== "open" || step.dueSource !== "template" || step.anchorLabel === null) continue;
     if (!Object.prototype.hasOwnProperty.call(dates, step.anchorLabel)) continue;
     if (step.offsetValue === null || step.offsetUnit === null) continue;
-    const dueOn = anchoredDue(step, dates[step.anchorLabel] ?? null);
+    const dueOn = dueFromAnchor(step, dates[step.anchorLabel] ?? null);
     if (dueOn !== step.dueOn) moves.push({ id: step.id, dueOn });
   }
   return moves;

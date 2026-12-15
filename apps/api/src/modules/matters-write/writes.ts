@@ -2,10 +2,11 @@
 // function runs inside the caller's transaction and returns what the route needs for its audit row; the route records
 // it in the same transaction, so a failing audit insert rolls everything back (matter, chain, steps, counter).
 //
-// Locks. Opening locks the year's counter row (`allocateSeq`) after every check, so the lock is held only for the
-// inserts. Edit, archive, reopen and named dates lock the matter row `for update` first; every write on a matter's
-// content (events, steps, chain edits, quick time) share-locks that row first, so these wait for each other and none
-// slips between "is it active" and its write. Order: matter row, then chain row, then step rows; never the reverse.
+// Locks. Opening share-locks the client row first (a client deletion takes it `for update` first), then locks the
+// year's counter row (`allocateSeq`) after every check, so that lock is held only for the inserts. Edit, archive,
+// reopen and named dates lock the matter row `for update` first; every write on a matter's content (events, steps,
+// chain edits, quick time) share-locks that row first, so these wait for each other and none slips between "is it
+// active" and its write. Order: matter row, then chain row, then step rows; never the reverse.
 import {
   formatMatterCode,
   instantiateTemplate,
@@ -21,9 +22,8 @@ import { problem } from "../../lib/problem.js";
 import type { RouteRequest } from "../../lib/route.js";
 import type { AuthContext } from "../../lib/types.js";
 import { actionsRepo, chainsRepo, toChain } from "../actions/repo.js";
-import { fieldError, STEP_PROBLEMS, textOrNull } from "../actions/service.js";
+import { fieldError, textOrNull } from "../actions/service.js";
 import { activePerson } from "../actions/writes.js";
-import { clientsRepo } from "../clients/repo.js";
 import type { MatterRow } from "../matters/repo.js";
 import { loadMatterPage } from "../matters/reads.js";
 import { peopleRepo, type PersonRow } from "../people/repo.js";
@@ -34,7 +34,6 @@ import {
   buildMatterPatch,
   codeYear,
   distinctIds,
-  MATTER_PROBLEMS,
   openingAnchorRows,
   openingPeople,
   sameIds,
@@ -70,7 +69,7 @@ export function toMatter(row: MatterRow): Matter {
 /** The lead: an active user of the practice (an external associate never leads a matter). */
 async function activeLead(tx: Tx, practiceId: string, personId: string): Promise<PersonRow> {
   const lead = await activePerson(tx, practiceId, personId, "leadPersonId");
-  if (lead.kind !== "user") throw fieldError("leadPersonId", MATTER_PROBLEMS.leadNotUser);
+  if (lead.kind !== "user") throw fieldError("leadPersonId", PROBLEM_CODES.personNotUser);
   return lead;
 }
 
@@ -78,7 +77,7 @@ async function activeLead(tx: Tx, practiceId: string, personId: string): Promise
 async function usableCategory(tx: Tx, practiceId: string, categoryId: string): Promise<void> {
   const category = await taxonomyRepo.getCategory(tx, practiceId, categoryId);
   if (!category) throw problem(404, PROBLEM_CODES.notFound);
-  if (category.archived) throw fieldError("categoryId", MATTER_PROBLEMS.categoryArchived);
+  if (category.archived) throw fieldError("categoryId", PROBLEM_CODES.categoryArchived);
 }
 
 /** The page of a matter just written, read in the same transaction. */
@@ -115,13 +114,15 @@ export interface OpenedMatter {
  */
 export async function openMatter(tx: Tx, auth: AuthContext, input: OpenBody, today: string): Promise<OpenedMatter> {
   const { practiceId } = auth;
-  const client = await clientsRepo.getById(tx, practiceId, input.clientId);
+  // The client row first, share-locked: the first lock of the open, so a client deletion (client `for update` first)
+  // and this open queue on that row instead of the deletion failing on the new matter (ON DELETE RESTRICT).
+  const client = await mattersWriteRepo.lockClientShared(tx, practiceId, input.clientId);
   if (!client) throw problem(404, PROBLEM_CODES.notFound);
   await usableCategory(tx, practiceId, input.categoryId);
   const template = input.templateId ? await taxonomyRepo.getTemplate(tx, practiceId, input.templateId) : null;
   if (template) {
-    if (template.archived) throw fieldError("templateId", MATTER_PROBLEMS.templateArchived);
-    if (template.categoryId !== input.categoryId) throw fieldError("templateId", MATTER_PROBLEMS.templateCategory);
+    if (template.archived) throw fieldError("templateId", PROBLEM_CODES.templateArchived);
+    if (template.categoryId !== input.categoryId) throw fieldError("templateId", PROBLEM_CODES.templateCategoryMismatch);
   }
   await activeLead(tx, practiceId, input.leadPersonId);
   const peopleIds = distinctIds(input.peopleIds ?? []);
@@ -220,10 +221,10 @@ export async function updateMatter(tx: Tx, auth: AuthContext, matterId: string, 
   let people: string[] | null = null;
   if (input.peopleIds !== undefined) {
     const wanted = distinctIds(input.peopleIds);
-    if (!wanted.includes(leadId)) throw fieldError("peopleIds", MATTER_PROBLEMS.leadRequired);
+    if (!wanted.includes(leadId)) throw fieldError("peopleIds", PROBLEM_CODES.matterLeadRequired);
     for (const [index, personId] of wanted.entries()) {
       if (listed.includes(personId) || personId === current.leadPersonId) {
-        if (!(await peopleRepo.getById(tx, practiceId, personId))) throw fieldError(`peopleIds.${index}`, STEP_PROBLEMS.personUnknown);
+        if (!(await peopleRepo.getById(tx, practiceId, personId))) throw fieldError(`peopleIds.${index}`, PROBLEM_CODES.personUnknown);
       } else {
         await activePerson(tx, practiceId, personId, `peopleIds.${index}`);
       }
