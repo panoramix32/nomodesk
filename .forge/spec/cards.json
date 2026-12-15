@@ -1095,6 +1095,135 @@
     ]
   },
   {
+    "id": "T-31",
+    "title": "Contract additions and read models: order of Φάκελοι and the client card, chain length, business date, ready-screen names",
+    "wave": 2,
+    "agent": "api-builder",
+    "size": "M",
+    "risk": "high",
+    "scope": [
+      "packages/shared/src/**",
+      "packages/api-client/src/**",
+      "apps/api/src/modules/clients/**",
+      "apps/api/src/modules/matters/**",
+      "apps/api/src/modules/today/**",
+      "apps/api/src/modules/practice/**"
+    ],
+    "acs": [
+      "AC-DOM-14",
+      "AC-REG-4",
+      "AC-REG-5",
+      "AC-REG-6",
+      "AC-CLIENT-4",
+      "AC-CLIENT-5",
+      "AC-TODAY-7",
+      "AC-READY-1",
+      "AC-CONTRACT-3",
+      "AC-TIME-6"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-8",
+      "T-9"
+    ],
+    "interfaces": {
+      "produces": [
+        "`RegisterResponse.businessDate` (`IsoDate`) and `RegisterResponse.dueCounts` (`{ overdue: number; today: number }`) in packages/shared/src/matters.ts",
+        "`RegisterLine.lastEventKind` (`EventKind | null`), `RegisterLine.lastEventAuthorName` and `RegisterLine.lastEventAuthorInitials` (`string | null`) in packages/shared/src/matters.ts",
+        "`ClientCardResponse.businessDate` (`IsoDate`) and `ClientMatterSummary.leadName` (`string`) in packages/shared/src/clients.ts",
+        "`StepSummary.chainPosition` and `StepSummary.chainLength` (`number | null`) in packages/shared/src/common.ts, and `TodayAction.chainLength` (`number | null`) in packages/shared/src/actions.ts",
+        "`PracticeSummaryResponse.categoryNames` and `PracticeSummaryResponse.templateNames` (`string[]`), with `counts.activeMatters` and `counts.archivedMatters` (`number`), in packages/shared/src/people.ts",
+        "`LookupResponse.businessDate` (`IsoDate`) in packages/shared/src/search.ts: the schema only, the value is filled by T-17",
+        "`PROBLEM_CODES.actionDone` = `\"action.done\"` and `PROBLEM_CODES.timeDayLimit` = `\"time.day-limit\"` in packages/shared/src/problem.ts",
+        "`OpenMatterRequest.steps` (`z.unknown().optional()`, accepted and ignored; the schema stays strict for every other key) in packages/shared/src/matters.ts",
+        "`compareNamesGreekFirst` with the signature `(a: string, b: string) => number` in packages/shared/src/domain/text.ts",
+        "`toStepSummary` with the signature `(row: StepSummaryRow) => StepSummary`, and `mattersRepo.nextSteps` with the signature `(db, practiceId: string, scope: MatterScope) => Promise<StepSummaryRow[]>`, whose rows carry `chainPosition` and `chainLength` (apps/api/src/modules/matters/)",
+        "`loadMatterPage` with the unchanged signature `(db, practiceId: string, matterId: string) => Promise<MatterPageResponse | null>` (apps/api/src/modules/matters/reads.ts), the answer of every matter write of T-18",
+        "`toClient` with the unchanged signature `(row: ClientFields) => Client` (apps/api/src/modules/clients/service.ts), the answer of the client writes of T-17"
+      ],
+      "consumes": [
+        "`normalizeGreek(text: string): string` from T-3",
+        "`Clock` from T-5",
+        "`AuditRecorder` from T-5"
+      ]
+    },
+    "reviewFocus": [
+      "every new or changed query (due counts, last entry kind and author, chain length, category and template names) is scoped by `practice_id` on every join: a step, entry or matter of another practice never changes a count or the order",
+      "the order is the same on every run and on PostgreSQL 16 and 17: no `ORDER BY` on a name decides it, two clients with the same normalised name and two overdue lines with the same due date fall back to id and to matter code",
+      "`dueCounts` and `GET /today` use one predicate (open, dated, active matter, business date from `app.clock`), so the kicker of Φάκελοι and the headings of Σήμερα cannot disagree; an empty practice answers zeros and empty lists, not an error"
+    ]
+  },
+  {
+    "id": "T-32",
+    "title": "Web: office name in the header, Φάκελοι lines and order, client card, step wording on Σήμερα, ready-screen names, one people query",
+    "wave": 2,
+    "agent": "web-builder",
+    "size": "M",
+    "risk": "normal",
+    "scope": [
+      "apps/web/src/lib/people*",
+      "apps/web/src/components/shell/AppShell*",
+      "apps/web/src/styles/shell.css",
+      "apps/web/src/features/register/**",
+      "apps/web/src/features/client/{ClientCard,FolderCard,ClientSummary,queries}*",
+      "apps/web/src/features/client/client.module.css",
+      "apps/web/src/features/auth/ReadyScreen*",
+      "apps/web/src/features/auth/auth.css",
+      "apps/web/src/features/today/StepRow*",
+      "apps/web/src/features/matter/queries*",
+      "apps/web/src/features/matter/peopleCache*",
+      "apps/web/messages/el/auth.json",
+      "apps/web/messages/el/today.json",
+      "apps/web/messages/el/register.json",
+      "apps/web/messages/el/client.json"
+    ],
+    "acs": [
+      "AC-NAV-4",
+      "AC-REG-7",
+      "AC-CLIENT-6",
+      "AC-TODAY-8",
+      "AC-READY-2",
+      "AC-UX-5",
+      "AC-UX-6"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-31",
+      "T-11",
+      "T-12",
+      "T-13",
+      "T-14"
+    ],
+    "interfaces": {
+      "produces": [
+        "`usePeopleList` and `PEOPLE_LIST_KEY` (apps/web/src/lib/people.ts): `usePeopleList<T = Person[]>(options?: { enabled?: boolean; staleTime?: number; select?: (response: PeopleListResponse) => T }): UseQueryResult<T>`; the only definition of the key `[\"people\", \"list\"]`, whose cache entry is the raw `PeopleListResponse`",
+        "`useRegister` with the signature `(groupBy: \"client\" | \"category\", categoryId: string | null) => UseQueryResult<RegisterResponse>` and `REGISTER_QUERY_KEY` (apps/web/src/features/register/queries.ts): the one reader of `GET /register`; its data carries `businessDate`",
+        "`RegisterScreen.actions` and `RegisterScreen.emptyAction` (optional `ReactNode` props of `RegisterScreen`, apps/web/src/features/register/RegisterScreen.tsx): rendered beside the grouping toggle and inside the empty state; nothing is rendered for an absent prop",
+        "`ClientCard.emptyAction` (optional `ReactNode` prop of `ClientCard`, apps/web/src/features/client/ClientCard.tsx): rendered inside the empty state of a client without an active matter",
+        "`useBusinessDate` with the unchanged signature `() => BusinessDate` (apps/web/src/features/matter/queries.ts): `failed` is true once the date has been pending for 3 s, and false again once it arrives"
+      ],
+      "consumes": [
+        "`RegisterResponse.businessDate` from T-31",
+        "`RegisterResponse.dueCounts` from T-31",
+        "`RegisterLine.lastEventKind` from T-31",
+        "`ClientCardResponse.businessDate` from T-31",
+        "`ClientMatterSummary.leadName` from T-31",
+        "`StepSummary.chainLength` from T-31",
+        "`TodayAction.chainLength` from T-31",
+        "`PracticeSummaryResponse.categoryNames` from T-31",
+        "`useMe(): UseQueryResult<MeResponse>` from T-4",
+        "`AppShell` from T-4",
+        "`QueryBoundary` from T-4",
+        "`StepRow` from T-12"
+      ]
+    },
+    "reviewFocus": [
+      "`GET /me` pending or failed: the mark stands alone and the header does not jump once the name arrives; a practice name of 80 characters is cut with an ellipsis at 390 px and never wraps or widens the header",
+      "the client card and Φάκελοι paint once from their own answer: no skeleton held for a second request, no plain date that is rewritten a moment later, and no code path left that reads the date from `GET /today` or from `new Date()` on these two screens",
+      "the 3 s timer on the matter page is cleared on unmount and once the date arrives; a date that arrives after 3 s replaces the plain dates and removes the notice; pressing retry starts a new 3 s bound"
+    ]
+  },
+  {
     "id": "T-15",
     "title": "Events: create, edit, delete, links, time and rate",
     "wave": 2,
@@ -1229,7 +1358,7 @@
     "size": "M",
     "risk": "normal",
     "scope": [
-      "apps/api/src/modules/clients/**",
+      "apps/api/src/modules/clients-write/**",
       "apps/api/src/modules/search/**"
     ],
     "acs": [
@@ -1240,11 +1369,13 @@
       "AC-NEWC-1",
       "AC-NEWC-6",
       "AC-AUDIT-10",
-      "AC-SEC-7"
+      "AC-SEC-7",
+      "AC-LOOKUP-9"
     ],
     "deps": [],
     "dependsOn": [
-      "T-8"
+      "T-8",
+      "T-31"
     ],
     "interfaces": {
       "produces": [
@@ -1257,7 +1388,11 @@
         "`routes.clientCreate` from T-3",
         "`routes.clientUpdate` from T-3",
         "`routes.clientDuplicates` from T-3",
-        "`routes.lookup` from T-3"
+        "`routes.lookup` from T-3",
+        "`LookupResponse.businessDate` from T-31",
+        "`toStepSummary` from T-31",
+        "`toClient` from T-31",
+        "`mattersRepo.nextSteps` from T-31"
       ]
     },
     "reviewFocus": [
@@ -1274,10 +1409,8 @@
     "size": "L",
     "risk": "high",
     "scope": [
-      "apps/api/src/modules/matters/**",
-      "apps/api/src/modules/actions/**",
-      "packages/shared/src/**",
-      "packages/api-client/src/**"
+      "apps/api/src/modules/matters-write/**",
+      "apps/api/src/modules/actions/**"
     ],
     "acs": [
       "AC-NEWM-5",
@@ -1297,7 +1430,8 @@
     "deps": [],
     "dependsOn": [
       "T-8",
-      "T-9"
+      "T-9",
+      "T-31"
     ],
     "interfaces": {
       "produces": [
@@ -1321,7 +1455,11 @@
         "`routes.chainReplaceSteps` from T-3",
         "`routes.actionCreate` from T-3",
         "`routes.actionUpdate` from T-3",
-        "`routes.actionDelete` from T-3"
+        "`routes.actionDelete` from T-3",
+        "`OpenMatterRequest.steps` from T-31",
+        "`loadMatterPage` from T-31",
+        "`PROBLEM_CODES.actionDone` from T-31",
+        "`PROBLEM_CODES.timeDayLimit` from T-31"
       ]
     },
     "reviewFocus": [
@@ -1340,11 +1478,12 @@
     "scope": [
       "apps/web/src/features/composer/**",
       "apps/web/src/features/matter/timeline/**",
-      "apps/web/src/features/today/**",
+      "apps/web/src/features/today/{TodayScreen,LoggedPanel,grouping,mutations,failures,queries,fresh,due}*",
+      "apps/web/src/features/today/today.css",
+      "apps/web/src/features/today/log/**",
       "apps/web/src/app/(app)/today/**",
       "apps/web/messages/el/composer.json",
-      "apps/web/messages/el/timeline.json",
-      "apps/web/messages/el/today.json"
+      "apps/web/messages/el/timeline.json"
     ],
     "acs": [
       "AC-TL-1",
@@ -1361,7 +1500,9 @@
     "deps": [],
     "dependsOn": [
       "T-12",
-      "T-14"
+      "T-14",
+      "T-31",
+      "T-32"
     ],
     "interfaces": {
       "produces": [
@@ -1383,7 +1524,10 @@
         "`routes.attachmentDelete` from T-3",
         "`routes.peopleList` from T-3",
         "`routes.matterPage` from T-3",
-        "`routes.register` from T-3"
+        "`routes.register` from T-3",
+        "`useRegister` from T-32",
+        "`usePeopleList` from T-32",
+        "`RegisterResponse.businessDate` from T-31"
       ]
     },
     "reviewFocus": [
@@ -1402,14 +1546,15 @@
     "scope": [
       "apps/web/src/features/lookup/**",
       "apps/web/src/features/new-client/**",
-      "apps/web/src/features/client/**",
-      "apps/web/src/features/register/**",
+      "apps/web/src/features/client/ClientActions.tsx",
+      "apps/web/src/features/client/edit/**",
       "apps/web/src/app/(app)/clients/**",
-      "apps/web/src/components/shell/**",
+      "apps/web/src/app/(app)/register/**",
+      "apps/web/src/components/shell/HeaderEnd*",
+      "apps/web/src/components/shell/MobileMenu*",
+      "apps/web/src/components/shell/entry/**",
       "apps/web/messages/el/lookup.json",
       "apps/web/messages/el/newClient.json",
-      "apps/web/messages/el/client.json",
-      "apps/web/messages/el/register.json",
       "apps/web/messages/el/common.json"
     ],
     "acs": [
@@ -1436,7 +1581,9 @@
       "T-11",
       "T-13",
       "T-19",
-      "T-21"
+      "T-21",
+      "T-31",
+      "T-32"
     ],
     "interfaces": {
       "produces": [
@@ -1455,7 +1602,11 @@
         "`routes.clientCreate` from T-3",
         "`routes.clientUpdate` from T-3",
         "`routes.clientDuplicates` from T-3",
-        "`routes.clientCard` from T-3"
+        "`routes.clientCard` from T-3",
+        "`RegisterScreen.actions` from T-32",
+        "`RegisterScreen.emptyAction` from T-32",
+        "`ClientCard.emptyAction` from T-32",
+        "`LookupResponse.businessDate` from T-31"
       ]
     },
     "reviewFocus": [
@@ -1500,11 +1651,13 @@
       "AC-ACT-3",
       "AC-MATTER-6",
       "AC-A11Y-3",
-      "AC-RESP-2"
+      "AC-RESP-2",
+      "AC-MATTER-8"
     ],
     "deps": [],
     "dependsOn": [
-      "T-14"
+      "T-14",
+      "T-32"
     ],
     "interfaces": {
       "produces": [
@@ -1530,7 +1683,9 @@
         "`routes.matterReopen` from T-3",
         "`routes.matterAnchorDates` from T-3",
         "`routes.chainReplaceSteps` from T-3",
-        "`routes.actionCreate` from T-3"
+        "`routes.actionCreate` from T-3",
+        "`usePeopleList` from T-32",
+        "`useBusinessDate` from T-32"
       ]
     },
     "reviewFocus": [

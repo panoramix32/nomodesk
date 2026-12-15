@@ -24,8 +24,10 @@
 - `apps/api/src/modules/people/` — users and external associates: list [T-8], admin writes and the last-admin guard `assertNotLastAdmin` [T-23]
 - `apps/api/src/modules/taxonomy/` — categories and procedure templates: lists [T-8], admin writes [T-23]
 - `apps/api/src/modules/practice/` — practice summary for the ready screen [T-8]
-- `apps/api/src/modules/clients/` — client list and card [T-8]; create, edit, duplicates [T-17]
-- `apps/api/src/modules/matters/` — register and matter page [T-8]; open, edit, archive, named dates [T-18]
+- `apps/api/src/modules/clients/` — client list and card, read model [T-8; order, business date, lead name T-31]
+- `apps/api/src/modules/clients-write/` — create, edit, duplicates, its own `routes.ts` [T-17; SPEC ADR-23]
+- `apps/api/src/modules/matters/` — register and matter page, read model [T-8; order, due counts, chain length T-31]
+- `apps/api/src/modules/matters-write/` — open, edit, archive, named dates, its own `routes.ts` [T-18; SPEC ADR-23]
 - `apps/api/src/modules/actions/` — steps: complete, reopen, quick time [T-9]; chain replace, standalone steps [T-18]
 - `apps/api/src/modules/today/` — `GET /today` [T-9]
 - `apps/api/src/modules/events/` — timeline read [T-9]; create, edit, delete, links [T-15]
@@ -51,7 +53,7 @@
 - `apps/web/src/app/(app)/matters/` — `[matterId]` matter page [T-14]; `new` [T-21]
 - `apps/web/src/app/(app)/calendar/`, `finance/`, `settings/` — wave 3 screens [T-25, T-26, T-27]
 - `apps/web/src/components/ui/` — primitives from the tokens: Button, Field, inputs, ToggleGroup, SectionHead, Ledger, Notice, EmptyState, ErrorState, Skeleton, Dialog, Kbd, WhoBadge [T-4]
-- `apps/web/src/components/shell/` — AppShell, header navigation, toast and live region [T-4]; account menu, mobile menu, demo notice [T-11]; lookup trigger, "Νέα εγγραφή" link [T-20]
+- `apps/web/src/components/shell/` — AppShell, header navigation, toast and live region [T-4]; account menu, mobile menu, demo notice [T-11]; practice name beside the mark in `AppShell` [T-32]; lookup trigger, "Νέα εγγραφή" link in `HeaderEnd` and `entry/` [T-20]
 - `apps/web/src/features/auth/`, `account/` — sign-in, recovery, change password [T-11]; my-data download [T-28]
 - `apps/web/src/features/today/` — sections, `StepRow`, quick-time and completion hooks, logged-today panel [T-12]
 - `apps/web/src/features/register/`, `client/` — register index and lines, client card [T-13]; buttons, empty state, edit [T-20]; data controls [T-28]
@@ -60,7 +62,7 @@
 - `apps/web/src/features/lookup/`, `new-client/` — palette and shortcuts, new-client form [T-20]
 - `apps/web/src/features/new-matter/` — category index, template choice, live preview [T-21]
 - `apps/web/src/features/calendar/`, `finance/`, `settings/`, `privacy/` — wave 3 features; `calendar/` also holds the iCal subscription panel [T-25, T-26, T-27, T-28]
-- `apps/web/src/lib/` — `api` client instance, `usePublicConfig` (demo and mail flags from `GET /config`), query client, keyboard helpers [T-4]
+- `apps/web/src/lib/` — `api` client instance, `usePublicConfig` (demo and mail flags from `GET /config`), query client, keyboard helpers [T-4]; `people.ts`, the one module that owns the people list query [T-32]
 - `apps/web/src/i18n/` — next-intl request config and the namespace index [T-4]
 - `apps/web/src/proxy.ts` — nonce CSP (Next 16 renamed middleware.ts to proxy.ts); the policy itself is the pure function in `src/lib/csp.ts` [T-4]
 - `apps/web/src/nav.ts` — navigation registry and enabled items (integration file: T-4, then T-11, then T-25)
@@ -68,7 +70,7 @@
 - `apps/web/test/ac/` — tests-first component tests with AC ids; test-engineer only
 
 ## packages
-- `packages/shared/src/` — zod schemas per domain (`common`, `auth`, `people`, `taxonomy`, `clients`, `matters`, `actions`, `events`, `attachments`, `search`, `calendar`, `finance`, `admin`, `audit`, `privacy`, `problem`), `routes.ts` route table, `index.ts` [T-3; contract owner per wave: T-8, T-18, T-23]
+- `packages/shared/src/` — zod schemas per domain (`common`, `auth`, `people`, `taxonomy`, `clients`, `matters`, `actions`, `events`, `attachments`, `search`, `calendar`, `finance`, `admin`, `audit`, `privacy`, `problem`), `routes.ts` route table, `index.ts` [T-3; contract owner per wave: T-8, T-31, T-23]
 - `packages/shared/src/domain/` — pure rules: dates and working days, template instantiation, step moves, Greek normalisation, matter codes, money, formatters, links [T-3]
 - `packages/shared/test/ac/` — tests-first unit tests; test-engineer only
 - `packages/api-client/src/` — typed fetch client derived from the route table, `ApiError`, auth wrappers, upload and download helpers [T-3]
