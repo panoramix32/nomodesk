@@ -5,7 +5,7 @@ Do not enter real client data until every item below is closed, a signed data-pr
 (see [the template](dpa-template.md) and [the subprocessor list](subprocessors.md)), and the hosting decision is made.
 
 These are manual steps. No automated test proves them. The items are the 12 of the product specification, section 11.4,
-in its words. Tick an item only when it is done and the evidence is kept. Under each item is where the repository can help.
+nearly verbatim (item 2 leaves out a sentence about the build schedule). Every item is a human action. Tick an item only when it is done and the evidence is kept. Under each item is where the repository can help.
 
 - [ ] 1. A lawyer reviews the 9 templates (step order, "Πώς" notes, deadlines) and marks them reviewed.
   - The templates are in the app under Ευρετήριο. The demo seed loads the nine templates of the prototype.

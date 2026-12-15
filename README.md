@@ -20,6 +20,7 @@ pnpm dev
 
 `pnpm dev` starts the API on `PORT` (default 8080) and the web app on `WEB_PORT` (default 3000) in one process tree
 and stops both on Ctrl+C or SIGTERM. Check them at <http://localhost:8080/health> and <http://localhost:3000/healthz>.
+On Windows, Ctrl+C of `pnpm dev` may leave a process behind; stop it in Task Manager (a to-do for the user, not fixed in v1).
 Mailpit, the local mail catcher, shows outgoing mail at <http://localhost:8025>.
 
 ## Scripts (repository root)

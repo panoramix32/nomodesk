@@ -178,7 +178,7 @@ Only on a demonstration server, with fictional data:
    ```
 
    Use at least 12 characters (at most 128). The seed refuses to run without the password. In production it also refuses
-   to run unless `DEMO_MODE=true`. It refuses when the practice already holds clients.
+   to run unless `DEMO_MODE=true`. It refuses when the practice already holds clients or people (rows in `people`).
 
 4. To start again from the demo data: `dc run --rm api node dist/seed.js --reset` (with the password set in the shell).
    `--reset` needs `DEMO_MODE=true` and a data check: every login, person and client email must be on a
@@ -207,6 +207,7 @@ The password must have 12 to 128 characters. It is never taken from the command 
 The command revokes the user's other sessions. Exit codes: 0 set, 1 refused or failed, 2 no login with that email, 64 usage.
 
 Known gap: no command creates the first administrator on a server with `DEMO_MODE=false`.
+A `create-admin` command is planned; checklist item 11 cannot close before it exists.
 Users exist only through the seed (demonstration servers) or an administrator's invitation. See "Known gaps".
 
 ## Updating
@@ -233,8 +234,15 @@ belongs to a chain of another matter, the migration stops.
 What you see:
 
 - `deploy.sh` prints that the migrations failed, then says it is rolling back to the previous release.
-- The migration output names migration `0001`, SQLSTATE `23503`, and the message
-  `migration 0001 stopped: N step(s) belong to a chain of another matter`.
+- The migration prints this line:
+
+  ```text
+  migration failed: 0001_links_order_chain_matter, statement 1 of 9, SQLSTATE 23503
+  ```
+
+  It follows with one JSON line. In it, the cause names constraint `actions_chain_matter_fk` and table `actions`.
+  The migration file raises a message with the number of offending steps, but the safe error output drops it.
+  The count is not shown and no ids are shown. The query below gives them.
 - Nothing changed. The migration runs in one transaction, so the schema and all rows are as before.
   The previous images serve again. The office keeps working on the old version.
 
@@ -276,22 +284,27 @@ The api trusts `X-Forwarded-For` from that one address only (`TRUST_PROXY`). Com
 network that already exists, so a deployment created before this change must recreate its network once.
 Without this step, expect the update to stop when Compose starts the stack.
 
-This takes the whole application offline. Plan a few minutes, from `down` until the health checks are green again.
-Data stays: named volumes (`dbdata`, `storage_*`, `caddy_*`) are kept, so there is no new database, no new files and
+This takes the whole application offline, from `dc down` until the new version passes its health checks.
+Pulling the images first keeps that to the time of the migrations and the container starts: expect a few minutes,
+more if a migration is slow. Data stays: named volumes (`dbdata`, `storage_*`, `caddy_*`) are kept, so there is no new database, no new files and
 no new certificates.
 
 ```bash
-# 1. Backup first. deploy.sh skips its own backup when the database is not running.
+# 1. Backup first, while the old stack still runs. deploy.sh skips its own backup when the database is down.
 bash deploy/backup.sh pre-network
 
-# 2. Add the three network variables to deploy/.env (values from deploy/.env.example),
-#    after checking they do not collide with another Docker network on this host:
+# 2. Check out the new release and add the three network variables to deploy/.env (values from
+#    deploy/.env.example), after checking they do not collide with another Docker network on this host:
+git fetch --tags && git checkout v1.0.1
 docker network inspect $(docker network ls -q) --format '{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}'
 
-# 3. Stop the stack and remove its containers and network. Never add -v: it deletes the volumes.
+# 3. Pull the new images while the old stack still serves (the offline time then excludes the download):
+APP_VERSION=v1.0.1 dc pull
+
+# 4. Stop the stack and remove its containers and network. Never add -v: it deletes the volumes.
 dc down
 
-# 4. Start the new version. Compose creates the network with the fixed subnet.
+# 5. Start the new version. Compose creates the network with the fixed subnet.
 bash deploy/deploy.sh v1.0.1
 ```
 
