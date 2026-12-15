@@ -1,0 +1,53 @@
+/* Ευρετήριο: the sub-navigation strip (links, current one inverted) and the page head that carries it. */
+.set-head {
+  align-items: flex-end;
+}
+.set-nav {
+  max-width: 100%;
+  min-width: 0;
+}
+.set-nav-list {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--color-ink);
+  border-radius: var(--radius-md);
+  scrollbar-width: thin;
+}
+.set-nav-list li {
+  flex: 0 0 auto;
+}
+.set-nav-list a {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.set-nav-list a:hover {
+  background: var(--color-tint);
+}
+.set-nav-list a[aria-current="page"] {
+  background: var(--color-ink);
+  color: var(--color-paper);
+}
+.set-nav-list a:focus-visible {
+  outline-offset: -3px;
+}
+@media (forced-colors: active) {
+  .set-nav-list a[aria-current="page"] {
+    border-bottom: 3px solid CanvasText;
+  }
+}
+@media (max-width: 819.98px) {
+  .set-nav {
+    width: 100%;
+  }
+}
