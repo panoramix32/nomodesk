@@ -426,6 +426,21 @@
           "at": "2026-12-14T23:52:13.364Z",
           "files": 15
         }
+      },
+      "T-14": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T00:05:02.526Z",
+            "hypothesis": "confirmed by reviewer against card and locked design: +15/+30 quick-time controls were added to the read-only matter page although neither the card nor the selected design shows them; cause: the orchestrator's delegation listed quick-time 409 codes as API facts and the builder read it as a request; fix: remove the quick-time controls, state, alerts, catalogue keys and their tests from features/matter"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T00:05:02.465Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {},
@@ -461,5 +476,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-14T23:56:40.147Z"
+  "updatedAt": "2026-12-15T00:05:02.527Z"
 }
