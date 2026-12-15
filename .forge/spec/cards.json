@@ -1961,7 +1961,8 @@
     "size": "M",
     "risk": "high",
     "scope": [
-      "apps/api/src/modules/ical/**"
+      "apps/api/src/modules/ical/**",
+      "apps/api/src/app.ts"
     ],
     "acs": [
       "AC-ICAL-1",
