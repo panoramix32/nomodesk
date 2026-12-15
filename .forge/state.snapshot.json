@@ -609,7 +609,7 @@
       },
       "T-31": {
         "fails": 1,
-        "status": "todo",
+        "status": "done",
         "attempts": [
           {
             "at": "2026-12-15T06:04:51.149Z",
@@ -617,9 +617,14 @@
           }
         ],
         "review": {
-          "result": "fail",
-          "at": "2026-12-15T06:04:51.096Z",
-          "summary": "VERDICT: FAIL"
+          "result": "pass",
+          "at": "2026-12-15T06:12:34.132Z"
+        },
+        "merge": {
+          "branch": "worktree-agent-aa32e3fbcb13154d7",
+          "sha": "3f5e3041a543035879eb0ec52c4d55238af0d4b6",
+          "at": "2026-12-15T06:12:38.458Z",
+          "files": 28
         }
       }
     },
@@ -681,5 +686,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T06:04:51.149Z"
+  "updatedAt": "2026-12-15T06:12:38.458Z"
 }
