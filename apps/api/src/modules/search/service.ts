@@ -25,6 +25,8 @@ export function buildLookup(input: LookupInput): LookupResponse {
     city: c.city,
     activeMatterCount: countsByClient.get(c.id)?.activeCount ?? 0,
     archivedMatterCount: countsByClient.get(c.id)?.archivedCount ?? 0,
+    // placeholder until T-35 fills it (AC-LOOKUP-10)
+    nextStep: null,
   }));
 
   const matters: LookupMatter[] = input.matters.map((m) => {

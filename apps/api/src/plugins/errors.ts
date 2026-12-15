@@ -11,6 +11,33 @@ import { AppError, PROBLEM_CODES, PROBLEM_CONTENT_TYPE, problemBody, type Proble
 interface ValidationIssue {
   instancePath?: string;
   keyword?: string;
+  /** The zod issue message; read only to match it against {@link CARRIED_CODES}, never sent as such. */
+  message?: string;
+  /** The rest of the zod issue; a custom issue of the contract carries its code in `params.code`. */
+  params?: unknown;
+}
+
+/**
+ * Codes a zod `custom` issue of the shared contract may carry to the answer instead of "custom" (SPEC §5.2): the faults
+ * of the free-text rule (`textFault`) and the invoice amount bound. An allow-list: any other custom message or code
+ * still answers "custom", so no free text of an issue can ever reach the answer.
+ */
+export const CARRIED_CODES: ReadonlySet<string> = new Set(["control-character", "encoding", "amount.too-large"]);
+
+function carriedParamCode(params: unknown): unknown {
+  if (typeof params !== "object" || params === null) return undefined;
+  const record = params as { code?: unknown; params?: unknown };
+  if (record.code !== undefined) return record.code;
+  const inner = record.params;
+  return typeof inner === "object" && inner !== null ? (inner as { code?: unknown }).code : undefined;
+}
+
+/** The code of one issue: its zod issue code, or for a `custom` issue the allow-listed code it carries. */
+export function issueCode(issue: ValidationIssue): string {
+  const keyword = issue.keyword ?? "invalid";
+  if (keyword !== "custom") return keyword;
+  const carried = carriedParamCode(issue.params) ?? issue.message;
+  return typeof carried === "string" && CARRIED_CODES.has(carried) ? carried : keyword;
 }
 
 /** `/links/0/url` -> `links.0.url`; the root -> "". */
@@ -23,7 +50,7 @@ export function issuePath(instancePath: string | undefined): string {
 
 /** Field errors of a Fastify validation error: path and code only, never the message or the value. */
 export function fieldErrors(validation: ReadonlyArray<ValidationIssue>): ProblemFieldError[] {
-  return validation.map((issue) => ({ path: issuePath(issue.instancePath), code: issue.keyword ?? "invalid" }));
+  return validation.map((issue) => ({ path: issuePath(issue.instancePath), code: issueCode(issue) }));
 }
 
 const CLIENT_ERROR_CODES: Record<number, string> = {

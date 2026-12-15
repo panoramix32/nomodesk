@@ -48,6 +48,19 @@ describe("buildLookup", () => {
     expect(answer.matters[1]?.nextStep).toBeNull();
   });
 
+  it("answers every client with a next step that is present and null, as the shared LookupClient requires", () => {
+    const answer = buildLookup({
+      businessDate: "2026-12-14",
+      mode: "search",
+      clients: [client("c1", "Α")],
+      counts: [{ clientId: "c1", activeCount: 1, archivedCount: 0 }],
+      matters: [matter("001", "active")],
+      nextSteps: [step("001", 1, 2)],
+    });
+    expect(answer.clients.map((c) => c.nextStep)).toEqual([null]);
+    expect(answer.clients[0]).toHaveProperty("nextStep", null);
+  });
+
   it("gives a standalone step null for both chain fields", () => {
     const answer = buildLookup({
       businessDate: "2026-12-14",
