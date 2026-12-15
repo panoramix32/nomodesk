@@ -1,5 +1,5 @@
 "use client";
-import type { Chain, MatterPageResponse, Step } from "@nomodesk/shared";
+import type { Chain, MatterPageResponse } from "@nomodesk/shared";
 import { useTranslations } from "next-intl";
 import { Button, Notice } from "@/components/ui";
 import { useBusinessDate, useOwnerLookup } from "../queries";
@@ -14,11 +14,6 @@ export function currentStepIndex(chain: Pick<Chain, "steps">): number {
   return chain.steps.findIndex((step) => step.status === "open");
 }
 
-/** Standalone steps: the open ones first, then the done ones, each group in the order the API gave them. */
-export function orderStandalone(steps: readonly Step[]): Step[] {
-  return [...steps.filter((s) => s.status === "open"), ...steps.filter((s) => s.status === "done")];
-}
-
 /**
  * The right column of next steps: each chain with its progress and current step, then the standalone steps. An
  * archived matter shows them read-only. Due wording is computed against the business date of the API only.
@@ -28,7 +23,8 @@ export function MatterSteps({ page }: MatterStepsProps) {
   const business = useBusinessDate();
   const owners = useOwnerLookup(page);
   const readOnly = page.matter.status === "archived";
-  const standalone = orderStandalone(page.standaloneSteps);
+  // The design lists open standalone steps only.
+  const standalone = page.standaloneSteps.filter((step) => step.status === "open");
   const empty = page.chains.length === 0 && standalone.length === 0;
 
   return (
@@ -58,6 +54,7 @@ export function MatterSteps({ page }: MatterStepsProps) {
                     step={step}
                     matterId={page.matter.id}
                     owner={owners.find(step.ownerPersonId)}
+                    ownersUnavailable={owners.unavailable}
                     today={business.date}
                     readOnly={readOnly}
                     current={index === current}
@@ -78,6 +75,7 @@ export function MatterSteps({ page }: MatterStepsProps) {
                   step={step}
                   matterId={page.matter.id}
                   owner={owners.find(step.ownerPersonId)}
+                  ownersUnavailable={owners.unavailable}
                   today={business.date}
                   readOnly={readOnly}
                   current={false}

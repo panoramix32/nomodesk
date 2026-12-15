@@ -17,7 +17,7 @@ export interface MatterTimelineProps {
 
 /**
  * The spine of the page: entries newest first, year separators as headings, the "older entries" button for the next cursor
- * page. The button stays where it is while the new entries are added above it, so the page does not jump.
+ * page. New entries are added above the button, so the viewport does not jump; the button goes away with the last page.
  */
 export function MatterTimeline({ query, openedOn }: MatterTimelineProps) {
   const t = useTranslations("timeline");

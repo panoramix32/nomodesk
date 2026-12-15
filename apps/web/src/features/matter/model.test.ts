@@ -1,7 +1,7 @@
 import type { Step, TimelineEvent } from "@nomodesk/shared";
 import { describe, expect, it } from "vitest";
 import { flattenTimeline, type TimelinePages } from "./queries";
-import { currentStepIndex, orderStandalone } from "./steps/MatterSteps";
+import { currentStepIndex } from "./steps/MatterSteps";
 import { groupByYear } from "./timeline/grouping";
 
 const event = (id: string, occurredOn: string) => ({ id, occurredOn }) as TimelineEvent;
@@ -38,14 +38,10 @@ describe("flattenTimeline", () => {
   });
 });
 
-describe("chain and standalone order", () => {
+describe("chain current step", () => {
   it("finds the first open step of a chain, or none", () => {
     expect(currentStepIndex({ steps: [step("1", "done"), step("2", "open"), step("3", "open")] })).toBe(1);
     expect(currentStepIndex({ steps: [step("1", "done")] })).toBe(-1);
   });
 
-  it("lists open standalone steps before done ones without reordering inside a group", () => {
-    const ordered = orderStandalone([step("1", "done"), step("2", "open"), step("3", "done"), step("4", "open")]);
-    expect(ordered.map((s) => s.id)).toEqual(["2", "4", "1", "3"]);
-  });
 });

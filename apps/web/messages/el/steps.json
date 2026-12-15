@@ -8,8 +8,6 @@
   "completedLine": "Ολοκληρώθηκε",
   "complete": "Σήμανση ως ολοκληρωμένο",
   "completeLabel": "Σήμανση ως ολοκληρωμένο: {title}",
-  "quickShort": "+{minutes}′",
-  "quickLabel": "Καταγραφή {minutes} λεπτών: {title}",
   "due": {
     "overdueSince": "εκπρόθεσμο από {date}",
     "today": "σήμερα",
@@ -30,13 +28,10 @@
     "completeRetryLabel": "Δοκιμή ξανά: σήμανση ως ολοκληρωμένο",
     "reopen": "Το βήμα δεν άνοιξε ξανά.",
     "reopenRetryLabel": "Δοκιμή ξανά: άνοιγμα του βήματος",
-    "quick": "Δεν καταγράφηκαν {minutes} σε αυτό το βήμα.",
-    "quickRetryLabel": "Δοκιμή ξανά: καταγραφή {minutes}",
     "tryAgain": "Δοκιμάστε ξανά.",
     "reason": {
       "matter_archived": "Ο φάκελος είναι αρχειοθετημένος και δεν δέχεται αλλαγές.",
-      "action_done": "Το βήμα έχει ήδη ολοκληρωθεί.",
-      "time_day_limit": "Η ημέρα έχει ήδη καταγεγραμμένο το μέγιστο χρόνο των 24 ωρών."
+      "action_done": "Το βήμα έχει ήδη ολοκληρωθεί."
     }
   },
   "toast": {

@@ -109,22 +109,29 @@ describe("matter page", () => {
     expect(screen.getByText("Δεν υπάρχει ακόμη εγγραφή σε αυτόν τον φάκελο.")).toBeInTheDocument();
   });
 
-  it("shows an archived matter read-only: no completion and no quick-time control", async () => {
+  it("shows an archived matter read-only: no completion control", async () => {
     installDemoApi();
     servePage((page) => ({ ...page, matter: { ...page.matter, status: "archived", closedOn: "2026-06-30" } }));
     await renderRoute(OPEN_URL);
     await screen.findByText("Αρχειοθετήθηκε 30/06/2026");
     expect(screen.getByText("3 από 6 ολοκληρωμένα")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Σήμανση ως ολοκληρωμένο/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Καταγραφή \d+ λεπτών/ })).toBeNull();
   });
 
-  it("offers completion and one-click time on an open step of an active matter", async () => {
+  it("offers completion on an open step of an active matter and marks the first open step of each chain as current", async () => {
     installDemoApi();
     await renderRoute(OPEN_URL);
     await screen.findByText("3 από 6 ολοκληρωμένα");
     expect(screen.getAllByRole("button", { name: /^Σήμανση ως ολοκληρωμένο: / }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole("button", { name: /^Καταγραφή 15 λεπτών: / }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /Καταγραφή \d+ λεπτών/ })).toBeNull();
+    const chains = screen.getAllByRole("list").filter((list) => list.querySelector(":scope > li[aria-current]"));
+    expect(chains).toHaveLength(1);
+    const items = Array.from(chains[0]!.querySelectorAll(":scope > li"));
+    const firstOpen = items.findIndex((li) => li.querySelector("[data-step-action='complete']"));
+    expect(firstOpen).toBeGreaterThan(0);
+    items.forEach((li, index) => {
+      expect(li.getAttribute("aria-current"), "step " + (index + 1)).toBe(index === firstOpen ? "step" : null);
+    });
   });
 
   it("words due dates against the business date of the API", async () => {
@@ -165,25 +172,6 @@ describe("matter page", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("gives each refused one-click time its own text and no retry", async () => {
-    installDemoApi();
-    const answers: Record<string, string> = {
-      "matter.archived": "Ο φάκελος είναι αρχειοθετημένος και δεν δέχεται αλλαγές.",
-      "action.done": "Το βήμα έχει ήδη ολοκληρωθεί.",
-      "time.day-limit": "Η ημέρα έχει ήδη καταγεγραμμένο το μέγιστο χρόνο των 24 ωρών.",
-    };
-    for (const [code, text] of Object.entries(answers)) {
-      server.use(http.post(`${API}/actions/:actionId/quick-time`, () => problem(409, code)));
-      const view = await renderRoute(OPEN_URL);
-      const [first] = await screen.findAllByRole("button", { name: /^Καταγραφή 15 λεπτών: / });
-      await userEvent.click(first!);
-      const alert = await screen.findByRole("alert");
-      expect(alert, code).toHaveTextContent(text);
-      expect(within(alert).queryByRole("button", { name: /Δοκιμή ξανά/ }), code).toBeNull();
-      expect(within(alert).getByRole("button", { name: "Κλείσιμο" })).toBeInTheDocument();
-      if (view.found) view.unmount();
-    }
-  });
 
   it("renders only http and https entry links as links", async () => {
     installDemoApi();
