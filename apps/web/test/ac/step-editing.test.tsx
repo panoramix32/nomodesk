@@ -17,7 +17,9 @@ import { BROWSER_NOW, activeElement, announcements, dmy, editRowOf, readRowOf, r
 
 vi.mock("next/navigation", async () => (await import("../fixtures/route")).navigationModule);
 
-const title = (id: string): string => ACTIONS.find((a) => a.id === id)!.t;
+// Titles as the seed holds them at import: a saved chain removes steps from the live seed, and the test still names them.
+const SEED_TITLES = new Map(ACTIONS.map((a) => [a.id, a.t]));
+const title = (id: string): string => SEED_TITLES.get(id)!;
 const due = (id: string): string => ACTIONS.find((a) => a.id === id)!.due;
 const CHAIN_IDS = ["a31", "a32", "a33", "a8", "a9", "a10"];
 const CHAIN_TITLES = CHAIN_IDS.map(title);

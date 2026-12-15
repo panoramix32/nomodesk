@@ -747,6 +747,14 @@
         "verifiedAt": "2026-12-15T07:10:23.825Z",
         "blob": "3479e2d436bce958f724a21749202bba007944c0",
         "changed": 16
+      },
+      "apps/web/test/ac/step-editing.test.tsx": {
+        "class": "fixture",
+        "reason": "title() read the live seed after the chain PUT removed a10; read a snapshot taken at import instead",
+        "openedAt": "2026-12-15T07:10:31.765Z",
+        "verifiedAt": "2026-12-15T07:10:36.492Z",
+        "blob": "eeca53f95d7ece8b3cbdbe370f6d1e8835e494f7",
+        "changed": 4
       }
     },
     "worktreeCleanup": [],
@@ -781,5 +789,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T07:10:23.826Z"
+  "updatedAt": "2026-12-15T07:10:36.493Z"
 }
