@@ -22,7 +22,7 @@ import { server } from "../../../test/setup/server";
 
 vi.mock("next/navigation", async () => (await import("../../../test/fixtures/route")).navigationModule);
 
-const OPEN = matterByCode("Φ-2026/033");
+const OPEN = matterByCode("\u03A6-2026/033");
 type Page = ReturnType<typeof matterPageResponse>;
 
 function servePage(patch: (page: Page) => Page) {
