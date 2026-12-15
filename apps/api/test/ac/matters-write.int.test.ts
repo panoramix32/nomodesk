@@ -154,7 +154,7 @@ describe("AC-NEWM-8: the year turns over", () => {
     });
     expect(res.statusCode).toBe(201);
     expect(body<MatterOpenedResponse>(res).matter).toMatchObject({ code: "Φ-2027/001", year: 2027, seq: 1, openedOn: "2027-01-04" });
-    const counters = await sql<{ year: number; last_seq: number }>(`select year, last_seq from matter_counters where practice_id = $1 order by year`, [world.practiceId]);
+    const counters = await sql<{ year: number; last_seq: number }>(`select year, last_seq from matter_counters where practice_id = $1 and year >= 2026 order by year`, [world.practiceId]);
     expect(counters).toEqual([{ year: 2026, last_seq: 66 }, { year: 2027, last_seq: 1 }]);
   });
 

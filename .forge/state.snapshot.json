@@ -626,6 +626,36 @@
           "at": "2026-12-15T06:12:38.458Z",
           "files": 28
         }
+      },
+      "T-16": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T06:25:49.282Z",
+            "hypothesis": "reproduced by reviewer probes: (1) storage put runs inside the transaction holding row locks, the practice advisory lock and a pooled connection - 10 parallel uploads with a 4 s put made /health answer 503 and queued uploads for 40 s; fix: put before the transaction, keep lock, re-check and insert inside it, remove the object if the transaction fails; (2) any compound file with an unlisted extension is stored as application/x-cfb (setup.msi accepted) against SPEC 8; fix: reject with 415 when the extension is not DOC, XLS, PPT or MSG"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T06:25:49.114Z",
+          "summary": "VERDICT: FAIL"
+        }
+      },
+      "T-17": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T06:35:02.924Z",
+            "hypothesis": "reproduced by reviewer: a NUL character in a client text field passes validation, Postgres rejects it, POST /clients answers 500 and the logged DrizzleQueryError message contains the bound params (client name, email); cause: tidy functions do not refuse control characters; fix: refuse NUL and other C0 control characters with 400 before the database, with a test on status and log"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T06:35:02.814Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {
@@ -651,6 +681,14 @@
         "openedAt": "2026-12-15T05:56:05.091Z",
         "verifiedAt": "2026-12-15T05:56:05.091Z",
         "blob": "da57a9c58acab8069ab0026dcf82a1e9dd3abca7",
+        "changed": 2
+      },
+      "apps/api/test/ac/matters-write.int.test.ts": {
+        "class": "fixture",
+        "reason": "the extra read of matter_counters in the first AC-NEWM-8 test expected only the 2026 and 2027 rows, but the wave 1 seed also writes 2024 and 2025; the query now reads year >= 2026; the expected value and the row's own assertion (code Φ-2027/001) are unchanged",
+        "openedAt": "2026-12-15T06:35:08.592Z",
+        "verifiedAt": "2026-12-15T06:35:08.592Z",
+        "blob": "e623de0597527d125f07548707985db74429a2a2",
         "changed": 2
       }
     },
@@ -686,5 +724,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T06:12:38.458Z"
+  "updatedAt": "2026-12-15T06:35:08.593Z"
 }
