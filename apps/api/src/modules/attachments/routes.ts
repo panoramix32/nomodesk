@@ -19,19 +19,21 @@ import { auditEntryFor } from "../../lib/audit.js";
 import { problem } from "../../lib/problem.js";
 import { defineRoute } from "../../lib/route.js";
 import { requireAuth } from "../practice/auth.js";
-import { receiveUpload } from "./receive.js";
+import { isGone, receiveUploadGuarded } from "./receive.js";
 import { attachmentsRepo, type AttachmentRow } from "./repo.js";
 import { contentDisposition, detectType, safeFileName, servedContentType, sha256Hex } from "./rules.js";
 import { attachmentsService, storageProblem, type AfterCommit, type OrphanReporter } from "./service.js";
 import { createObjectStore } from "./storage/index.js";
 import { OffObjectStore } from "./storage/off.js";
 import { toStorageError, type ObjectStore } from "./storage/types.js";
-import { UploadGate } from "./upload-gate.js";
+import { UploadGate, UploadInterrupted } from "./upload-gate.js";
 
 declare module "fastify" {
   interface FastifyInstance {
     /** The object store of attachments (SPEC §8); `OffObjectStore` with STORAGE_DRIVER=off. */
     storage: ObjectStore;
+    /** The per-practice upload gate: limits and read-only counters (`stats()`), numbers only. */
+    uploadGate: UploadGate;
   }
 }
 
@@ -82,7 +84,10 @@ async function attachmentRoutes(app: FastifyInstance): Promise<void> {
     );
   });
 
-  const gate = new UploadGate();
+  const gate = new UploadGate({}, (practiceId) =>
+    app.log.error({ practiceId }, "attachments: an upload slot was held past its lease and has been released"),
+  );
+  app.decorate("uploadGate", gate);
 
   await app.register(async (scope) => {
     await scope.register(multipart, {
@@ -90,46 +95,77 @@ async function attachmentRoutes(app: FastifyInstance): Promise<void> {
       throwFileSizeLimit: false,
     });
 
-    defineRoute(scope, routes.attachmentUpload, async (request) => {
+    defineRoute(scope, routes.attachmentUpload, async (request, reply) => {
       const auth = requireAuth(request);
       const { eventId } = request.params;
       if (storage instanceof OffObjectStore) throw problem(503, PROBLEM_CODES.storageUnavailable);
-      await attachmentsService.precheckUpload(app.db, auth, eventId);
 
-      // A slot of the practice before the body is read: memory is bounded by the gate (see upload-gate.ts).
-      const release = await gate.acquire(auth.practiceId);
+      // The client going away before its body is complete aborts the upload, queued or reading; once the body is in,
+      // the upload finishes (and its slot is released by the finally below).
+      const raw = request.raw;
+      const socket = raw.socket;
+      const gone = new AbortController();
+      let bodyReceived = false;
+      const onClose = () => {
+        if (!bodyReceived && raw.complete !== true) gone.abort();
+      };
+      raw.on("close", onClose);
+      socket?.on("close", onClose);
       try {
-        const raw = await receiveUpload(request, app.config.UPLOAD_MAX_BYTES);
-        const provisional = safeFileName(raw.fileName, "");
-        const type = await detectType(raw.bytes, provisional);
-        if (!type) throw problem(415, PROBLEM_CODES.uploadType);
-        const fileName = safeFileName(raw.fileName, type.ext);
+        if (isGone(raw)) throw new UploadInterrupted("client-aborted");
+        await attachmentsService.precheckUpload(app.db, auth, eventId);
 
-        const row = await attachmentsService.storeUpload(
-          {
-            db: app.db,
-            store: storage,
-            quotaBytes: app.config.STORAGE_QUOTA_BYTES,
-            onOrphan: orphaned,
-            audit: (tx, created) =>
-              app.audit.record(
-                tx,
-                auditEntryFor(request, {
-                  action: "upload",
-                  entityType: "attachment",
-                  entityId: created.id,
-                  clientId: created.clientId,
-                  matterId: created.matterId,
-                }),
-              ),
-          },
-          auth,
-          eventId,
-          { bytes: raw.bytes, fileName, mimeType: type.mime, sha256: sha256Hex(raw.bytes) },
-        );
-        return toAttachment(row);
+        // A slot of the practice before the body is read: memory is bounded by the gate (see upload-gate.ts).
+        const slot = await gate.acquire(auth.practiceId, gone.signal, () => !isGone(raw));
+        try {
+          const limits = gate.limits;
+          const received = await receiveUploadGuarded(request, app.config.UPLOAD_MAX_BYTES, {
+            signal: gone.signal,
+            idleMs: limits.bodyIdleMs,
+            totalMs: limits.bodyTotalMs,
+          });
+          bodyReceived = true;
+          const provisional = safeFileName(received.fileName, "");
+          const type = await detectType(received.bytes, provisional);
+          if (!type) throw problem(415, PROBLEM_CODES.uploadType);
+          const fileName = safeFileName(received.fileName, type.ext);
+
+          const row = await attachmentsService.storeUpload(
+            {
+              db: app.db,
+              store: storage,
+              quotaBytes: app.config.STORAGE_QUOTA_BYTES,
+              onOrphan: orphaned,
+              audit: (tx, created) =>
+                app.audit.record(
+                  tx,
+                  auditEntryFor(request, {
+                    action: "upload",
+                    entityType: "attachment",
+                    entityId: created.id,
+                    clientId: created.clientId,
+                    matterId: created.matterId,
+                  }),
+                ),
+            },
+            auth,
+            eventId,
+            { bytes: received.bytes, fileName, mimeType: type.mime, sha256: sha256Hex(received.bytes) },
+          );
+          return toAttachment(row);
+        } finally {
+          slot.release();
+        }
+      } catch (error) {
+        if (!(error instanceof UploadInterrupted)) throw error;
+        // The client is gone or its body stalled: drop the connection and answer nothing more.
+        request.log.warn({ eventId, practiceId: auth.practiceId, reason: error.reason }, "attachments: upload interrupted");
+        reply.hijack();
+        raw.destroy();
+        return reply;
       } finally {
-        release();
+        raw.off("close", onClose);
+        socket?.off("close", onClose);
       }
     });
 

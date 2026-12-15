@@ -1,10 +1,10 @@
 import { Readable } from "node:stream";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { isAppError } from "../../lib/problem.js";
 import { collectLimited } from "./receive.js";
 import { canDeleteAttachment, removeObjects, storageProblem, type OrphanReport } from "./service.js";
 import { StorageError, type ObjectStore } from "./storage/types.js";
-import { UPLOADS_ACTIVE_PER_PRACTICE, UPLOADS_WAITING_PER_PRACTICE, UploadGate } from "./upload-gate.js";
+import { UPLOAD_LIMITS, UploadGate } from "./upload-gate.js";
 
 /** A file stream as @fastify/multipart hands it over: chunks, then `truncated` once the parser hit the limit. */
 function partOf(chunks: Buffer[], truncatedAfter: number | null = null) {
@@ -79,34 +79,133 @@ describe("storageProblem", () => {
 });
 
 describe("UploadGate", () => {
-  it("lets the active uploads of a practice run, queues the next in arrival order, refuses beyond the waiting room and ignores a second release", async () => {
-    const gate = new UploadGate(2, 1);
+  it("admits the active uploads of a practice, queues the next in arrival order and refuses beyond the waiting room", async () => {
+    const gate = new UploadGate({ active: 2, waiting: 2 });
     const first = await gate.acquire("p1");
     const second = await gate.acquire("p1");
     const order: string[] = [];
-    const third = gate.acquire("p1").then((release) => {
-      order.push("third");
-      return release;
-    });
-    expect(gate.stats("p1")).toEqual({ active: 2, waiting: 1 });
-    await expect(gate.acquire("p1")).rejects.toMatchObject({ status: 429, code: "rate-limited" });
-    // another practice is not held up
+    const third = gate.acquire("p1").then((slot) => (order.push("third"), slot));
+    const fourth = gate.acquire("p1").then((slot) => (order.push("fourth"), slot));
+    expect(gate.stats("p1")).toMatchObject({ active: 2, waiting: 2 });
+    await expect(gate.acquire("p1")).rejects.toMatchObject({ status: 429, code: "rate-limited", extra: { retryAfter: 5 } });
     const other = await gate.acquire("p2");
-    first();
-    first();
-    const releaseThird = await third;
-    expect(order).toEqual(["third"]);
-    expect(gate.stats("p1")).toEqual({ active: 2, waiting: 0 });
-    second();
-    releaseThird();
-    other();
-    expect(gate.stats("p1")).toEqual({ active: 0, waiting: 0 });
-    expect(gate.stats("p2")).toEqual({ active: 0, waiting: 0 });
+    first.release();
+    second.release();
+    const [slot3, slot4] = await Promise.all([third, fourth]);
+    expect(order).toEqual(["third", "fourth"]);
+    slot3.release();
+    slot4.release();
+    other.release();
+    expect(gate.stats()).toEqual({ active: 0, waiting: 0, admitted: 5, expired: 0 });
   });
 
-  it("defaults to four running and sixteen waiting per practice", () => {
+  it("releases a slot once however often release is called", async () => {
+    const gate = new UploadGate({ active: 1, waiting: 1 });
+    const first = await gate.acquire("p");
+    const next = gate.acquire("p");
+    first.release();
+    first.release();
+    first.release();
+    const second = await next;
+    expect(gate.stats("p")).toMatchObject({ active: 1, waiting: 0 });
+    second.release();
+    second.release();
+    expect(gate.stats("p")).toMatchObject({ active: 0, waiting: 0 });
+  });
+
+  it("refuses at once a signal that aborted before the upload arrived", async () => {
     const gate = new UploadGate();
-    expect([gate.active, gate.waiting]).toEqual([UPLOADS_ACTIVE_PER_PRACTICE, UPLOADS_WAITING_PER_PRACTICE]);
-    expect([UPLOADS_ACTIVE_PER_PRACTICE, UPLOADS_WAITING_PER_PRACTICE]).toEqual([4, 16]);
+    const gone = new AbortController();
+    gone.abort();
+    await expect(gate.acquire("p", gone.signal)).rejects.toMatchObject({ name: "UploadInterrupted", reason: "client-aborted" });
+    expect(gate.stats("p")).toMatchObject({ active: 0, waiting: 0, admitted: 0 });
+  });
+
+  it("removes a waiter whose client goes away from the queue, so it never takes a slot", async () => {
+    const gate = new UploadGate({ active: 1, waiting: 4 });
+    const holder = await gate.acquire("p");
+    const gone = new AbortController();
+    const leaving = gate.acquire("p", gone.signal);
+    const staying = gate.acquire("p");
+    expect(gate.stats("p").waiting).toBe(2);
+    gone.abort();
+    await expect(leaving).rejects.toMatchObject({ reason: "client-aborted" });
+    expect(gate.stats("p").waiting).toBe(1);
+    holder.release();
+    (await staying).release();
+    expect(gate.stats("p")).toEqual({ active: 0, waiting: 0, admitted: 2, expired: 0 });
+  });
+
+  it("skips at handover a waiter whose client is already known to be gone, before its close event", async () => {
+    const gate = new UploadGate({ active: 1, waiting: 4 });
+    const holder = await gate.acquire("p");
+    let present = true;
+    const ghost = gate.acquire("p", undefined, () => present);
+    const real = gate.acquire("p");
+    present = false;
+    holder.release();
+    await expect(ghost).rejects.toMatchObject({ reason: "client-aborted" });
+    (await real).release();
+    expect(gate.stats("p")).toEqual({ active: 0, waiting: 0, admitted: 2, expired: 0 });
+  });
+
+  it("gives the slot back when the client goes away after it was admitted", async () => {
+    const gate = new UploadGate({ active: 1, waiting: 1 });
+    const gone = new AbortController();
+    const slot = await gate.acquire("p", gone.signal);
+    const next = gate.acquire("p");
+    gone.abort();
+    const admitted = await next;
+    expect(gate.stats("p")).toMatchObject({ active: 1, waiting: 0 });
+    slot.release();
+    admitted.release();
+    expect(gate.stats("p")).toMatchObject({ active: 0, waiting: 0 });
+  });
+
+  it("refuses a waiter not admitted within the queue deadline with 429 and Retry-After", async () => {
+    vi.useFakeTimers();
+    try {
+      const gate = new UploadGate({ active: 1, waiting: 4, queueWaitMs: 1_000 });
+      const holder = await gate.acquire("p");
+      const waiting = gate.acquire("p");
+      const outcome = waiting.catch((e: unknown) => e);
+      vi.advanceTimersByTime(999);
+      expect(gate.stats("p").waiting).toBe(1);
+      vi.advanceTimersByTime(1);
+      expect(await outcome).toMatchObject({ status: 429, code: "rate-limited", extra: { retryAfter: 5 } });
+      expect(gate.stats("p")).toMatchObject({ active: 1, waiting: 0 });
+      holder.release();
+      expect(gate.stats("p")).toMatchObject({ active: 0, waiting: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("takes a slot back at the lease deadline, reports it, and hands it to the next waiter", async () => {
+    vi.useFakeTimers();
+    try {
+      const expired: string[] = [];
+      const gate = new UploadGate({ active: 1, waiting: 1, leaseMs: 5_000, queueWaitMs: 60_000 }, (p) => expired.push(p));
+      const stuck = await gate.acquire("p");
+      const next = gate.acquire("p");
+      vi.advanceTimersByTime(5_000);
+      const slot = await next;
+      expect(expired).toEqual(["p"]);
+      expect(gate.stats("p")).toMatchObject({ active: 1, waiting: 0, expired: 1 });
+      stuck.release();
+      expect(gate.stats("p").active).toBe(1);
+      slot.release();
+      expect(gate.stats("p")).toMatchObject({ active: 0, waiting: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps its limits in one place: four running, sixteen waiting, 30 s queue, 20 s idle, 5 min body, 7 min lease", () => {
+    expect(UPLOAD_LIMITS).toEqual({
+      active: 4, waiting: 16, queueWaitMs: 30_000, bodyIdleMs: 20_000, bodyTotalMs: 300_000, leaseMs: 420_000, retryAfterSeconds: 5,
+    });
+    expect(new UploadGate().limits).toEqual(UPLOAD_LIMITS);
+    expect(() => new UploadGate({ active: 0 })).toThrow(RangeError);
   });
 });

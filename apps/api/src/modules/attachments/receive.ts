@@ -7,6 +7,7 @@ import { ATTACHMENT_FIELD, PROBLEM_CODES } from "@nomodesk/shared";
 import type { MultipartFile } from "@fastify/multipart";
 import type { FastifyRequest } from "fastify";
 import { problem, type AppError } from "../../lib/problem.js";
+import { UploadInterrupted, type InterruptReason } from "./upload-gate.js";
 
 export interface RawUpload {
   bytes: Buffer;
@@ -60,4 +61,59 @@ export async function receiveUpload(request: FastifyRequest, maxBytes: number): 
     throw problem(400, PROBLEM_CODES.validation, { errors: [{ path: ATTACHMENT_FIELD, code: "required" }] });
   }
   return received;
+}
+
+export interface ReceiveGuards {
+  /** Aborts when the client goes away before the body is complete. */
+  signal: AbortSignal;
+  /** The longest gap between two arriving chunks. */
+  idleMs: number;
+  /** The longest the whole body may take. */
+  totalMs: number;
+}
+
+/** True when the request's connection is gone before its body was received (busboy would wait on it for ever). */
+export function isGone(raw: FastifyRequest["raw"]): boolean {
+  if (raw.complete === true) return false;
+  return raw.destroyed === true || raw.socket?.destroyed === true;
+}
+
+/**
+ * `receiveUpload` that always settles. @fastify/multipart pipes the request into busboy and listens for the request's
+ * 'close' only from the moment it is called: on a request whose connection already closed (an upload that waited in
+ * the gate's queue while its client went away) neither 'end' nor 'close' comes again, and the read never settles. So:
+ * a gone request is refused before the parser is attached, and the read races the abort signal, an idle deadline
+ * (reset by every chunk) and a total deadline. A deadline or an abort rejects with `UploadInterrupted`; the caller drops
+ * the connection. The abandoned read is left to fail on its own (its rejection is swallowed).
+ */
+export async function receiveUploadGuarded(request: FastifyRequest, maxBytes: number, guards: ReceiveGuards): Promise<RawUpload> {
+  if (guards.signal.aborted || isGone(request.raw)) throw new UploadInterrupted("client-aborted");
+  const raw = request.raw;
+  let idle: NodeJS.Timeout | undefined;
+  let total: NodeJS.Timeout | undefined;
+  let onData: (() => void) | undefined;
+  let onAbort: (() => void) | undefined;
+  const interrupted = new Promise<never>((_resolve, reject) => {
+    const stop = (reason: InterruptReason) => reject(new UploadInterrupted(reason));
+    const arm = () => {
+      clearTimeout(idle);
+      idle = setTimeout(() => stop("body-idle-timeout"), guards.idleMs);
+    };
+    onData = arm;
+    onAbort = () => stop("client-aborted");
+    arm();
+    total = setTimeout(() => stop("body-total-timeout"), guards.totalMs);
+    raw.on("data", onData);
+    guards.signal.addEventListener("abort", onAbort, { once: true });
+  });
+  const reading = receiveUpload(request, maxBytes);
+  reading.catch(() => {});
+  try {
+    return await Promise.race([reading, interrupted]);
+  } finally {
+    clearTimeout(idle);
+    clearTimeout(total);
+    if (onData) raw.off("data", onData);
+    if (onAbort) guards.signal.removeEventListener("abort", onAbort);
+  }
 }
