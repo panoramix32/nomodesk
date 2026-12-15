@@ -3,7 +3,7 @@
 import type { Chain, Step } from "@nomodesk/shared";
 import { describe, expect, it } from "vitest";
 import { draftFromChain, moveInDraft, removeFromDraft, requestOf, updateInDraft, addToDraft } from "./draft";
-import { diffStale, rebaseOnLive, withoutDoneSteps } from "./stale";
+import { diffStale, rebaseOnLive, withoutVanishedSteps } from "./stale";
 
 const OWNER = "00000001-0000-4000-8000-000000000001";
 const OTHER = "00000001-0000-4000-8000-000000000002";
@@ -90,7 +90,7 @@ describe("what saving the user's list as it is would do", () => {
     const diff = diffStale(baseDraft, baseDraft, live);
     expect(diff.nowDone).toEqual([{ id: idOf(2), title: "step 2" }]);
     expect(diff.removed).toEqual([]);
-    const sent = withoutDoneSteps(baseDraft, live);
+    const sent = withoutVanishedSteps(baseDraft, live);
     expect(sent.baseVersion).toBe(2);
     expect(requestOf(sent).steps.map((row) => row.id)).toEqual([idOf(1), idOf(3)]);
   });

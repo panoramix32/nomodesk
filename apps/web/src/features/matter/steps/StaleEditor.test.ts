@@ -151,3 +151,72 @@ describe("the server moved dates while the user edited", () => {
     expect(sent()).toHaveLength(1);
   });
 });
+
+const removeFirst: Edit = (chain) => ({ ...chain, steps: chain.steps.filter((step) => step.title !== FIRST) });
+
+const swapLastTwo: Edit = (chain) => {
+  const a = chain.steps.find((step) => step.title === SECOND)!;
+  const b = chain.steps.find((step) => step.title === LAST)!;
+  return {
+    ...chain,
+    steps: chain.steps.map((step) =>
+      step.id === a.id ? { ...step, position: b.position, dueOn: b.dueOn } : step.id === b.id ? { ...step, position: a.position, dueOn: a.dueOn } : step,
+    ),
+  };
+};
+
+describe("a colleague removed the step the user edited", () => {
+  it("reports the lost edit, does not bring the step back and sends no unknown id", async () => {
+    const { field, accept, api } = await staleMatter(removeFirst);
+    await userEvent.click(screen.getByRole("button", { name: /^Κράτηση των τρεχόντων βημάτων/ }));
+    await waitFor(() => expect(screen.queryByText("Τα βήματα άλλαξαν από άλλον χρήστη.")).toBeNull());
+    expect(screen.getByText(/αφαιρέθηκε από άλλον χρήστη· η αλλαγή σας δεν εφαρμόστηκε/)).toBeInTheDocument();
+    expect(within(main()).queryByRole("textbox", { name: `Κείμενο βήματος: ${FIRST}` })).toBeNull();
+    expect(field(SECOND).value).toBe(SECOND);
+    // Nothing is left to save: the merged list is the live list, so finishing sends nothing (and never the removed step).
+    accept();
+    await userEvent.click(screen.getByRole("button", { name: "Τέλος επεξεργασίας" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Τέλος επεξεργασίας" })).toBeNull());
+    expect(api.count("PUT", /\/steps$/)).toBe(1);
+  });
+
+  it("names the step in the confirmation of the list as it is, and still sends no unknown id", async () => {
+    const { sent, accept } = await staleMatter(removeFirst);
+    await userEvent.click(screen.getByRole("button", { name: "Αποθήκευση της λίστας μου όπως είναι" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Αφαιρέθηκαν από άλλον χρήστη και δεν θα σταλούν")).toBeInTheDocument();
+    expect(within(dialog).getByText(FIRST)).toBeInTheDocument();
+    expect(sent()).toHaveLength(1);
+    accept();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Αφαίρεση και αντικατάσταση" }));
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]!.steps.map((step) => step.title)).toEqual([SECOND, LAST]);
+  });
+});
+
+describe("a colleague reordered the steps while the user edited one", () => {
+  it("keeps the colleague order with the dates the server gave them", async () => {
+    const { sent, accept } = await staleMatter(swapLastTwo);
+    await userEvent.click(screen.getByRole("button", { name: /^Κράτηση των τρεχόντων βημάτων/ }));
+    await waitFor(() => expect(screen.queryByText("Τα βήματα άλλαξαν από άλλον χρήστη.")).toBeNull());
+    const shown = within(main())
+      .getAllByRole("textbox", { name: /^Κείμενο βήματος:/ })
+      .map((box) => (box as HTMLTextAreaElement).value);
+    expect(shown).toEqual([MINE, LAST, SECOND]);
+    accept();
+    await userEvent.click(screen.getByRole("button", { name: "Τέλος επεξεργασίας" }));
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    const second = sent()[1]!;
+    expect(second.steps.map((step) => step.title)).toEqual([MINE, LAST, SECOND]);
+    expect(second.steps[1]!.dueOn).toBe(ACTIONS.find((a) => a.id === "a9")!.due);
+    expect(second.steps[2]!.dueOn).toBe(ACTIONS.find((a) => a.id === "a10")!.due);
+  });
+
+  it("lists the order change in the confirmation of the list as it is", async () => {
+    const { sent } = await staleMatter(swapLastTwo);
+    await userEvent.click(screen.getByRole("button", { name: "Αποθήκευση της λίστας μου όπως είναι" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Η σειρά των βημάτων θα αλλάξει")).toBeInTheDocument();
+    expect(sent()).toHaveLength(1);
+  });
+});

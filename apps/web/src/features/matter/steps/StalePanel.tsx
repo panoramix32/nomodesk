@@ -148,6 +148,38 @@ export function StaleConfirm({ diff, ownerName, onConfirm, onCancel }: StaleConf
           </ul>
         </>
       ) : null}
+      {diff.order ? (
+        <>
+          <h4 className="st-sub">{t("stale.orderChange")}</h4>
+          <p className="small">{t("stale.orderNow", { titles: diff.order.live.join(t("stale.orderArrow")) })}</p>
+          <p className="small">{t("stale.orderThen", { titles: diff.order.mine.join(t("stale.orderArrow")) })}</p>
+        </>
+      ) : null}
+      {diff.nowDone.length > 0 ? (
+        <>
+          <h4 className="st-sub">{t("stale.nowDone")}</h4>
+          <ul className="st-latest">
+            {diff.nowDone.map((entry) => (
+              <li key={entry.id}>
+                <span>{entry.title}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {diff.gone.length > 0 ? (
+        <>
+          <h4 className="st-sub">{t("stale.gone")}</h4>
+          <ul className="st-latest">
+            {diff.gone.map((entry) => (
+              <li key={entry.id}>
+                <span>{entry.title}</span>
+                {entry.edited ? <span className="muted"> · {t("stale.goneEdited")}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </Dialog>
   );
 }
@@ -156,12 +188,14 @@ export interface MergedReportProps {
   conflicts: { id: string; title: string; fields: { field: FieldChange["field"]; live: FieldValue }[] }[];
   retained: { id: string; title: string }[];
   nowDone: { id: string; title: string }[];
+  gone: { id: string; title: string; edited: boolean }[];
+  orderNotApplied: boolean;
   ownerName: (personId: string) => string | undefined;
   onDismiss: () => void;
 }
 
 /** What the merge did, shown until dismissed: the user's edit that was not applied, the steps kept, the steps now done. */
-export function MergedReport({ conflicts, retained, nowDone, ownerName, onDismiss }: MergedReportProps) {
+export function MergedReport({ conflicts, retained, nowDone, gone, orderNotApplied, ownerName, onDismiss }: MergedReportProps) {
   const t = useTranslations("steps.editor");
   const format = useFormat(ownerName);
   const label = (field: FieldChange["field"]) =>
@@ -177,6 +211,12 @@ export function MergedReport({ conflicts, retained, nowDone, ownerName, onDismis
             </li>
           )),
         )}
+        {orderNotApplied ? <li>{t("stale.merged.orderKept")}</li> : null}
+        {gone.map((entry) => (
+          <li key={`g-${entry.id}`} className={entry.edited ? undefined : "muted"}>
+            {t(entry.edited ? "stale.merged.gone" : "stale.merged.goneUntouched", { title: entry.title })}
+          </li>
+        ))}
         {retained.map((entry) => (
           <li key={`r-${entry.id}`}>{t("stale.merged.retained", { title: entry.title })}</li>
         ))}

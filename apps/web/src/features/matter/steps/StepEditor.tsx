@@ -31,7 +31,7 @@ import {
 import { useReplaceChain } from "./mutations";
 import { fieldErrorsOf, useProblemText } from "./problemText";
 import { StaleConfirm, MergedReport, StalePanel } from "./StalePanel";
-import { diffStale, rebaseOnLive, withoutDoneSteps, type Merged } from "./stale";
+import { diffStale, rebaseOnLive, withoutVanishedSteps, type Merged } from "./stale";
 import { StepDateField } from "./StepDateField";
 import { StepMarker } from "./StepItem";
 import { useUnsavedGuard } from "./useUnsavedGuard";
@@ -68,7 +68,7 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
   const [removed, setRemoved] = useState<RemovedStep[]>([]);
   const [announcement, setAnnouncement] = useState("");
   const [confirming, setConfirming] = useState(false);
-  const [report, setReport] = useState<Pick<Merged, "conflicts" | "retained" | "nowDone"> | null>(null);
+  const [report, setReport] = useState<Pick<Merged, "conflicts" | "retained" | "nowDone" | "gone" | "orderNotApplied"> | null>(null);
   const [undoFailed, setUndoFailed] = useState<string | null>(null);
   const [newText, setNewText] = useState("");
   const [newError, setNewError] = useState(false);
@@ -221,12 +221,12 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
     setRemoved([]);
     setUndoFailed(null);
     setBlank(new Set());
-    setReport({ conflicts: merged.conflicts, retained: merged.retained, nowDone: merged.nowDone });
+    setReport({ conflicts: merged.conflicts, retained: merged.retained, nowDone: merged.nowDone, gone: merged.gone, orderNotApplied: merged.orderNotApplied });
     replace.reset();
   }
 
   function saveAsIs() {
-    if (diff?.destructive) {
+    if (diff?.needsConfirm) {
       setConfirming(true);
       return;
     }
@@ -235,7 +235,7 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
 
   function sendAsIs() {
     setConfirming(false);
-    const sent = withoutDoneSteps(draft, chain);
+    const sent = withoutVanishedSteps(draft, chain);
     setBaseChain(chain);
     setDraft(sent);
     submit(sent);
