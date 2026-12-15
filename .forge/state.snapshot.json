@@ -1021,6 +1021,13 @@
         "openedAt": "2026-12-15T16:55:59.861Z",
         "verifiedAt": null,
         "blob": null
+      },
+      "apps/web/test/ac/settings.test.tsx": {
+        "class": "await",
+        "reason": "mount() returned while AuthGate still showed its loading skeleton, so within(main()) captured a detached main; one await for the signed-in shell's navigation is added at the end of mount; no assertion, title or test count changed",
+        "openedAt": "2026-12-15T17:27:52.274Z",
+        "verifiedAt": null,
+        "blob": null
       }
     },
     "worktreeCleanup": [],
@@ -1056,5 +1063,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T17:08:30.365Z"
+  "updatedAt": "2026-12-15T17:27:52.390Z"
 }
