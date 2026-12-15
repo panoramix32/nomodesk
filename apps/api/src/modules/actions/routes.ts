@@ -1,7 +1,11 @@
-// The actions module (SPEC §4.1, §4.2, §5, §7): complete and reopen a step, and one-click time (+15′ / +30′).
-// Every write runs in one transaction with its audit row (a failing audit insert rolls the write back and answers 500)
-// and is refused with 404 for a step outside the practice and 409 `matter.archived` on an archived matter
-// (`mattersRepo.assertActive`). Create, edit, delete and chain replacement arrive with T-18 in this module.
+// The actions module (SPEC §4.1, §4.2, §4.4, §4.11, §5): complete and reopen a step, one-click time (+15′ / +30′),
+// standalone steps (create, edit, delete) and the replacement of a chain's open steps. Every write runs in one
+// transaction with its audit row (a failing audit insert rolls the write back and answers 500), is refused with 404
+// for a step, chain or matter outside the practice and with 409 `matter.archived` on an archived matter.
+//
+// Locks: every write here share-locks the matter row first (`eventsRepo.lockMatterShared`), then the chain row, then
+// the step rows (writes.ts). Archiving, reopening, editing a matter and setting its named dates lock the matter row
+// `for update` (matters-write), so a step cannot be completed, added or edited on a matter while it is being archived.
 //
 // Double submit: completing a done step or reopening an open one is not an error. The step is returned as it is, the
 // first completion keeps its time and author, and no second audit row is written (nothing changed). The two
@@ -17,18 +21,24 @@ import { auditEntryFor } from "../../lib/audit.js";
 import { problem } from "../../lib/problem.js";
 import { defineRoute } from "../../lib/route.js";
 import { eventsRepo, resolveRateCents } from "../events/repo.js";
-import { mattersRepo } from "../matters/repo.js";
 import { peopleRepo } from "../people/repo.js";
 import { requireAuth } from "../practice/auth.js";
 import { actionsRepo } from "./repo.js";
 import { assertOpenForTime, mapQuickTimeError } from "./service.js";
+import { activeMatterShared, createStep, deleteStep, replaceChainSteps, updateStep } from "./writes.js";
 
 export default async function actionsRoutes(app: FastifyInstance): Promise<void> {
-  /** The step and its (active) matter, inside `tx`: 404 when either is not in the practice, 409 when archived. */
+  /**
+   * The step and its (active) matter, inside `tx`: 404 when either is not in the practice, 409 when archived. The
+   * matter row is share-locked before the step is touched (lock order of writes.ts). `lock: "share"` re-reads the step
+   * with a share lock, so a concurrent completion waits for this transaction (or this one for it).
+   */
   async function loadForWrite(tx: Tx, practiceId: string, actionId: string, options: { lock?: "share" } = {}) {
-    const action = await actionsRepo.getById(tx, practiceId, actionId, options);
+    const found = await actionsRepo.getById(tx, practiceId, actionId);
+    if (!found) throw problem(404, PROBLEM_CODES.notFound);
+    const matter = await activeMatterShared(tx, practiceId, found.matterId);
+    const action = options.lock ? await actionsRepo.getById(tx, practiceId, actionId, options) : found;
     if (!action) throw problem(404, PROBLEM_CODES.notFound);
-    const matter = await mattersRepo.assertActive(tx, practiceId, action.matterId);
     return { action, matter };
   }
 
@@ -87,12 +97,11 @@ export default async function actionsRoutes(app: FastifyInstance): Promise<void>
     const today = app.clock.today();
     try {
       return await withTransaction(app.db, async (tx) => {
-        // Share lock: a concurrent completion of this step waits for this transaction (or this one for it).
         const { action, matter } = await loadForWrite(tx, auth.practiceId, actionId, { lock: "share" });
         assertOpenForTime(action);
         const author = await peopleRepo.getById(tx, auth.practiceId, auth.personId);
         if (!author) throw problem(404, PROBLEM_CODES.notFound);
-        const rateCents = await resolveRateCents(tx, matter.id, auth.personId);
+        const rateCents = await resolveRateCents(tx, matter.id, auth.personId, auth.practiceId);
         const event = await eventsRepo.addQuickMinutes(tx, {
           practiceId: auth.practiceId,
           matterId: matter.id,
@@ -131,5 +140,83 @@ export default async function actionsRoutes(app: FastifyInstance): Promise<void>
     } catch (error) {
       throw mapQuickTimeError(error);
     }
+  });
+
+  defineRoute(app, routes.actionCreate, async (request) => {
+    const auth = requireAuth(request);
+    return withTransaction(app.db, async (tx) => {
+      const { step, matter } = await createStep(tx, auth, request.params.matterId, request.body);
+      await app.audit.record(
+        tx,
+        auditEntryFor(request, {
+          action: "create",
+          entityType: "action",
+          entityId: step.id,
+          clientId: matter.clientId,
+          matterId: matter.id,
+        }),
+      );
+      return step;
+    });
+  });
+
+  defineRoute(app, routes.actionUpdate, async (request) => {
+    const auth = requireAuth(request);
+    const { actionId } = request.params;
+    return withTransaction(app.db, async (tx) => {
+      const { step, matter, fields } = await updateStep(tx, auth, actionId, request.body);
+      if (fields.length > 0) {
+        await app.audit.record(
+          tx,
+          auditEntryFor(request, {
+            action: "update",
+            entityType: "action",
+            entityId: actionId,
+            clientId: matter.clientId,
+            matterId: matter.id,
+            meta: { fields },
+          }),
+        );
+      }
+      return step;
+    });
+  });
+
+  defineRoute(app, routes.actionDelete, async (request) => {
+    const auth = requireAuth(request);
+    const { actionId } = request.params;
+    await withTransaction(app.db, async (tx) => {
+      const { matter } = await deleteStep(tx, auth, actionId);
+      await app.audit.record(
+        tx,
+        auditEntryFor(request, {
+          action: "delete",
+          entityType: "action",
+          entityId: actionId,
+          clientId: matter.clientId,
+          matterId: matter.id,
+        }),
+      );
+    });
+  });
+
+  defineRoute(app, routes.chainReplaceSteps, async (request) => {
+    const auth = requireAuth(request);
+    const { matterId, chainId } = request.params;
+    return withTransaction(app.db, async (tx) => {
+      const result = await replaceChainSteps(tx, auth, matterId, chainId, request.body);
+      await app.audit.record(
+        tx,
+        auditEntryFor(request, {
+          action: "replace_steps",
+          entityType: "chain",
+          entityId: result.chain.id,
+          clientId: result.matter.clientId,
+          matterId: result.matter.id,
+          meta: { count: request.body.steps.length, addedCount: result.added, removedCount: result.removed },
+        }),
+      );
+      return result.chain;
+    });
   });
 }
