@@ -1056,6 +1056,21 @@
           "at": "2026-12-15T17:54:03.927Z",
           "files": 12
         }
+      },
+      "T-38": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T18:09:25.233Z",
+            "hypothesis": "reproduced by reviewer with scratch tests: (1) self-demotion refetches GET /users (now 403) in parallel with GET /me, QueryBoundary shows the error page before the read-only view; cause: both invalidations fire together; fix: on a self change await the me refetch and skip/cancel the users refetch. (2) access log cache never refreshes (staleTime Infinity, refetchOnMount false, no refresh control) so 'all' can lack rows a filtered view just showed; fix: refetchOnMount always or explicit refresh, apply filters explicitly"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T18:09:25.143Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {
@@ -1123,5 +1138,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T17:54:03.927Z"
+  "updatedAt": "2026-12-15T18:09:25.233Z"
 }
