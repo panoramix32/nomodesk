@@ -48,7 +48,7 @@
   },
   "build": {
     "maxParallel": 3,
-    "wave": null,
+    "wave": 3,
     "allowedTestEdits": [
       "e2e/tests/wave2-screens.spec.ts"
     ],
@@ -338,6 +338,15 @@
           "diffFiles": 2,
           "productFiles": 1
         }
+      },
+      "3": {
+        "status": "tests",
+        "startSha": "70a8bd57623f959f9387c71d399bdc8e816e7799",
+        "testsSha": null,
+        "sha": null,
+        "startedAt": "2026-12-15T14:40:44.568Z",
+        "committedAt": null,
+        "doneAt": null
       }
     },
     "cards": {
@@ -791,63 +800,7 @@
         }
       }
     },
-    "testRepairs": {
-      "apps/web/test/fixtures/demo-api.ts": {
-        "class": "fixture",
-        "reason": "SPEC 12.4 (amendment of 15 Dec 2026): the wave 1 web fixture gains the new required response fields of SPEC 5.3 (businessDate, dueCounts, leadName, chainPosition/chainLength, lastEventKind/author, practice summary names and matter split) before T-31 makes them required; fields added only, no assertion and no existing value changed; 229 wave 0-1 web tests still pass",
-        "openedAt": "2026-12-15T05:35:04.086Z",
-        "verifiedAt": "2026-12-15T05:35:04.087Z",
-        "blob": "718a3ebd40981b795e7bf87b83864f11079d1155",
-        "changed": 35
-      },
-      "apps/api/test/ac/audit-writes.int.test.ts": {
-        "class": "fixture",
-        "reason": "the failing-recorder test picked an event with an unordered limit 1 as a user who was not its author, so SPEC 6.1 correctly answers 403 before the audit path; the test now inserts its own event authored by the signed-in user; assertions unchanged (still 500 on all writes, nothing written)",
-        "openedAt": "2026-12-15T05:56:04.983Z",
-        "verifiedAt": "2026-12-15T05:56:04.984Z",
-        "blob": "64d1bd5686b6a023f77e02f2da2893ba30827276",
-        "changed": 4
-      },
-      "apps/api/test/ac/events-write.int.test.ts": {
-        "class": "fixture",
-        "reason": "unordered limit 1 pick of a done step given an order by position for determinism; caller and expected answer unchanged",
-        "openedAt": "2026-12-15T05:56:05.091Z",
-        "verifiedAt": "2026-12-15T05:56:05.091Z",
-        "blob": "da57a9c58acab8069ab0026dcf82a1e9dd3abca7",
-        "changed": 2
-      },
-      "apps/api/test/ac/matters-write.int.test.ts": {
-        "class": "fixture",
-        "reason": "the extra read of matter_counters in the first AC-NEWM-8 test expected only the 2026 and 2027 rows, but the wave 1 seed also writes 2024 and 2025; the query now reads year >= 2026; the expected value and the row's own assertion (code Φ-2027/001) are unchanged",
-        "openedAt": "2026-12-15T06:35:08.592Z",
-        "verifiedAt": "2026-12-15T06:35:08.592Z",
-        "blob": "e623de0597527d125f07548707985db74429a2a2",
-        "changed": 2
-      },
-      "apps/web/test/fixtures/demo-api-w2.ts": {
-        "class": "stub",
-        "reason": "under vitest/jsdom, undici writes every file part of a jsdom FormData as filename=blob, so the fixture API could never learn the uploaded file name that AC-FILE-9 asserts; the fixture now notes the name passed to FormData.append and uses it when the part says blob; no assertion changed; verified against the T-19 worktree",
-        "openedAt": "2026-12-15T07:10:23.825Z",
-        "verifiedAt": "2026-12-15T07:10:23.825Z",
-        "blob": "3479e2d436bce958f724a21749202bba007944c0",
-        "changed": 16
-      },
-      "apps/web/test/ac/step-editing.test.tsx": {
-        "class": "fixture",
-        "reason": "title() read the live seed after the chain PUT removed a10; read a snapshot taken at import instead",
-        "openedAt": "2026-12-15T07:10:31.765Z",
-        "verifiedAt": "2026-12-15T07:10:36.492Z",
-        "blob": "eeca53f95d7ece8b3cbdbe370f6d1e8835e494f7",
-        "changed": 4
-      },
-      "apps/web/test/setup/setup.ts": {
-        "class": "fixture",
-        "reason": "CI run 49532903977: asyncUtilTimeout raised to 5 s as harness safeguard, no assertion changed",
-        "openedAt": "2026-12-15T13:14:31.254Z",
-        "verifiedAt": null,
-        "blob": null
-      }
-    },
+    "testRepairs": {},
     "worktreeCleanup": [],
     "tasks": {},
     "approvedTestEditsBy": "Προχώρησε με τις συστάσεις σου (15 Dec 2026 14:18, in answer to: «Εγκρίνεις να αυστηροποιηθεί το τεστ του ονόματος γραφείου στο κινητό, ώστε να ελέγχει ότι το όνομα φαίνεται πραγματικά;» — AC-NAV-4 only, assert visible width)"
@@ -881,5 +834,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T14:00:38.833Z"
+  "updatedAt": "2026-12-15T14:40:44.572Z"
 }
