@@ -729,6 +729,7 @@ export function installDemoApi(options: DemoApiOptions = {}): DemoApi {
         return HttpResponse.json(todayResponse(state, scope, user as string));
       }),
     ),
+    http.get(`${API}/business-date`, () => guard(() => HttpResponse.json({ businessDate: TODAY }))),
     http.post(`${API}/actions/:actionId/quick-time`, async ({ params, request }) =>
       guard(async () => {
         const action = ACTIONS.find((a) => ids.action(a.id) === params.actionId);

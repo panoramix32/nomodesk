@@ -635,6 +635,19 @@ export function installDemoApiW2(options: DemoApiW2Options = {}): DemoApiW2 {
     });
   }
 
+  /** The client rows of a lookup answer carry the client's next step: the earliest dated open step among its active matters (SPEC section 4.7). */
+  function withClientSteps(answer: ReturnType<typeof lookupAnswer>) {
+    const steps = new Map<string, StepSummary[]>();
+    for (const group of registerResponse().groups) {
+      for (const line of group.matters) {
+        if (line.nextStep?.dueOn) steps.set(line.clientId, [...(steps.get(line.clientId) ?? []), line.nextStep]);
+      }
+    }
+    const earliest = (clientId: string): StepSummary | null =>
+      [...(steps.get(clientId) ?? [])].sort((a, b) => (a.dueOn ?? "").localeCompare(b.dueOn ?? "") || a.matterCode.localeCompare(b.matterCode))[0] ?? null;
+    return { ...answer, clients: answer.clients.map((c) => ({ ...c, nextStep: earliest(c.id) })) };
+  }
+
   // ---- handlers ----------------------------------------------------------------------------------------------------
   server.use(
     http.get(`${API}/me`, () =>
@@ -660,11 +673,12 @@ export function installDemoApiW2(options: DemoApiW2Options = {}): DemoApiW2 {
         );
       }),
     ),
+    http.get(`${API}/business-date`, () => guard(() => HttpResponse.json({ businessDate: TODAY }))),
     http.post(`${API}/me/ready-seen`, () => new HttpResponse(null, { status: 204 })),
     http.get(`${API}/templates`, ({ request }) =>
       guard(() => HttpResponse.json(templatesResponse(new URL(request.url).searchParams.get("categoryId") ?? undefined))),
     ),
-    http.get(`${API}/lookup`, ({ request }) => guard(() => HttpResponse.json(lookupAnswer(new URL(request.url).searchParams.get("q") ?? "")))),
+    http.get(`${API}/lookup`, ({ request }) => guard(() => HttpResponse.json(withClientSteps(lookupAnswer(new URL(request.url).searchParams.get("q") ?? ""))))),
     http.get(`${API}/clients/duplicates`, ({ request }) =>
       guard(() => {
         const name = new URL(request.url).searchParams.get("name") ?? "";
