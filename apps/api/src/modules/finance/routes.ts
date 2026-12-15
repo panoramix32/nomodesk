@@ -15,20 +15,13 @@ import { problem } from "../../lib/problem.js";
 import { defineRoute } from "../../lib/route.js";
 import type { AuthContext } from "../../lib/types.js";
 import { requireAuth } from "../practice/auth.js";
-import { assertSingleLineText } from "../search/text.js";
 import { financeRepo } from "./repo.js";
 import { inReadSnapshot, readStatementInputs } from "./reads.js";
-import { assertNetFits, buildStatement, invoiceFields, monthOfDate, multilineTextFault, PAYMENT_FIELDS, toInvoiceList } from "./service.js";
+import { buildStatement, invoiceFields, monthOfDate, PAYMENT_FIELDS, toInvoiceList } from "./service.js";
 import { financeWrites } from "./writes.js";
 
 function requireAdmin(auth: AuthContext): void {
   if (!auth.isAdmin) throw problem(403, PROBLEM_CODES.forbidden);
-}
-
-/** The invoice note may span lines; every other text rule of SPEC §5.2 still applies. */
-function assertNoteText(note: string | null | undefined): void {
-  const fault = typeof note === "string" ? multilineTextFault(note) : null;
-  if (fault) throw problem(400, PROBLEM_CODES.validation, { errors: [{ path: "note", code: fault }] });
 }
 
 export default async function financeRoutes(app: FastifyInstance): Promise<void> {
@@ -76,9 +69,6 @@ export default async function financeRoutes(app: FastifyInstance): Promise<void>
   defineRoute(app, routes.invoiceRecord, async (request) => {
     const auth = requireAuth(request);
     const body = request.body;
-    assertSingleLineText({ externalNumber: body.externalNumber });
-    assertNoteText(body.note);
-    assertNetFits(body.netCents, body.vatRateBp);
     return withTransaction(app.db, async (tx) => {
       const { invoice, values } = await financeWrites.recordInvoice(tx, auth, body);
       await app.audit.record(

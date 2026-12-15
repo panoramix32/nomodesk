@@ -275,18 +275,33 @@ describe("audit and text rules", () => {
     expect(await countOf("payments")).toBe(0);
   });
 
-  it("refuses control characters in the number and in the note, before anything is stored", async () => {
+  it("refuses control characters in the number and in the note with their path and code, before anything is stored", async () => {
     const a = await start();
     const base = { clientId: world.client, issuedOn: "2026-12-14", netCents: 100 };
+    const errorsOf = (res: { body: string }) => json<{ code: string; errors: Array<{ path: string; code: string }> }>(res);
     const tab = await req(a, "np", "POST", "/invoices", { ...base, externalNumber: "Α\t1" });
     expect(tab.statusCode).toBe(400);
-    expect(json<{ errors: Array<{ path: string }> }>(tab).errors.map((e) => e.path)).toEqual(["externalNumber"]);
-    const nul = await req(a, "np", "POST", "/invoices", { ...base, externalNumber: "Α-1", note: "a\u0000b" });
-    expect(nul.statusCode).toBe(400);
-    expect(json<{ errors: Array<{ path: string }> }>(nul).errors.map((e) => e.path)).toEqual(["note"]);
+    expect(errorsOf(tab)).toMatchObject({ code: "validation.failed", errors: [{ path: "externalNumber", code: "control-character" }] });
+    const nulNumber = await req(a, "np", "POST", "/invoices", { ...base, externalNumber: "Α\u00001" });
+    expect(nulNumber.statusCode).toBe(400);
+    expect(errorsOf(nulNumber)).toMatchObject({ errors: [{ path: "externalNumber", code: "control-character" }] });
+    const nulNote = await req(a, "np", "POST", "/invoices", { ...base, externalNumber: "Α-1", note: "a\u0000b" });
+    expect(nulNote.statusCode).toBe(400);
+    expect(errorsOf(nulNote)).toMatchObject({ errors: [{ path: "note", code: "control-character" }] });
+    const lone = await req(a, "np", "POST", "/invoices", { ...base, externalNumber: "Α-1", note: "a\ud800b" });
+    expect(lone.statusCode).toBe(400);
+    expect(errorsOf(lone)).toMatchObject({ errors: [{ path: "note", code: "encoding" }] });
+    expect(await countOf("invoices")).toBe(0);
+    expect(audit.entries).toEqual([]);
+  });
+
+  it("stores a two-line note unchanged", async () => {
+    const a = await start();
+    const base = { clientId: world.client, issuedOn: "2026-12-14", netCents: 100 };
     const multi = await req(a, "np", "POST", "/invoices", { ...base, externalNumber: "Α-1", note: "γραμμή 1\nγραμμή 2" });
     expect(multi.statusCode).toBe(201);
     expect(json<Invoice>(multi).note).toBe("γραμμή 1\nγραμμή 2");
+    expect((await q<{ note: string }>(`select note from invoices where external_number = 'Α-1'`))[0]?.note).toBe("γραμμή 1\nγραμμή 2");
     expect(audit.entries.at(-1)?.meta).toEqual({ fields: ["clientId", "externalNumber", "issuedOn", "netCents", "vatRateBp", "note"] });
   });
 });
@@ -360,8 +375,10 @@ describe("the statement snapshot", () => {
   });
 });
 
-describe("the net amount bound", () => {
-  it("records a net whose gross is exactly 2 147 483 647 and refuses one cent more with 400 at netCents", async () => {
+describe("the amount bounds", () => {
+  const tooLarge = { code: "validation.failed", errors: [{ path: "netCents", code: "amount.too-large" }] };
+
+  it("records a net whose gross is exactly 2 147 483 647 and refuses one cent more with 400 amount.too-large at netCents", async () => {
     const a = await start();
     const base = { clientId: world.client, issuedOn: "2026-12-14" };
     const max = await req(a, "np", "POST", "/invoices", { ...base, externalNumber: "Α-MAX", netCents: 1_731_841_651 });
@@ -369,8 +386,31 @@ describe("the net amount bound", () => {
     expect(json<Invoice>(max).grossCents).toBe(2_147_483_647);
     const over = await req(a, "np", "POST", "/invoices", { ...base, externalNumber: "Α-OVER", netCents: 1_731_841_652 });
     expect(over.statusCode).toBe(400);
-    expect(json<{ code: string; errors: unknown[] }>(over)).toMatchObject({ code: "validation.failed", errors: [{ path: "netCents", code: "too_big" }] });
+    expect(json<{ code: string; errors: unknown[] }>(over)).toMatchObject(tooLarge);
     expect(await countOf("invoices", "external_number = 'Α-OVER'")).toBe(0);
+    expect(await countOf("invoices")).toBe(1);
+  });
+
+  it("holds the same edge at a 0 % rate: 2 147 483 647 is accepted, 2 147 483 648 is refused", async () => {
+    const a = await start();
+    const base = { clientId: world.client, issuedOn: "2026-12-14", vatRateBp: 0 };
+    const max = await req(a, "np", "POST", "/invoices", { ...base, externalNumber: "Α-Z0", netCents: 2_147_483_647 });
+    expect(max.statusCode).toBe(201);
+    expect(json<Invoice>(max).grossCents).toBe(2_147_483_647);
+    const over = await req(a, "np", "POST", "/invoices", { ...base, externalNumber: "Α-Z1", netCents: 2_147_483_648 });
+    expect(over.statusCode).toBe(400);
+    expect(json<{ code: string; errors: unknown[] }>(over)).toMatchObject(tooLarge);
+    expect(await countOf("invoices", "external_number = 'Α-Z1'")).toBe(0);
+  });
+
+  it("refuses a payment above int4 with 400 amount.too-large at amountCents and stores nothing", async () => {
+    const a = await start();
+    const invoice = await invoiceRow(world.practiceId, world.client, world.mt, "Α-1", "2026-12-01", 100_000);
+    const res = await req(a, "np", "POST", `/invoices/${invoice}/payments`, { receivedOn: "2026-12-14", amountCents: 2_147_483_648 });
+    expect(res.statusCode).toBe(400);
+    expect(json<{ code: string; errors: unknown[] }>(res)).toMatchObject({ code: "validation.failed", errors: [{ path: "amountCents", code: "amount.too-large" }] });
+    expect(await countOf("payments")).toBe(0);
+    expect(audit.entries).toEqual([]);
   });
 });
 

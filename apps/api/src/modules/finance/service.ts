@@ -219,19 +219,6 @@ export function invoiceFields(values: NewInvoiceValues): string[] {
 
 export const PAYMENT_FIELDS = ["receivedOn", "amountCents"] as const;
 
-/** The largest gross a recorded invoice can hold: the `integer` (int4) columns of SPEC §3. */
-export const MAX_GROSS_CENTS = 2_147_483_647;
-
-/**
- * Refuses, before any database call, a net whose gross (shared `grossCents`) would not fit the int4 columns: 400
- * `validation.failed` at `netCents` with the zod code of a `.max()` (`too_big`), instead of a 500 from the insert.
- */
-export function assertNetFits(netCents: number, vatRateBp: number): void {
-  if (grossCents(netCents, vatRateBp) > MAX_GROSS_CENTS) {
-    throw problem(400, PROBLEM_CODES.validation, { errors: [{ path: "netCents", code: "too_big" }] });
-  }
-}
-
 export function duplicateNumber(): AppError {
   return problem(409, PROBLEM_CODES.invoiceDuplicateNumber, {
     errors: [{ path: "externalNumber", code: PROBLEM_CODES.invoiceDuplicateNumber }],
@@ -346,19 +333,4 @@ export function buildStatement(input: StatementInput): FinanceStatementResponse 
     ledger: { months, totals: months.map((m) => totals.get(m) as MonthTime), clients: ledgerClients },
     receipts,
   };
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Free text
-// ---------------------------------------------------------------------------------------------------------------------
-
-/** C0 controls except tab, line feed and carriage return, and DEL: what a multi-line note may not hold (SPEC §5.2). */
-const NOTE_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
-const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/;
-
-/** Why a multi-line text (the invoice note) cannot be stored, or null when it can. */
-export function multilineTextFault(text: string): "control-character" | "encoding" | null {
-  if (NOTE_CONTROL.test(text)) return "control-character";
-  if (LONE_SURROGATE.test(text)) return "encoding";
-  return null;
 }
