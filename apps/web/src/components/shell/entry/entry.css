@@ -1,0 +1,51 @@
+/* The header's entry points: the lookup button and the "new entry" link. Unlayered, own classes only. */
+.hsearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 250px;
+  height: 36px;
+  border: 1px solid var(--color-input-border);
+  background: var(--color-sheet);
+  border-radius: var(--radius-md);
+  padding: 0 8px 0 10px;
+  cursor: pointer;
+  color: var(--color-ink-2);
+  font-size: 14.5px;
+  text-align: left;
+}
+.hsearch:hover {
+  border-color: var(--color-ink);
+}
+.hsearch-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.newbtn {
+  gap: 8px;
+  white-space: nowrap;
+}
+
+@media (max-width: 819.98px) {
+  /* The header end is "display: contents" here: its children are items of the header row. The button gets a row of its
+     own under the mark, the link sits before the menu button as an icon. */
+  .newbtn {
+    order: 2;
+    padding: 0 12px;
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
+  .newbtn .nl {
+    display: none;
+  }
+  .hsearch {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    height: 44px;
+  }
+}
