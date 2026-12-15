@@ -86,3 +86,15 @@
 - `docker/` — Dockerfiles for api and web, Caddyfile, compose files for dev, test, prod and smoke, Garage config
 - `deploy/` — deploy, backup, restore, restore drill, smoke, storage init, `.env.example` for the server
 - `docs/` — deployment notes (same-site domains, storage profile, seed), pre-production checklist, DPA template, subprocessor list [T-29]
+
+## Built in wave 1 (actual, 15 Dec 2026)
+- `apps/api/src/modules/auth/` — routes (six allow-listed `/auth` paths), `better-auth.ts`, `session.ts` + `lifetime.ts` (7-day cap, `sessionGate`), `keyed-lock.ts` (sign-in attempts serialised per email+IP), `admin.ts` (`createAuthAdmin`), `tokens.ts`. `modules/mail/` mailer + `templates/el`. `src/cli/set-password.ts`.
+- `apps/api/src/modules/audit/` — `recorder.ts` (PgAuditRecorder), `routes.ts` (GET /audit, admin), `service.ts` (`purgeAuditLog`, job `audit.retention`), `meta.ts` (allow-list), `cursor.ts`.
+- `apps/api/src/modules/{clients,matters,people,taxonomy,practice}/` — read API (register, client card, matter page, lists, practice summary); `practice/auth.ts` `requireAuth`; `mattersRepo.assertActive` is the write guard.
+- `apps/api/src/modules/{actions,events,today}/` — complete/reopen, quick time (one upsert on the partial quick index), timeline (`events/cursor.ts`), GET /today.
+- `apps/api/src/seed/` — `index.ts` `runSeed`, `guard.ts` `assertDemoData` (reset refuses non-demo data), `reset.ts`, `data/*`, `steps/01..06`; CLI `src/seed.ts` (`pnpm --filter @nomodesk/api db:seed [-- --reset]`).
+- `packages/shared/src/domain/text.ts` — `excerpt()`.
+- `apps/web/src/app/(public)/{signin,forgot-password,reset-password}`, `(app)/{ready,account,today,register,clients/[clientId],matters/[matterId]}`.
+- `apps/web/src/features/auth/` (`redirect.ts` `safeNext`), `account/`, `today/` (`StepRow`, `mutations.ts`, `failures.ts` kept quick-time failures, `due.ts`), `register/` (`useBusinessDate`, `BusinessDateNotice`), `client/`, `matter/` (header, sidebar, timeline, steps, `useStepCompletion`). People list cache key `["people","list"]` is defined in both `client/queries.ts` and `matter/queries.ts` (harden: one module).
+- `apps/web/src/components/shell/` — `AccountMenu`, `MobileMenu`, `DemoNotice`, `HeaderEnd`, `ShellNotices`; `nav.ts` enables `today`, `register`.
+- `e2e/lighthouse.mjs` (`runLighthouse`), `e2e/global-setup.ts` (seeds only a `_test` database).
