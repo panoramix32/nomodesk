@@ -224,12 +224,12 @@ describe("order and limits", () => {
 });
 
 describe("the query text itself", () => {
-  it("answers a blank query with the recent lists and a NUL character without an error", async () => {
+  it("answers a blank query with the recent lists and refuses a NUL character with 400", async () => {
     await client(practiceId, "Πελάτης Γ");
     expect((await lookup("   ")).mode).toBe("recent");
     const res = await app.inject({ method: "GET", url: "/lookup?q=a%00b", headers: { [PERSON_HEADER]: "mo" } });
-    expect(res.statusCode).toBe(200);
-    expect(LookupResponse.parse(res.json()).clients).toEqual([]);
+    expect(res.statusCode).toBe(400);
+    expect(res.body).not.toContain("a%00b");
   });
 
   it("refuses a query of 101 characters and an unknown query key", async () => {

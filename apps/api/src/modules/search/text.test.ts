@@ -1,7 +1,7 @@
 // Unit tests of the search text helpers: the LIKE escaping, the normalised query and the SQL fold table.
 import { normalizeGreek } from "@nomodesk/shared";
 import { describe, expect, it } from "vitest";
-import { containsPattern, escapeLike, FOLD_FROM, FOLD_TO, prefixPattern, searchQuery } from "./text.js";
+import { assertSingleLineText, containsPattern, escapeLike, FOLD_FROM, FOLD_TO, prefixPattern, searchQuery, textFault } from "./text.js";
 
 /** What `translate(lower(x), FOLD_FROM, FOLD_TO)` does in a database whose `lower()` only knows ASCII (ctype C). */
 function foldLikeSql(text: string): string {
@@ -33,9 +33,7 @@ describe("searchQuery", () => {
     expect(searchQuery("ΒΟΡΤ")).toBe(normalizeGreek("ΒΟΡΤ"));
   });
 
-  it("drops the NUL character, which a text column cannot hold, and is empty for a blank text", () => {
-    expect(searchQuery("a\u0000b")).toBe("ab");
-    expect(searchQuery("\u0000")).toBe("");
+  it("is empty for a blank text", () => {
     expect(searchQuery("   ")).toBe("");
   });
 });
@@ -60,5 +58,38 @@ describe("the SQL fold table", () => {
     for (const word of ["ΒΟΡΤΥΠ", "Ιατρ. Κέντρο Καλαμαριάς", "Φ-2026/033", "ΤΕΧΝΟΔΟΜΗ ΒΟΡΕΙΟΥ", "Ελαιουργική", "Nordwind GmbH", "ΎΫ ΐ ΰ ς"]) {
       expect(foldLikeSql(word), word).toBe(normalizeGreek(word));
     }
+  });
+});
+
+describe("textFault and assertSingleLineText", () => {
+  it("finds control characters, DEL and lone surrogates, and accepts ordinary and astral text", () => {
+    expect(textFault("a\u0000b")).toBe("control-character");
+    expect(textFault("a\tb")).toBe("control-character");
+    expect(textFault("a\nb")).toBe("control-character");
+    expect(textFault("a\u007fb")).toBe("control-character");
+    expect(textFault("a\ud800b")).toBe("encoding");
+    expect(textFault("a\udc00")).toBe("encoding");
+    expect(textFault("Ελπίδα Νικολαΐδου 😀")).toBeNull();
+    expect(textFault("")).toBeNull();
+  });
+
+  it("throws a 400 validation problem that names the fields and never holds a value", () => {
+    let thrown: unknown;
+    try {
+      assertSingleLineText({ name: "μυστικό\u0000", city: "Βέροια", phone: "1\ud800" });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ status: 400, code: "validation.failed" });
+    const extra = (thrown as { extra: { errors: unknown } }).extra;
+    expect(extra.errors).toEqual([
+      { path: "name", code: "control-character" },
+      { path: "phone", code: "encoding" },
+    ]);
+    expect(JSON.stringify(extra)).not.toContain("μυστικό");
+  });
+
+  it("skips absent, null and non-text values", () => {
+    expect(() => assertSingleLineText({ a: undefined, b: null, c: 5, d: "ok" })).not.toThrow();
   });
 });

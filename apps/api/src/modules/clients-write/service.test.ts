@@ -57,6 +57,11 @@ describe("buildNewClient", () => {
     expect(buildNewClient({ name: "Α", clientSince: 2019 }, 2026).clientSince).toBe(2019);
   });
 
+  it("collapses the white space of a given short name like the name", () => {
+    expect(buildNewClient({ name: "Α", shortName: " Ιατρ.   Κέντρο " }, 2026).shortName).toBe("Ιατρ. Κέντρο");
+    expect(buildPatch(stored, { shortName: "Ραφαηλίδης   Κ" }).set).toEqual({ shortName: "Ραφαηλίδης Κ" });
+  });
+
   it("turns empty optional texts into null and lists the fields that have a value", () => {
     const values = buildNewClient({ name: "Εταιρεία Α.Ε.", type: "legal", city: " ", phone: "2310" }, 2026);
     expect(values.city).toBeNull();

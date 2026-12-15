@@ -37,6 +37,11 @@ export function tidyName(name: string): string {
   return name.replace(/\s+/g, " ").trim();
 }
 
+/** A short name as stored: inner runs of white space collapsed like a name; nothing is `null`. */
+export function tidyShortName(value: string | null | undefined): string | null {
+  return value ? tidyOptional(tidyName(value)) : null;
+}
+
 /** An optional text as stored: trimmed; nothing (empty, null, undefined) is `null`. */
 export function tidyOptional(value: string | null | undefined): string | null {
   const text = value?.trim();
@@ -67,7 +72,7 @@ export function buildNewClient(body: CreateClientRequest, businessYear: number):
   return {
     name,
     nameSearch: normalizeGreek(name),
-    shortName: tidyOptional(body.shortName) ?? deriveShortName(name, type),
+    shortName: tidyShortName(body.shortName) ?? deriveShortName(name, type),
     type,
     taxId: body.taxId ?? null,
     city: tidyOptional(body.city),
@@ -96,7 +101,7 @@ export function buildPatch(current: ClientValues, body: UpdateClientRequest): Cl
   const wanted: Partial<ClientValues> = {};
   if (body.name !== undefined) wanted.name = tidyName(body.name);
   if (body.type !== undefined) wanted.type = body.type;
-  if (body.shortName !== undefined) wanted.shortName = tidyOptional(body.shortName);
+  if (body.shortName !== undefined) wanted.shortName = tidyShortName(body.shortName);
   if (body.taxId !== undefined) wanted.taxId = body.taxId;
   if (body.city !== undefined) wanted.city = tidyOptional(body.city);
   if (body.contactName !== undefined) wanted.contactName = tidyOptional(body.contactName);

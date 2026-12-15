@@ -8,11 +8,14 @@ import { auditEntryFor } from "../../lib/audit.js";
 import { defineRoute } from "../../lib/route.js";
 import { requireAuth } from "../practice/auth.js";
 import { loadLookup } from "./reads.js";
+import { assertSingleLineText } from "./text.js";
 
 export default async function searchRoutes(app: FastifyInstance): Promise<void> {
   defineRoute(app, routes.lookup, async (request) => {
     const auth = requireAuth(request);
     const text = request.query.q;
+    // A control character or a lone surrogate is a 400 before the database is asked; the text is never echoed or logged.
+    assertSingleLineText({ q: text });
     // The business date is read once, here, from the business clock.
     const answer = await loadLookup(app.db, auth.practiceId, text, app.clock.today());
     await app.audit.record(

@@ -5,10 +5,14 @@ import type { Db, Tx } from "../../db/client.js";
 import { clients } from "../../db/schema/index.js";
 import type { ClientRow } from "../clients/repo.js";
 import { searchRepo } from "../search/repo.js";
-import { containsPattern, LIKE_ESCAPE, normalizedSql, prefixPattern } from "../search/text.js";
+import { containsPattern, LIKE_ESCAPE, normalizedSql, prefixPattern, scriptRankSql } from "../search/text.js";
 import type { ClientValues, DuplicateCandidate } from "./service.js";
 
-/** What the hint reads from SQL before the rule of `isPossibleDuplicate` decides: far more than the three it shows. */
+/**
+ * What the hint reads from SQL before the rule of `isPossibleDuplicate` decides: far more than the three it shows. The
+ * rows come in the order of the spec (Greek before Latin, then by name), so the first three of them are the ones shown
+ * however many clients match.
+ */
 const CANDIDATE_LIMIT = 50;
 
 const esc = sql.raw(`'${LIKE_ESCAPE}'`);
@@ -81,7 +85,7 @@ export const clientsWriteRepo = {
       sql`select c.id, c.name, c.short_name, c.city
         from clients c
         where c.practice_id = ${practiceId} and (${matches})
-        order by c.name_search collate "C", c.id
+        order by ${scriptRankSql("c.name_search")}, c.name_search collate "C", c.name collate "C", c.id
         limit ${CANDIDATE_LIMIT}`,
     );
     const counts = await searchRepo.matterCounts(

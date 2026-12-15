@@ -18,13 +18,14 @@ import { problem } from "../../lib/problem.js";
 import { defineRoute } from "../../lib/route.js";
 import { toClient } from "../clients/service.js";
 import { requireAuth } from "../practice/auth.js";
-import { searchQuery } from "../search/text.js";
+import { assertSingleLineText, searchQuery } from "../search/text.js";
 import { clientsWriteRepo } from "./repo.js";
 import { buildDuplicates, buildNewClient, buildPatch, duplicateWords, filledFields } from "./service.js";
 
 export default async function clientsWriteRoutes(app: FastifyInstance): Promise<void> {
   defineRoute(app, routes.clientCreate, async (request) => {
     const auth = requireAuth(request);
+    assertSingleLineText({ ...request.body });
     // The business year of `clientSince` comes from the business clock, read once here.
     const businessYear = Number(app.clock.today().slice(0, 4));
     const values = buildNewClient(request.body, businessYear);
@@ -47,6 +48,7 @@ export default async function clientsWriteRoutes(app: FastifyInstance): Promise<
   defineRoute(app, routes.clientUpdate, async (request) => {
     const auth = requireAuth(request);
     const { clientId } = request.params;
+    assertSingleLineText({ ...request.body });
     return withTransaction(app.db, async (tx) => {
       const current = await clientsWriteRepo.lockById(tx, auth.practiceId, clientId);
       if (!current) throw problem(404, PROBLEM_CODES.notFound);
@@ -70,6 +72,7 @@ export default async function clientsWriteRoutes(app: FastifyInstance): Promise<
   defineRoute(app, routes.clientDuplicates, async (request) => {
     const auth = requireAuth(request);
     const text = request.query.name;
+    assertSingleLineText({ name: text });
     const query = searchQuery(text);
     const answer =
       query.length < DUPLICATE_MIN_CHARS

@@ -12,7 +12,7 @@ import type { Db, Tx } from "../../db/client.js";
 import { actions, matters, people } from "../../db/schema/index.js";
 import { chainLengthSql } from "../matters/repo.js";
 import type { StepSummaryRow } from "../matters/service.js";
-import { containsPattern, LIKE_ESCAPE, normalizedSql, prefixPattern } from "./text.js";
+import { containsPattern, LIKE_ESCAPE, normalizedSql, prefixPattern, scriptRankSql } from "./text.js";
 
 export const MAX_CLIENTS = 5;
 export const MAX_MATTERS = 6;
@@ -46,9 +46,6 @@ export interface LookupMatterRow {
 
 const esc = sql.raw(`'${LIKE_ESCAPE}'`);
 
-/** Script of a normalised name, as `compareNameKeys` ranks it: Greek, then Latin, then the rest. */
-const scriptRank = sql`case when c.name_search ~ '^[\\u0370-\\u03ff\\u1f00-\\u1fff]' then 0 when c.name_search ~ '^[a-z]' then 1 else 2 end`;
-
 function idList(ids: readonly string[]) {
   return sql.join(
     ids.map((id) => sql`${id}`),
@@ -78,7 +75,7 @@ export const searchRepo = {
           and (c.name_search like ${contains} escape ${esc} or ${shortName} like ${contains} escape ${esc})
         order by
           case when c.name_search like ${prefix} escape ${esc} or ${shortName} like ${prefix} escape ${esc} then 0 else 1 end,
-          ${scriptRank},
+          ${scriptRankSql("c.name_search")},
           c.name_search collate "C",
           c.name collate "C",
           c.id
