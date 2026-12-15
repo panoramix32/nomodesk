@@ -4,20 +4,24 @@
 //
 // Rules:
 //   - NFC first, so two spellings of one Greek name compare equal;
-//   - control characters (C0, DEL, C1) and bidi/zero-width formatting characters are removed;
+//   - control characters (C0, DEL, C1) and invisible characters (bidi, zero-width, soft hyphen, tags) are removed;
 //   - path separators and the characters Windows refuses (`/ \ : * ? " < > |`) become `-` (a matter code
 //     `Φ-2026/041` becomes the folder `Φ-2026-041`);
 //   - leading dots and spaces, trailing dots and spaces are trimmed (no `..`, no hidden files, no Windows trailing dot);
-//   - a reserved device name (`CON`, `NUL`, `COM1`, …, with or without an extension) gets a leading `_`;
+//   - a reserved device name (`CON`, `NUL`, `COM1`, …, also with an extension or trailing spaces/dots) gets a `_`;
 //   - at most 120 characters, the extension kept;
 //   - an empty result becomes the fallback (`file`, `matter`);
-//   - duplicates within one folder are told apart case-insensitively: `name.pdf`, `name (2).pdf`, `name (3).pdf`.
+//   - duplicates within one folder, ignoring case, accents and final sigma, are numbered: `name.pdf`, `name (2).pdf`.
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
-/** Bidi embeddings, overrides and isolates, marks, zero-width characters and the BOM. */
-const FORMATTING = /[؜​-‏‪-‮⁠-⁩﻿]/g;
+/**
+ * Invisible characters: the soft hyphen, the Mongolian vowel separator, bidi embeddings, overrides, isolates and marks,
+ * zero-width characters, the BOM and the tag characters (U+E0000 to U+E007F).
+ */
+const FORMATTING = /[­؜᠎​-‏‪-‮⁠-⁩﻿\u{e0000}-\u{e007f}]/gu;
 const SEPARATORS = /[/\\:*?"<>|]/g;
-const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
+/** A Windows device name as the stem, before an extension or before spaces and dots (`CON`, `nul.txt`, `CON .txt`). */
+const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:[ .].*)?$/i;
 
 export const MAX_SEGMENT_LENGTH = 120;
 
@@ -53,14 +57,22 @@ function numbered(name: string, n: number): string {
   return `${name} (${n})`;
 }
 
-/** Hands out unique names within one folder; compared case-insensitively after NFC. */
+/**
+ * The key two names collide on: without accents and other combining marks, lower-cased, final sigma as sigma. Names
+ * that look alike on screen, or that a case-insensitive file system would merge, are numbered apart.
+ */
+export function collisionKey(name: string): string {
+  return name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/ς/g, "σ").normalize("NFC");
+}
+
+/** Hands out unique names within one folder; compared by `collisionKey`. */
 export class UniqueNames {
   private readonly taken = new Set<string>();
 
   take(name: string): string {
     let candidate = name;
-    for (let n = 2; this.taken.has(candidate.toLowerCase()); n += 1) candidate = numbered(name, n);
-    this.taken.add(candidate.toLowerCase());
+    for (let n = 2; this.taken.has(collisionKey(candidate)); n += 1) candidate = numbered(name, n);
+    this.taken.add(collisionKey(candidate));
     return candidate;
   }
 }

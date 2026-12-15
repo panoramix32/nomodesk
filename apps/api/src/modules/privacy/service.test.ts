@@ -4,6 +4,8 @@ import type { PersonRow } from "../people/repo.js";
 import {
   buildMyDataExport,
   confirmsClientName,
+  INCOMPLETE_NOTICE_NAME,
+  incompleteNotice,
   isRemovedUser,
   isRetryableConflict,
   planClientArchive,
@@ -78,11 +80,16 @@ describe("conflict retry", () => {
 });
 
 describe("user removal fields", () => {
-  it("names the fields a removal clears and recognises a removed person", () => {
-    expect(removalFields({ active: true, email: "a@b.test", authUserId: "x" })).toEqual(["active", "email", "authUserId"]);
-    expect(removalFields({ active: false, email: "a@b.test", authUserId: null })).toEqual(["email"]);
-    expect(isRemovedUser({ active: false, email: null, authUserId: null })).toBe(true);
-    expect(isRemovedUser({ active: false, email: null, authUserId: "x" })).toBe(false);
+  it("names the fields a removal clears, the admin flag included, and recognises a removed person", () => {
+    expect(removalFields({ active: true, email: "a@b.test", authUserId: "x", isAdmin: false })).toEqual(["active", "email", "authUserId"]);
+    expect(removalFields({ active: true, email: "a@b.test", authUserId: "x", isAdmin: true })).toEqual([
+      "active", "isAdmin", "email", "authUserId",
+    ]);
+    expect(removalFields({ active: false, email: "a@b.test", authUserId: null, isAdmin: false })).toEqual(["email"]);
+    expect(removalFields({ active: false, email: null, authUserId: null, isAdmin: true })).toEqual(["isAdmin"]);
+    expect(isRemovedUser({ active: false, email: null, authUserId: null, isAdmin: false })).toBe(true);
+    expect(isRemovedUser({ active: false, email: null, authUserId: "x", isAdmin: false })).toBe(false);
+    expect(isRemovedUser({ active: false, email: null, authUserId: null, isAdmin: true })).toBe(false);
   });
 });
 
@@ -128,6 +135,17 @@ function exportData(overrides: Partial<ClientExportData> = {}): ClientExportData
     invoices: [], payments: [], audit: [], people: [], ...overrides,
   };
 }
+
+describe("incompleteNotice", () => {
+  it("is plain text in English and Greek with the count and nothing else of the client", () => {
+    const text = incompleteNotice(2);
+    expect(text).toContain("INCOMPLETE EXPORT");
+    expect(text).toContain("ΜΗ ΠΛΗΡΗΣ ΕΞΑΓΩΓΗ");
+    expect(text).toContain("2 stored file(s)");
+    expect(text).toContain("missingAttachmentIds");
+    expect(INCOMPLETE_NOTICE_NAME).toMatch(/^[A-Za-z0-9_.-]+$/);
+  });
+});
 
 describe("planClientArchive", () => {
   it("plans a valid archive for a client with no matters and no files", () => {
@@ -181,7 +199,12 @@ describe("planClientArchive", () => {
     const log = JSON.parse(plan.documents[1]?.body ?? "{}") as { entries: Array<{ id: string }> };
     expect(log.entries.map((e) => e.id)).toEqual([ID(901)]);
 
-    const manifest = JSON.parse(plan.manifest([ID(52)])) as { files: Array<{ attachmentId: string }>; missingAttachmentIds: string[] };
+    const manifest = JSON.parse(plan.manifest([ID(52)])) as {
+      files: Array<{ attachmentId: string }>;
+      missingAttachmentIds: string[];
+      complete: boolean;
+    };
+    expect(manifest.complete, "an export with a missing file is not complete").toBe(false);
     expect(manifest.files.map((f) => f.attachmentId)).toEqual([ID(51)]);
     expect(manifest.missingAttachmentIds).toEqual([ID(52)]);
   });

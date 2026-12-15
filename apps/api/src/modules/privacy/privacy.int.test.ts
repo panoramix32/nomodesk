@@ -505,7 +505,7 @@ describe("client deletion: what remains", () => {
 });
 
 describe("client export: archive, names and failures", () => {
-  it("makes hostile and duplicate file names safe and unique, lists a missing object, and sends no-store with an ASCII file name", async () => {
+  it("makes hostile and duplicate file names safe and unique, marks a missing object (INCOMPLETE.txt, complete false), and sends no-store with an ASCII file name", async () => {
     const w = await buildWorld();
     const logs = new Logs();
     const { app, audit } = await start(w, { logs });
@@ -523,7 +523,7 @@ describe("client export: archive, names and failures", () => {
     expect(names.at(-1)).toBe("manifest.json");
     expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(names.length);
     for (const name of names) {
-      expect(name).toMatch(/^(client\.json|access-log\.json|manifest\.json|files\/[^/\\]+\/[^/\\]+)$/);
+      expect(name).toMatch(/^(client\.json|access-log\.json|manifest\.json|INCOMPLETE\.txt|files\/[^/\\]+\/[^/\\]+)$/);
       expect(name.split("/").some((part) => part === ".." || part.startsWith("."))).toBe(false);
       expect(name).not.toMatch(/[\u0000-\u001f‪-‮]/);
     }
@@ -532,7 +532,12 @@ describe("client export: archive, names and failures", () => {
     );
     const zip = new AdmZip(res.rawPayload);
     const manifest = JSON.parse(zip.getEntry("manifest.json")?.getData().toString("utf8") ?? "{}") as Record<string, unknown>;
-    expect(manifest).toMatchObject({ missingAttachmentIds: [second?.[0]], complete: true });
+    expect(manifest).toMatchObject({ missingAttachmentIds: [second?.[0]], complete: false });
+    expect(names.at(-2), "a person opening the ZIP sees the notice at the top level").toBe("INCOMPLETE.txt");
+    const notice = zip.getEntry("INCOMPLETE.txt")?.getData().toString("utf8") ?? "";
+    expect(notice).toContain("1 stored file(s)");
+    expect(notice).not.toContain(second?.[0] as string);
+    expect(notice).not.toContain("Καλαμαριάς");
     const clientText = zip.getEntry("client.json")?.getData().toString("utf8") ?? "";
     expect(clientText).not.toContain(w.otherClient);
     expect(clientText).not.toContain("p/");
@@ -569,14 +574,16 @@ describe("client export: archive, names and failures", () => {
     expect(res.headers["content-type"] ?? "").not.toContain("application/zip");
   });
 
-  it("cuts the response off when a stored file breaks mid-stream, after the audit row was written", async () => {
+  it("cuts the response off when a stored file breaks mid-stream, after the audit row was written, and logs no storage path", async () => {
     const w = await buildWorld();
-    const { app, audit } = await start(w);
+    const logs = new Logs();
+    const { app, audit } = await start(w, { logs });
+    const path = "/srv/garage/data/objects/p/secret-path-segment";
     w.store.get = async () =>
       new Readable({
         read() {
           this.push(Buffer.alloc(4096, 7));
-          this.destroy(Object.assign(new Error("connection reset"), { code: "ECONNRESET" }));
+          this.destroy(Object.assign(new Error(`EIO: i/o error, read ${path}`), { code: "EIO", path }));
         },
       });
     let payload: Buffer | null = null;
@@ -590,6 +597,11 @@ describe("client export: archive, names and failures", () => {
       expect(() => new AdmZip(bytes).getEntries(), "a cut-off archive is not a readable ZIP").toThrow();
     }
     expect(audit.byAction("export")).toHaveLength(1);
+    const text = logs.text();
+    expect(text, "the failure is logged").toContain("client export stopped");
+    expect(text).not.toContain("secret-path-segment");
+    expect(text).not.toContain("/srv/garage");
+    expect(text).not.toContain("i/o error");
   });
 
   it("answers 503 for a client with files when storage is off, before any audit row and without deleting", async () => {
@@ -664,6 +676,22 @@ describe("user removal and own-data export", () => {
     expect(audit.entries, "a repeated removal records nothing").toHaveLength(1);
     expect((await call(app, "mt", "DELETE", `/users/${w.externalId}`)).statusCode).toBe(404);
     expect((await call(app, "np", "DELETE", `/users/${w.tl.id}`)).statusCode).toBe(403);
+  });
+
+  it("clears the admin flag of a removed admin, so a later reactivation never counts her for the last-admin guard", async () => {
+    const w = await buildWorld();
+    const { app, audit } = await start(w);
+    await q(`update people set is_admin = true where id = $1`, [w.tl.id]);
+    expect((await call(app, "mt", "DELETE", `/users/${w.tl.id}`)).statusCode).toBe(204);
+    expect(await q(`select is_admin, active from people where id = $1`, [w.tl.id])).toEqual([{ is_admin: false, active: false }]);
+    expect(audit.byAction("remove")[0]?.meta).toEqual({ fields: ["active", "isAdmin", "email", "authUserId"], feedCount: 0 });
+
+    const reactivated = await app.inject({ method: "PATCH", url: `/users/${w.tl.id}`, headers: { [HEADER]: "mt" }, payload: { active: true } });
+    expect(reactivated.statusCode).toBe(200);
+    expect(await q(`select is_admin, active from people where id = $1`, [w.tl.id])).toEqual([{ is_admin: false, active: true }]);
+    const refused = await call(app, "mt", "DELETE", `/users/${w.mt.id}`);
+    expect(refused.statusCode, "the reactivated person is no admin, so MT is still the last one").toBe(409);
+    expect(codeOf(refused)).toBe("people.last-admin");
   });
 
   it("refuses to remove the last admin and lets an admin remove herself when another admin exists", async () => {

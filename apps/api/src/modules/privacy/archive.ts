@@ -4,15 +4,37 @@
 //
 // Failure rules:
 //   - an object that is missing from the store (`not-found`) is skipped, reported by attachment id and listed in the
-//     manifest's `missingAttachmentIds`; the rest of the export goes on;
+//     manifest's `missingAttachmentIds`; the rest of the export goes on, an `INCOMPLETE.txt` notice is written at the top
+//     level and the manifest says `complete: false`;
 //   - any other failure (storage unavailable, a broken stream, the client gone) destroys the archive stream. The HTTP
 //     response is then cut off without its terminating chunk and the ZIP has no end-of-central-directory record, so
-//     no unzip tool accepts it as complete; a complete export always ends with `manifest.json` (`complete: true`).
+//     no unzip tool accepts it as complete; a finished export always ends with `manifest.json`.
+//   - the archive is destroyed only with a sanitised error (a `StorageError` or `ArchiveClosed`), never the source's own.
 // Nothing is logged here: the caller's callbacks receive ids and error codes only, never a key or a file name.
-import type { Readable } from "node:stream";
+import { PassThrough, type Readable } from "node:stream";
 import type { Archiver } from "archiver";
 import { toStorageError, type ObjectStore } from "../attachments/storage/types.js";
-import type { ClientArchivePlan } from "./service.js";
+import { INCOMPLETE_NOTICE_NAME, type ClientArchivePlan } from "./service.js";
+
+/**
+ * The stored file as the archive reads it: the same bytes, but a failure of the store stream surfaces only as a
+ * `StorageError` (a fixed word and a short code), so neither the archive nor Fastify's log of a stream error after the
+ * headers ever carries a provider message, a key or a path.
+ */
+export function sanitisedSource(body: Readable): Readable {
+  const out = new PassThrough();
+  body.once("error", (error: unknown) => out.destroy(toStorageError(error)));
+  out.once("close", () => {
+    if (!body.destroyed) body.destroy();
+  });
+  body.pipe(out);
+  return out;
+}
+
+/** The error the archive is destroyed with: never the raw source error (see sanitisedSource). */
+export function sanitisedFailure(error: unknown): Error {
+  return error instanceof ArchiveClosed ? error : toStorageError(error);
+}
 
 /** The archive went away (the client disconnected or the stream was destroyed) before an entry was written. */
 export class ArchiveClosed extends Error {
@@ -82,13 +104,16 @@ export async function writeClientArchive(
         report.missing(file.attachmentId);
         continue;
       }
-      await appendEntry(archive, body, file.path);
+      await appendEntry(archive, sanitisedSource(body), file.path);
     }
     current = null;
+    if (missing.length > 0) {
+      await appendEntry(archive, Buffer.from(plan.incompleteNotice(missing.length), "utf8"), INCOMPLETE_NOTICE_NAME);
+    }
     await appendEntry(archive, Buffer.from(plan.manifest(missing), "utf8"), "manifest.json");
     await archive.finalize();
   } catch (error) {
-    if (!archive.destroyed) archive.destroy(error instanceof Error ? error : new ArchiveClosed());
+    if (!archive.destroyed) archive.destroy(sanitisedFailure(error));
     report.failed(error, current);
   }
 }

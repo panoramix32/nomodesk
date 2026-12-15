@@ -14,7 +14,8 @@ function plan(files: Array<{ id: string; key: string; path: string }>): ClientAr
     ],
     files: files.map((f) => ({ attachmentId: f.id, storageKey: f.key, path: f.path, sizeBytes: 1, sha256: "x" })),
     counts: { matterCount: 0, stepCount: 0, eventCount: 0, linkCount: 0, fileCount: files.length, invoiceCount: 0, paymentCount: 0 },
-    manifest: (missing) => JSON.stringify({ missingAttachmentIds: missing, complete: true }),
+    manifest: (missing) => JSON.stringify({ missingAttachmentIds: missing, complete: missing.length === 0 }),
+    incompleteNotice: (n) => `INCOMPLETE ${n}`,
   };
 }
 
@@ -69,6 +70,7 @@ describe("writeClientArchive", () => {
     const { bytes, error } = await out;
     expect(error).toBeNull();
     const names = [...entries(bytes).keys()];
+    expect(names).not.toContain("INCOMPLETE.txt");
     expect(names).toEqual(["client.json", "access-log.json", "files/Φ-2026-041/Αίτηση.pdf", "files/Φ-2026-041/Αίτηση (2).pdf", "manifest.json"]);
     expect(entries(bytes).get("files/Φ-2026-041/Αίτηση (2).pdf")).toBe("two");
     expect(seen).toEqual({ missing: [], failed: [] });
@@ -99,24 +101,29 @@ describe("writeClientArchive", () => {
     const files = entries((await out).bytes);
     expect(files.has("files/F/a.pdf")).toBe(false);
     expect(files.get("files/F/b.pdf")).toBe("b");
-    expect(JSON.parse(files.get("manifest.json") ?? "{}")).toEqual({ missingAttachmentIds: ["a1"], complete: true });
+    expect([...files.keys()].slice(-2)).toEqual(["INCOMPLETE.txt", "manifest.json"]);
+    expect(files.get("INCOMPLETE.txt")).toBe("INCOMPLETE 1");
+    expect(JSON.parse(files.get("manifest.json") ?? "{}")).toEqual({ missingAttachmentIds: ["a1"], complete: false });
     expect(seen).toEqual({ missing: ["a1"], failed: [] });
   });
 
-  it("destroys the archive when a stored file breaks mid-stream, so no complete ZIP comes out", async () => {
+  it("destroys the archive when a stored file breaks mid-stream, so no complete ZIP comes out, and never with the raw error", async () => {
     const archive = new ZipArchive();
     const out = collect(archive);
     const { seen, report } = reporter();
+    const path = "/var/lib/garage/data/p/practice/c/client/m/matter/attachment";
     const broken = () =>
       new Readable({
         read() {
           this.push(Buffer.alloc(1024, 1));
-          this.destroy(new StorageError("unavailable", "ECONNRESET"));
+          this.destroy(Object.assign(new Error(`ENOENT: no such file, open ${path}`), { code: "EIO", path }));
         },
       });
     await writeClientArchive(archive, plan([{ id: "a1", key: "k1", path: "files/F/a.pdf" }]), store({ k1: broken }), report);
-    const { bytes } = await out;
+    const { bytes, error } = await out;
     expect(archive.destroyed).toBe(true);
+    expect(error).toBeInstanceOf(StorageError);
+    expect(JSON.stringify({ message: (error as Error).message, ...(error as object) })).not.toContain("/var/lib");
     expect(() => new AdmZip(bytes).getEntries()).toThrow();
     expect(seen.failed).toEqual(["a1"]);
   });

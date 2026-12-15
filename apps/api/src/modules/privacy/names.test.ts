@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exportDisposition, filePaths, matterFolders, MAX_SEGMENT_LENGTH, safeSegment, UniqueNames } from "./names.js";
+import { collisionKey, exportDisposition, filePaths, matterFolders, MAX_SEGMENT_LENGTH, safeSegment, UniqueNames } from "./names.js";
 
 describe("safeSegment: one archive path segment", () => {
   it("turns the slash of a matter code into a dash", () => {
@@ -23,6 +23,12 @@ describe("safeSegment: one archive path segment", () => {
     expect(safeSegment("line\nbreak.txt", "file")).toBe("linebreak.txt");
   });
 
+  it("removes the soft hyphen, the Mongolian vowel separator and the tag characters", () => {
+    expect(safeSegment("Αί\u00adτηση\u180e.pdf", "file")).toBe("Αίτηση.pdf");
+    expect(safeSegment("a\u{e0041}\u{e0001}b\u{e007f}.pdf", "file")).toBe("ab.pdf");
+    expect(safeSegment("\u00ad\u180e\u{e0020}", "file")).toBe("file");
+  });
+
   it("replaces the characters Windows refuses and trims trailing dots and spaces", () => {
     expect(safeSegment('a<b>c:d"e|f?g*h.pdf', "file")).toBe("a-b-c-d-e-f-g-h.pdf");
     expect(safeSegment("report.pdf. . ", "file")).toBe("report.pdf");
@@ -32,6 +38,10 @@ describe("safeSegment: one archive path segment", () => {
     expect(safeSegment("CON", "file")).toBe("_CON");
     expect(safeSegment("nul.txt", "file")).toBe("_nul.txt");
     expect(safeSegment("console.txt", "file")).toBe("console.txt");
+    expect(safeSegment("CON .txt", "file")).toBe("_CON .txt");
+    expect(safeSegment("com1 . .log", "file")).toBe("_com1 . .log");
+    expect(safeSegment("Lpt9.tar.gz", "file")).toBe("_Lpt9.tar.gz");
+    expect(safeSegment("CON-notes.txt", "file")).toBe("CON-notes.txt");
   });
 
   it("normalises to NFC", () => {
@@ -59,6 +69,16 @@ describe("UniqueNames: duplicates within one folder", () => {
     expect(names.take("ΑΊΤΗΣΗ.PDF")).toBe("ΑΊΤΗΣΗ (3).PDF");
     expect(names.take("notes")).toBe("notes");
     expect(names.take("NOTES")).toBe("NOTES (2)");
+  });
+
+  it("treats names that differ only by accents or final sigma as duplicates", () => {
+    const names = new UniqueNames();
+    expect(names.take("Αίτησης.pdf")).toBe("Αίτησης.pdf");
+    expect(names.take("Αιτησης.pdf")).toBe("Αιτησης (2).pdf");
+    expect(names.take("ΑΙΤΗΣΗΣ.pdf")).toBe("ΑΙΤΗΣΗΣ (3).pdf");
+    expect(names.take("Αίτησησ.pdf")).toBe("Αίτησησ (4).pdf");
+    expect(collisionKey("Ένσταση ΚΑΣ")).toBe(collisionKey("ενσταση κασ"));
+    expect(collisionKey("Αίτηση")).not.toBe(collisionKey("Αίτηση2"));
   });
 });
 

@@ -164,14 +164,15 @@ export interface RemovedUser {
 }
 
 /** A person that holds nothing a removal would delete: inactive, without login and without e-mail. */
-export function isRemovedUser(row: Pick<PersonRow, "active" | "email" | "authUserId">): boolean {
-  return !row.active && row.email === null && row.authUserId === null;
+export function isRemovedUser(row: Pick<PersonRow, "active" | "email" | "authUserId" | "isAdmin">): boolean {
+  return !row.active && row.email === null && row.authUserId === null && !row.isAdmin;
 }
 
 /** The person fields a removal clears on `row`, in a stable order. */
-export function removalFields(row: Pick<PersonRow, "active" | "email" | "authUserId">): string[] {
+export function removalFields(row: Pick<PersonRow, "active" | "email" | "authUserId" | "isAdmin">): string[] {
   const fields: string[] = [];
   if (row.active) fields.push("active");
+  if (row.isAdmin) fields.push("isAdmin");
   if (row.email !== null) fields.push("email");
   if (row.authUserId !== null) fields.push("authUserId");
   return fields;
@@ -180,7 +181,8 @@ export function removalFields(row: Pick<PersonRow, "active" | "email" | "authUse
 /**
  * Removes a staff user inside `tx` (SPEC §11.2, §6.1): the last-admin guard first (it locks the admin rows before the
  * target row, the order every caller of the guard keeps), then the person row `for update`; sessions ended, invitation
- * and reset links voided, the login with its credential deleted, the e-mail cleared, the person set inactive and the
+ * and reset links voided, the login with its credential deleted, the e-mail cleared, the person set inactive, the admin
+ * flag cleared (so a removed person never counts as an admin again, even if a later edit reactivates the row) and the
  * calendar feed removed. The person row itself stays, with its name, so authored entries, steps, audit rows and
  * invoices keep naming who did them. Null when the person was already removed (nothing changed, nothing to record).
  */
@@ -200,7 +202,9 @@ export async function removeUserRows(
     await peopleRepo.deleteSessions(tx, authUserId);
     await peopleRepo.deleteVerifications(tx, authUserId);
   }
-  if (fields.length > 0) await peopleRepo.update(tx, practiceId, personId, { active: false, email: null, authUserId: null });
+  if (fields.length > 0) {
+    await peopleRepo.update(tx, practiceId, personId, { active: false, email: null, authUserId: null, isAdmin: false });
+  }
   if (authUserId) await deps.deleteAuthUser(tx, authUserId);
   const feed = await revokeForPerson(tx, practiceId, personId);
   const feedCount = feed ? 1 : 0;
@@ -322,6 +326,26 @@ export function toAccessLogEntry(row: AuditRow) {
   };
 }
 
+/** The name of the plain-text notice of an incomplete export (ASCII, at the top level of the archive). */
+export const INCOMPLETE_NOTICE_NAME = "INCOMPLETE.txt";
+
+/**
+ * The notice of an export from which stored files are missing, in English and Greek, with the count and nothing else
+ * about the client: a person opening the ZIP sees it without reading the manifest.
+ */
+export function incompleteNotice(missingCount: number): string {
+  return [
+    "INCOMPLETE EXPORT",
+    `${missingCount} stored file(s) could not be found and are NOT in this archive.`,
+    "Their attachment ids are listed under missingAttachmentIds in manifest.json. Ask the administrator to check the file storage.",
+    "",
+    "ΜΗ ΠΛΗΡΗΣ ΕΞΑΓΩΓΗ",
+    `${missingCount} αποθηκευμένο(-α) αρχείο(-α) δεν βρέθηκε(-αν) και ΔΕΝ περιλαμβάνεται(-ονται) σε αυτό το αρχείο.`,
+    "Τα αναγνωριστικά τους αναφέρονται στο missingAttachmentIds του manifest.json. Ζητήστε από τον διαχειριστή να ελέγξει την αποθήκευση αρχείων.",
+    "",
+  ].join("\r\n");
+}
+
 /** One stored file of the archive: where it goes and what the database says about it. */
 export interface ArchiveFile {
   attachmentId: string;
@@ -340,6 +364,8 @@ export interface ClientArchivePlan {
   counts: Omit<DeletionCounts, never>;
   /** The last entry of the archive; it lists every file and the attachments whose object was missing. */
   manifest(missingAttachmentIds: readonly string[]): string;
+  /** The plain-text notice written at the top of the archive when stored files were missing (count only). */
+  incompleteNotice(missingCount: number): string;
 }
 
 /**
@@ -412,6 +438,7 @@ export function planClientArchive(data: ClientExportData, exportedAt: Date): Cli
       invoiceCount: data.invoices.length,
       paymentCount: data.payments.length,
     },
+    incompleteNotice,
     manifest: (missing) => {
       const missingSet = new Set(missing);
       return JSON.stringify(
@@ -424,7 +451,7 @@ export function planClientArchive(data: ClientExportData, exportedAt: Date): Cli
             .filter((f) => !missingSet.has(f.attachmentId))
             .map((f) => ({ path: f.path, attachmentId: f.attachmentId, sizeBytes: f.sizeBytes, sha256: f.sha256 })),
           missingAttachmentIds: [...missingSet],
-          complete: true,
+          complete: missingSet.size === 0,
         },
         null,
         2,
