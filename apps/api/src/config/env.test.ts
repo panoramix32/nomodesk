@@ -4,11 +4,15 @@ import {
   ConfigError,
   DEPLOY_EXAMPLE_AUTH_SECRET,
   ENV_EXAMPLE_AUTH_SECRET,
+  MULTIPART_FRAMING_BYTES,
+  SMTP_TIMEOUTS_MS,
   TEST_AUTH_SECRET,
   isOrigin,
   isPlaceholderSecret,
   isProxyRange,
   loadConfig,
+  parseByteSize,
+  withSmtpTimeouts,
 } from "./env.js";
 
 const strongSecret = "0123456789abcdefghijklmnopqrstuvwxyzABCD";
@@ -109,6 +113,114 @@ describe("loadConfig", () => {
   it("requires the S3 settings with STORAGE_DRIVER=s3", () => {
     const err = refusal({ NODE_ENV: "test", STORAGE_DRIVER: "s3" });
     expect(err.variables).toEqual(["S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"]);
+  });
+
+  describe("storage driver default", () => {
+    const s3 = {
+      S3_ENDPOINT: "http://storage:3900",
+      S3_BUCKET: "app",
+      S3_ACCESS_KEY_ID: "GK-fake-key-id",
+      S3_SECRET_ACCESS_KEY: "fake-secret-for-unit-tests-only",
+    };
+
+    it("resolves s3 when S3_ENDPOINT is set and the driver is not, also in production", () => {
+      expect(loadConfig({ NODE_ENV: "test", ...s3 }).STORAGE_DRIVER).toBe("s3");
+      const strong = { ...s3, S3_SECRET_ACCESS_KEY: "fake-strong-secret-value-for-unit-tests" };
+      expect(loadConfig({ ...production(), STORAGE_DRIVER: undefined, ...strong }).STORAGE_DRIVER).toBe("s3");
+    });
+
+    it("treats an empty STORAGE_DRIVER as unset and an empty S3_ENDPOINT as no endpoint", () => {
+      expect(loadConfig({ NODE_ENV: "test", STORAGE_DRIVER: "", ...s3 }).STORAGE_DRIVER).toBe("s3");
+      expect(loadConfig({ NODE_ENV: "test", S3_ENDPOINT: "" }).STORAGE_DRIVER).toBe("off");
+    });
+
+    it("lets an explicit driver win over the endpoint", () => {
+      expect(loadConfig({ NODE_ENV: "test", STORAGE_DRIVER: "fs", ...s3 }).STORAGE_DRIVER).toBe("fs");
+      expect(loadConfig({ NODE_ENV: "test", STORAGE_DRIVER: "off", S3_ENDPOINT: s3.S3_ENDPOINT }).STORAGE_DRIVER).toBe("off");
+    });
+
+    it("refuses an endpoint without the bucket and keys, naming each and how to switch storage off", () => {
+      const err = refusal({ NODE_ENV: "test", S3_ENDPOINT: s3.S3_ENDPOINT, S3_ACCESS_KEY_ID: s3.S3_ACCESS_KEY_ID });
+      expect(err.variables).toEqual(["S3_BUCKET", "S3_SECRET_ACCESS_KEY"]);
+      expect(err.message).toContain("STORAGE_DRIVER=off");
+      expect(err.message).not.toContain(s3.S3_ACCESS_KEY_ID);
+    });
+
+    it("refuses placeholder S3 secrets in production only", () => {
+      for (const secret of ["0".repeat(64), "change-me-openssl-rand-hex-32"]) {
+        const err = refusal({ ...production(), STORAGE_DRIVER: undefined, ...s3, S3_SECRET_ACCESS_KEY: secret });
+        expect(err.variables).toEqual(["S3_SECRET_ACCESS_KEY"]);
+        expect(err.message).not.toContain(secret);
+      }
+      expect(loadConfig({ NODE_ENV: "test", ...s3, S3_SECRET_ACCESS_KEY: "0".repeat(64) }).STORAGE_DRIVER).toBe("s3");
+    });
+  });
+
+  it("refuses a placeholder PGPASSWORD in production", () => {
+    const err = refusal({ ...production(), DATABASE_URL: "", PGHOST: "db", PGPASSWORD: "change-me-openssl-rand-hex-32" });
+    expect(err.variables).toEqual(["PGPASSWORD"]);
+    expect(loadConfig({ ...production(), DATABASE_URL: "", PGHOST: "db", PGPASSWORD: "a-real-password" }).PGPASSWORD).toBe(
+      "a-real-password",
+    );
+  });
+
+  describe("upload limit against the proxy body limit", () => {
+    it("reads Caddy's size notation", () => {
+      expect(parseByteSize("25MB")).toBe(25_000_000);
+      expect(parseByteSize("25 mb")).toBe(25_000_000);
+      expect(parseByteSize("30MiB")).toBe(30 * 1024 * 1024);
+      expect(parseByteSize("26214400")).toBe(26_214_400);
+      expect(parseByteSize("1.5GB")).toBe(1_500_000_000);
+      for (const bad of ["", "25XB", "-1MB", "MB", "0"]) expect(parseByteSize(bad)).toBeNull();
+    });
+
+    it("accepts the defaults: 20 MiB uploads behind Caddy's 25MB", () => {
+      const env = loadConfig({ NODE_ENV: "test", MAX_BODY_SIZE: "25MB" });
+      expect(env.MAX_BODY_SIZE).toBe(25_000_000);
+      expect(env.UPLOAD_MAX_BYTES + MULTIPART_FRAMING_BYTES).toBeLessThanOrEqual(25_000_000);
+      expect(loadConfig({ NODE_ENV: "test" }).MAX_BODY_SIZE).toBeUndefined();
+    });
+
+    it("refuses to boot when an accepted upload would not pass the proxy, naming both variables", () => {
+      const err = refusal({ NODE_ENV: "test", MAX_BODY_SIZE: "20MiB" });
+      expect(err.variables).toEqual(["UPLOAD_MAX_BYTES"]);
+      expect(err.message).toContain("MAX_BODY_SIZE");
+      expect(refusal({ NODE_ENV: "test", MAX_BODY_SIZE: "25MB", UPLOAD_MAX_BYTES: "25000000" }).variables).toEqual([
+        "UPLOAD_MAX_BYTES",
+      ]);
+      expect(refusal({ NODE_ENV: "test", MAX_BODY_SIZE: "lots" }).variables).toEqual(["MAX_BODY_SIZE"]);
+    });
+  });
+
+  describe("SMTP timeouts", () => {
+    it("adds the four timeouts to an SMTP_URL without a query, keeping user, password and host as written", () => {
+      const env = loadConfig({ NODE_ENV: "test", SMTP_URL: "smtp://user:p%40ss@mail.example.test:587" });
+      expect(env.SMTP_URL).toBe(
+        "smtp://user:p%40ss@mail.example.test:587?connectionTimeout=10000&greetingTimeout=10000&socketTimeout=15000&dnsTimeout=10000",
+      );
+    });
+
+    it("keeps timeouts the URL sets itself and adds only the missing ones", () => {
+      expect(withSmtpTimeouts("smtps://mail.example.test?socketTimeout=60000&pool=true")).toBe(
+        "smtps://mail.example.test?socketTimeout=60000&pool=true&connectionTimeout=10000&greetingTimeout=10000&dnsTimeout=10000",
+      );
+      const complete = "smtp://h?connectionTimeout=1&greetingTimeout=2&socketTimeout=3&dnsTimeout=4";
+      expect(withSmtpTimeouts(complete)).toBe(complete);
+      expect(SMTP_TIMEOUTS_MS.socketTimeout).toBeLessThanOrEqual(15_000);
+    });
+
+    it("hands nodemailer the timeouts as numeric transport options", async () => {
+      const nodemailer = (await import("nodemailer")).default;
+      const url = loadConfig({ NODE_ENV: "test", SMTP_URL: "smtp://127.0.0.1:2525" }).SMTP_URL as string;
+      const options = (nodemailer.createTransport(url) as unknown as { transporter: { options: Record<string, unknown> } })
+        .transporter.options;
+      expect(options).toMatchObject({ host: "127.0.0.1", port: 2525, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000 });
+    });
+
+    it("leaves mail off when SMTP_URL is empty", () => {
+      expect(loadConfig({ NODE_ENV: "test", SMTP_URL: "" }).SMTP_URL).toBeUndefined();
+      expect(loadConfig({ NODE_ENV: "test" }, { SMTP_URL: "" }).SMTP_URL).toBe("");
+    });
   });
 
   it("parses booleans and numbers", () => {

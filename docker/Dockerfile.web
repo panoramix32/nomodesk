@@ -30,8 +30,9 @@ RUN pnpm turbo run build --filter=@nomodesk/web \
 
 FROM node:24.22.0-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS runner
 # HOSTNAME must be set in the image: Docker otherwise injects the container id and Next binds to it only.
-# HEALTHCHECK_PATH: a cheap route that returns 2xx/3xx without auth (default "/"; e.g. /healthz if the app adds one).
-ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1 HEALTHCHECK_PATH=/
+# HEALTHCHECK_PATH: the app's liveness route (apps/web/src/app/healthz): 200 without a session, no API call, no
+# redirect, never cached. "/" redirects and renders the shell, which made the check depend on more than the process.
+ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1 HEALTHCHECK_PATH=/healthz
 WORKDIR /app
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx \
       /usr/local/bin/corepack /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg \

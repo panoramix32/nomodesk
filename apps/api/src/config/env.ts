@@ -1,7 +1,9 @@
 // The API's configuration (SPEC §17, §11.1): every environment variable parsed by zod at boot. An empty or blank value
 // counts as unset (.env files write `KEY=` for "not set"). Production refuses to start with a missing variable, a weak
-// or placeholder AUTH_SECRET, FIXED_NOW set or STORAGE_DRIVER=fs; every refusal names the variable and never echoes a
-// secret. `loadConfig` is the only entry point: buildApp() calls it, server.ts turns a ConfigError into exit code 1.
+// or placeholder AUTH_SECRET, PGPASSWORD or S3_SECRET_ACCESS_KEY, FIXED_NOW set or STORAGE_DRIVER=fs; every refusal
+// names the variable and never echoes a secret. STORAGE_DRIVER defaults to s3 when S3_ENDPOINT is set (SPEC §8,
+// ADR-30). SMTP_URL gets explicit timeouts (SMTP_TIMEOUTS_MS) unless it names them.
+// `loadConfig` is the only entry point: buildApp() calls it, server.ts turns a ConfigError into exit code 1.
 import { isIP } from "node:net";
 import { z } from "zod";
 
@@ -19,6 +21,18 @@ const STORAGE_DRIVERS = ["s3", "fs", "off"] as const;
 const NAMED_PROXY_RANGES = new Set(["loopback", "linklocal", "uniquelocal"]);
 /** Fragments that mark a secret as a placeholder whatever its length. */
 const WEAK_SECRET_MARKERS = ["change-me", "changeme", "not-a-secret", "placeholder"];
+
+/**
+ * SMTP timeouts in milliseconds, added to SMTP_URL as query parameters unless the URL names them itself (nodemailer
+ * reads numeric query parameters of a connection URL as transport options). Without them nodemailer waits up to
+ * 2 minutes for a connection and 10 minutes on an idle socket, and an invitation holds a row lock for that long.
+ */
+export const SMTP_TIMEOUTS_MS = {
+  connectionTimeout: 10_000,
+  greetingTimeout: 10_000,
+  socketTimeout: 15_000,
+  dnsTimeout: 10_000,
+} as const;
 
 export type NodeEnv = "development" | "test" | "production";
 
@@ -47,6 +61,8 @@ export interface Env {
   STORAGE_FS_DIR: string;
   STORAGE_QUOTA_BYTES: number;
   UPLOAD_MAX_BYTES: number;
+  /** The reverse proxy's request body limit in bytes (Caddy's MAX_BODY_SIZE); unset without a proxy. */
+  MAX_BODY_SIZE?: number;
   S3_ENDPOINT?: string;
   S3_REGION?: string;
   S3_BUCKET?: string;
@@ -149,6 +165,17 @@ const RawEnvSchema = z.object({
   STORAGE_FS_DIR: z.string().optional(),
   STORAGE_QUOTA_BYTES: positiveInt.optional(),
   UPLOAD_MAX_BYTES: positiveInt.optional(),
+  MAX_BODY_SIZE: z
+    .string()
+    .transform((value, ctx) => {
+      const bytes = parseByteSize(value);
+      if (bytes === null) {
+        ctx.addIssue({ code: "custom", message: "must be a size such as 25MB, 30MiB or 26214400" });
+        return z.NEVER;
+      }
+      return bytes;
+    })
+    .optional(),
   S3_ENDPOINT: httpUrl.optional(),
   S3_REGION: z.string().optional(),
   S3_BUCKET: z.string().optional(),
@@ -179,6 +206,59 @@ export function isPlaceholderSecret(secret: string): boolean {
   }
   const lower = secret.toLowerCase();
   return WEAK_SECRET_MARKERS.some((marker) => lower.includes(marker));
+}
+
+/** Room for the multipart framing around the one file of an upload request (boundaries, part headers, file name). */
+export const MULTIPART_FRAMING_BYTES = 64 * 1024;
+
+const SIZE_UNITS: Record<string, number> = {
+  "": 1,
+  b: 1,
+  k: 1000,
+  kb: 1000,
+  m: 1000 ** 2,
+  mb: 1000 ** 2,
+  g: 1000 ** 3,
+  gb: 1000 ** 3,
+  kib: 1024,
+  mib: 1024 ** 2,
+  gib: 1024 ** 3,
+};
+
+/**
+ * A size as Caddy reads `request_body max_size` (go-humanize: KB/MB/GB are powers of 1000, KiB/MiB/GiB of 1024, case
+ * does not matter, a space before the unit is allowed); null when it is not one.
+ */
+export function parseByteSize(value: string): number | null {
+  const match = /^\s*(\d+(?:\.\d+)?)\s*([a-z]*)\s*$/i.exec(value);
+  if (!match) return null;
+  const unit = SIZE_UNITS[(match[2] as string).toLowerCase()];
+  if (unit === undefined) return null;
+  const bytes = Math.floor(Number(match[1]) * unit);
+  return bytes > 0 && Number.isSafeInteger(bytes) ? bytes : null;
+}
+
+/** A secret of one repeated character (`000…0`, the deploy example's S3 and Garage placeholders). */
+function isRepeatedCharacter(secret: string): boolean {
+  return secret.length > 0 && secret.split("").every((ch) => ch === secret[0]);
+}
+
+/**
+ * SMTP_URL with the SMTP_TIMEOUTS_MS parameters appended where the URL does not set them. Only the query string is
+ * touched: the user, password and host part stays byte-identical (no URL round trip that could re-encode it).
+ */
+export function withSmtpTimeouts(url: string): string {
+  const hash = url.indexOf("#");
+  const base = hash === -1 ? url : url.slice(0, hash);
+  const fragment = hash === -1 ? "" : url.slice(hash);
+  const question = base.indexOf("?");
+  const head = question === -1 ? base : base.slice(0, question);
+  const query = question === -1 ? "" : base.slice(question + 1);
+  const present = new URLSearchParams(query);
+  const missing = Object.entries(SMTP_TIMEOUTS_MS).filter(([name]) => !present.has(name));
+  if (missing.length === 0) return url;
+  const added = missing.map(([name, ms]) => `${name}=${ms}`).join("&");
+  return `${head}?${query === "" ? "" : `${query}&`}${added}${fragment}`;
 }
 
 type Issue = { variable: string; message: string };
@@ -213,13 +293,35 @@ function finalize(raw: Partial<RawEnv> & Partial<Env>): Env {
     if (!raw.DATABASE_URL && !raw.PGHOST) {
       issues.push({ variable: "DATABASE_URL", message: "or PGHOST/PGUSER/PGPASSWORD/PGDATABASE is required in production" });
     }
+    if (raw.PGPASSWORD !== undefined && isPlaceholderSecret(raw.PGPASSWORD)) {
+      issues.push({ variable: "PGPASSWORD", message: "is a placeholder value; generate one with `openssl rand -hex 32`" });
+    }
   }
 
-  const storageDriver = raw.STORAGE_DRIVER ?? "off";
+  // SPEC §8, ADR-30: unset means s3 when S3_ENDPOINT is set, otherwise off. A server set up for S3 then either works
+  // or refuses to boot below; it never runs with uploads silently off. An explicit STORAGE_DRIVER always wins.
+  const storageDriver = raw.STORAGE_DRIVER ?? (raw.S3_ENDPOINT ? "s3" : "off");
   if (storageDriver === "s3") {
+    const why =
+      raw.STORAGE_DRIVER === "s3"
+        ? "is required when STORAGE_DRIVER=s3"
+        : "is required when S3_ENDPOINT is set (STORAGE_DRIVER defaults to s3; set STORAGE_DRIVER=off to run without uploads)";
     for (const variable of ["S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const) {
-      if (!raw[variable]) issues.push({ variable, message: "is required when STORAGE_DRIVER=s3" });
+      if (!raw[variable]) issues.push({ variable, message: why });
     }
+    const secret = raw.S3_SECRET_ACCESS_KEY;
+    if (production && secret && (isPlaceholderSecret(secret) || isRepeatedCharacter(secret))) {
+      issues.push({ variable: "S3_SECRET_ACCESS_KEY", message: "is a placeholder value; generate one with `openssl rand -hex 32`" });
+    }
+  }
+
+  // An upload the api accepts must also pass the proxy in front of it (SPEC §8: 20 MiB per file, Caddy 25MB).
+  const uploadMaxBytes = raw.UPLOAD_MAX_BYTES ?? 20 * 1024 ** 2;
+  if (raw.MAX_BODY_SIZE !== undefined && uploadMaxBytes + MULTIPART_FRAMING_BYTES > raw.MAX_BODY_SIZE) {
+    issues.push({
+      variable: "UPLOAD_MAX_BYTES",
+      message: "plus 64 KiB of multipart framing exceeds MAX_BODY_SIZE (the proxy's body limit); lower it or raise MAX_BODY_SIZE",
+    });
   }
 
   if (issues.length > 0) throw new ConfigError(issues);
@@ -242,12 +344,13 @@ function finalize(raw: Partial<RawEnv> & Partial<Env>): Env {
     PUBLIC_API_URL: raw.PUBLIC_API_URL ?? "http://localhost:8080",
     CORS_ORIGINS: raw.CORS_ORIGINS ?? [new URL(publicWebUrl).origin],
     TRUST_PROXY: raw.TRUST_PROXY ?? [],
-    SMTP_URL: raw.SMTP_URL,
+    SMTP_URL: raw.SMTP_URL ? withSmtpTimeouts(raw.SMTP_URL) : raw.SMTP_URL,
     MAIL_FROM: raw.MAIL_FROM ?? "Nomodesk <no-reply@nomodesk.localhost>",
     STORAGE_DRIVER: storageDriver,
     STORAGE_FS_DIR: raw.STORAGE_FS_DIR ?? ".data/attachments",
     STORAGE_QUOTA_BYTES: raw.STORAGE_QUOTA_BYTES ?? 5 * 1024 ** 3,
-    UPLOAD_MAX_BYTES: raw.UPLOAD_MAX_BYTES ?? 20 * 1024 ** 2,
+    UPLOAD_MAX_BYTES: uploadMaxBytes,
+    MAX_BODY_SIZE: raw.MAX_BODY_SIZE,
     S3_ENDPOINT: raw.S3_ENDPOINT,
     S3_REGION: raw.S3_REGION,
     S3_BUCKET: raw.S3_BUCKET,

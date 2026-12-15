@@ -6,6 +6,7 @@
 #   Defaults: $SMOKE_API_URL / $SMOKE_WEB_URL, else http://localhost:8080 and http://localhost:3000.
 #   Tuning:   SMOKE_RETRIES (default 30), SMOKE_DELAY seconds between tries (default 2), SMOKE_TIMEOUT per request (10).
 #   SMOKE_WEB_PATHS="/ /login" checks several web paths (each must be 2xx/3xx).
+#   SMOKE_EXPECT_STORAGE=ok additionally requires "storage":"ok" in the health JSON (deploy/smoke-local.sh sets it).
 #   SMOKE_JSON=grep forces the strict no-node JSON check (used automatically when node is missing).
 set -euo pipefail
 
@@ -27,18 +28,20 @@ fetch() {
   case "$code" in [0-9][0-9][0-9]) printf '%s' "$code" ;; *) printf '000' ;; esac
 }
 
-# health_ok FILE -> 0 when the JSON has status=="ok" and db=="ok".
+# health_ok FILE -> 0 when the JSON has status=="ok" and db=="ok" (and storage==SMOKE_EXPECT_STORAGE when that is set).
 health_ok() {
   if [ "${SMOKE_JSON:-auto}" != grep ] && command -v node >/dev/null 2>&1; then
     # JSON via stdin (not a path argument: Git Bash may hand node.exe an untranslated /tmp path).
     node -e '
       let j; try { j = JSON.parse(require("fs").readFileSync(0, "utf8")); } catch { process.exit(1); }
-      process.exit(j && j.status === "ok" && j.db === "ok" ? 0 : 1);' < "$1"
+      const want = process.env.SMOKE_EXPECT_STORAGE || "";
+      process.exit(j && j.status === "ok" && j.db === "ok" && (!want || j.storage === want) ? 0 : 1);' < "$1"
   else
     # Strict fallback without a JSON parser: whitespace-insensitive exact key/value matches.
     local flat; flat="$(tr -d ' \t\r\n' < "$1")"
     case "$flat" in "{"*"}") ;; *) return 1 ;; esac
-    printf '%s' "$flat" | grep -Eq '[{,]"status":"ok"[,}]' && printf '%s' "$flat" | grep -Eq '[{,]"db":"ok"[,}]'
+    printf '%s' "$flat" | grep -Eq '[{,]"status":"ok"[,}]' && printf '%s' "$flat" | grep -Eq '[{,]"db":"ok"[,}]' \
+      && { [ -z "${SMOKE_EXPECT_STORAGE:-}" ] || printf '%s' "$flat" | grep -Eq "[{,]\"storage\":\"${SMOKE_EXPECT_STORAGE}\"[,}]"; }
   fi
 }
 

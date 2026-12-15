@@ -5,6 +5,10 @@
 # Usage: bash deploy/storage-init.sh          production stack (COMPOSE_PROFILES=storage in deploy/.env)
 #        bash deploy/storage-init.sh --dev    local dev stack (docker/compose.dev.yml, fixed dev key)
 #   STORAGE_CAPACITY (default 10G) is the capacity announced to Garage (data is limited by the disk, not this).
+#   DEPLOY_ENV_FILE (default deploy/.env) and STORAGE_INIT_PROJECT (a compose project name) are used by
+#   deploy/smoke-local.sh to initialise the Garage of its throwaway stack.
+# Run it before the first deploy: with S3_ENDPOINT set the api uses the s3 driver and stays unhealthy until the bucket
+# and key exist.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=deploy/lib.sh
@@ -19,9 +23,15 @@ else
   [ -f "$ENV_FILE" ] || die "$ENV_FILE not found"
   profile_enabled storage || die "add COMPOSE_PROFILES=storage to $ENV_FILE first"
   SC=(docker compose --env-file "$ENV_FILE" -f docker/compose.prod.yml)
+  # deploy/smoke-local.sh initialises the Garage of its own throwaway project.
+  if [ -n "${STORAGE_INIT_PROJECT:-}" ]; then SC+=(-p "$STORAGE_INIT_PROJECT"); fi
   ENDPOINT=http://storage:3900
   BUCKET="$(cfg S3_BUCKET app)"; KEY_ID="$(cfg S3_ACCESS_KEY_ID '')"; SECRET="$(cfg S3_SECRET_ACCESS_KEY '')"
-  [ -n "$(cfg GARAGE_RPC_SECRET '')" ] || die "GARAGE_RPC_SECRET is empty (openssl rand -hex 32)"
+  RPC="$(cfg GARAGE_RPC_SECRET '')"
+  [ -n "$RPC" ] || die "GARAGE_RPC_SECRET is empty (openssl rand -hex 32)"
+  # The all-zero values of deploy/.env.example are placeholders, never production secrets.
+  if [[ "$RPC" =~ ^0+$ ]]; then die "GARAGE_RPC_SECRET is still the placeholder of deploy/.env.example (openssl rand -hex 32)"; fi
+  if [[ "$SECRET" =~ ^0+$ ]]; then die "S3_SECRET_ACCESS_KEY is still the placeholder of deploy/.env.example (openssl rand -hex 32)"; fi
 fi
 [[ "$KEY_ID" =~ ^GK[0-9a-f]{24}$ ]] || die "S3_ACCESS_KEY_ID must be GK + 24 lowercase hex chars (echo \"GK\$(openssl rand -hex 12)\")"
 [[ "$SECRET" =~ ^[0-9a-f]{64}$ ]] || die "S3_SECRET_ACCESS_KEY must be 64 lowercase hex chars (openssl rand -hex 32)"
