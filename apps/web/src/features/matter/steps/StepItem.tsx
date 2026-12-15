@@ -38,6 +38,36 @@ export interface StepItemProps {
   current: boolean;
   /** `position` for chain steps (the number in the circle), `bullet` for standalone steps. */
   marker: "position" | "bullet";
+  /** Chain length of SPEC 4.11 for the accessible text "step N of M" of a chain step; unused for standalone steps. */
+  chainLength?: number;
+}
+
+export interface StepMarkerProps {
+  done: boolean;
+  /** Number shown in the circle; null for a standalone step (a bullet, no wording). */
+  position: number | null;
+  chainLength: number;
+}
+
+/**
+ * The marker of a step: the number in the circle stays the visible text (a check mark when done); a chain step reads
+ * "step N of M" to assistive technology, a standalone step reads nothing.
+ */
+export function StepMarker({ done, position, chainLength }: StepMarkerProps) {
+  const t = useTranslations("steps");
+  if (position === null) {
+    return (
+      <span className="mt-n" aria-hidden="true">
+        {"•"}
+      </span>
+    );
+  }
+  return (
+    <span className="mt-n">
+      <span aria-hidden="true">{done ? "✓" : position}</span>
+      <span className="sr-only">{t("marker", { position, total: chainLength })}</span>
+    </span>
+  );
 }
 
 /** Where focus goes when a step is completed: the next "complete" button, else the previous one. */
@@ -48,7 +78,7 @@ function neighbourComplete(current: HTMLElement): HTMLElement | null {
 }
 
 /** One step of the matter page: marker, title, due date and owner, the "how" note and the controls of an open step. */
-export function StepItem({ step, matterId, owner, ownersUnavailable, today, readOnly, current, marker }: StepItemProps) {
+export function StepItem({ step, matterId, owner, ownersUnavailable, today, readOnly, current, marker, chainLength }: StepItemProps) {
   const t = useTranslations("steps");
   const toast = useToast();
   const announce = useAnnounce();
@@ -69,7 +99,7 @@ export function StepItem({ step, matterId, owner, ownersUnavailable, today, read
       case "date":
         return due.date;
       default:
-        return t("due.noDate");
+        return step.anchorLabel ? t("due.fillAnchor", { label: step.anchorLabel }) : t("due.noDate");
     }
   };
 
@@ -114,9 +144,11 @@ export function StepItem({ step, matterId, owner, ownersUnavailable, today, read
       className={cx("mt-step", done && "mt-done", emphasised && "mt-cur")}
       aria-current={current && !done && marker === "position" ? "step" : undefined}
     >
-      <span className="mt-n" aria-hidden="true">
-        {done ? "✓" : marker === "position" ? step.position : "•"}
-      </span>
+      <StepMarker
+        done={done}
+        position={marker === "position" ? (step.position ?? 0) : null}
+        chainLength={chainLength ?? step.position ?? 0}
+      />
       <div className="mt-stepbody">
         <div className="mt-t">
           {step.isDeadline && !done ? <span className="mt-dl">{t("deadline")} · </span> : null}

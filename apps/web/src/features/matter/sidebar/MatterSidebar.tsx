@@ -6,6 +6,8 @@ import { useTranslations } from "next-intl";
 import { WhoBadge } from "@/components/ui";
 import { ExternalLink } from "../ExternalLink";
 import { LinkIcon } from "../icons";
+import { NamedDates } from "./NamedDates";
+import "./sidebar.css";
 
 export interface MatterSidebarProps {
   page: MatterPageResponse;
@@ -48,6 +50,7 @@ export function MatterSidebar({ page }: MatterSidebarProps) {
           })}
         </ul>
       </section>
+      <NamedDates page={page} />
       <section>
         <h2>{t("time")}</h2>
         <div className="num">{t("billable", { minutes: formatMinutes(time.billableMinutes) })}</div>
