@@ -278,12 +278,12 @@ describe("AC-ADMIN-12: removing a staff user", () => {
     );
     expect(person).toEqual([{ active: false, email: null, auth_user_id: null }]);
     expect(await count("events", "author_person_id = $1", [w.tl.id]), "his entries stay").toBe(eventsBefore);
-    const timeline = await call(w.app, "mt", "GET", `/matters/${(authored[0] as { matter_id: string }).matter_id}/events`);
-    const entries = body<{ events: Array<{ authorPersonId: string; authorName: string }> }>(timeline).events;
-    expect(entries.filter((e) => e.authorPersonId === w.tl.id).map((e) => e.authorName), "his entries still carry his name").toContain(SEEDED_NAMES.tl);
-
     const written = w.app.recordedAudit!.entries;
     expect(written, "one audit row").toHaveLength(1);
     expect(written[0]).toMatchObject({ action: "remove", entityId: w.tl.id });
+
+    const timeline = await call(w.app, "mt", "GET", `/matters/${(authored[0] as { matter_id: string }).matter_id}/events`);
+    const entries = body<{ events: Array<{ authorPersonId: string; authorName: string }> }>(timeline).events;
+    expect(entries.filter((e) => e.authorPersonId === w.tl.id).map((e) => e.authorName), "his entries still carry his name").toContain(SEEDED_NAMES.tl);
   });
 });

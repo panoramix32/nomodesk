@@ -31,6 +31,7 @@ type Mounted = Extract<Awaited<ReturnType<typeof renderRouteW3>>, { found: true 
 async function mount(url: string, client = makeTestQueryClient()): Promise<Mounted> {
   const rendered = await renderRouteW3(url, { client });
   expect(rendered.found, `a page exists at ${url}`).toBe(true);
+  await screen.findByRole("navigation", { name: "Κύρια πλοήγηση" });
   return rendered as Mounted;
 }
 
@@ -65,7 +66,7 @@ async function fill(field: HTMLElement, value: string | RegExp): Promise<void> {
 }
 
 /** The submit button of the form or dialog that holds `field`. */
-async function submitFrom(field: HTMLElement, name: RegExp = /^(Αποθήκευση|Προσθήκη|Δημιουργία)/): Promise<void> {
+async function submitFrom(field: HTMLElement, name: RegExp = /^(Αποθήκευση|Προσθήκη(?! βήματος)|Δημιουργία)/): Promise<void> {
   const container = field.closest<HTMLElement>('[role="dialog"], form');
   expect(container, "the field sits in a form or a dialog").not.toBeNull();
   await userEvent.click(within(container as HTMLElement).getByRole("button", { name }));

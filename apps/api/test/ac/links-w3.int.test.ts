@@ -51,14 +51,14 @@ describe("AC-LINK-3: the order of the links of an entry", () => {
     const wanted = [L3.url, L1.url, L4.url];
     expect(body<EventBody>(patched).links.map((l) => l.url), "the answer").toEqual(wanted);
 
-    const timeline = body<{ events: EventBody[] }>(await call(app, "mt", "GET", `/matters/${matterId}/events`));
-    expect(timeline.events.find((e) => e.id === eventId)?.links.map((l) => l.url), "the next timeline page").toEqual(wanted);
-    expect(await storedLinks(eventId), "the stored positions").toEqual(wanted.map((url, position) => ({ url, position })));
-
     const rows = world.app.recordedAudit!.entries;
     expect(rows, "one audit row").toHaveLength(1);
     expect(rows[0]).toMatchObject({ action: "update", entityId: eventId });
     expect(rows[0]?.meta?.fields, "the row names the field links").toContain("links");
+
+    const timeline = body<{ events: EventBody[] }>(await call(app, "mt", "GET", `/matters/${matterId}/events`));
+    expect(timeline.events.find((e) => e.id === eventId)?.links.map((l) => l.url), "the next timeline page").toEqual(wanted);
+    expect(await storedLinks(eventId), "the stored positions").toEqual(wanted.map((url, position) => ({ url, position })));
 
     const noteOnly = await call(app, "mt", "PATCH", `/events/${eventId}`, { note: "Νέα σημείωση χωρίς αλλαγή συνδέσμων" });
     expect(noteOnly.statusCode).toBe(200);
