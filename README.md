@@ -20,6 +20,7 @@ pnpm dev
 
 `pnpm dev` starts the API on `PORT` (default 8080) and the web app on `WEB_PORT` (default 3000) in one process tree
 and stops both on Ctrl+C or SIGTERM. Check them at <http://localhost:8080/health> and <http://localhost:3000/healthz>.
+On Windows, Ctrl+C of `pnpm dev` may leave a process behind; stop it in Task Manager (a to-do for the user, not fixed in v1).
 Mailpit, the local mail catcher, shows outgoing mail at <http://localhost:8025>.
 
 ## Scripts (repository root)
@@ -40,6 +41,15 @@ Mailpit, the local mail catcher, shows outgoing mail at <http://localhost:8025>.
 | `pnpm format` | Prettier over the source files (`pnpm format:check` only reports) |
 
 The quality gate is `node scripts/gate.mjs quick|full|release` (see `CLAUDE.md`).
+
+## Operations documents
+
+Nomodesk is a demonstration system with fictional data. It is not cleared for real client data.
+
+- [Deploying and operating](docs/deploy.md): server setup, domains, storage, seed, users, updates, logs, backup and restore.
+- [Pre-production checklist](docs/pre-production-checklist.md): the 12 items to close before any real client data.
+- [Data-processing agreement template](docs/dpa-template.md): for the controller and its lawyer to fill in.
+- [Subprocessors](docs/subprocessors.md): the roles to name before real data.
 
 ## Conventions
 
