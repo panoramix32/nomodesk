@@ -1,19 +1,27 @@
-// The events module, read side (SPEC §4.3, §5, §7): `GET /matters/:matterId/events`, the matter timeline newest first
-// with cursor paging (default 50, at most 100). A detail read: one `read` audit row (entity `timeline`, the matter and
-// its client) is written after the query and before the answer; a failed insert fails the request with 500. Every user
-// reads every matter of the practice (SPEC §6.1). Create, edit, delete and links arrive with T-15 in this module.
+// The events module (SPEC §4.3, §4.6, §5, §6.1, §7). Read: `GET /matters/:matterId/events`, the matter timeline newest first
+// with cursor paging (default 50, at most 100); a detail read, so one `read` audit row (entity `timeline`) is written
+// after the query and before the answer. Write: `POST /matters/:matterId/events` (the composer), `PATCH` and
+// `DELETE /events/:eventId`. Every write runs in one transaction with its audit rows (a failing audit insert rolls the
+// write back and answers 500). The rules live in writes.ts and rules.ts. The module is wrapped with fastify-plugin so
+// that `app.eventDeleteHooks` is visible to the modules registered before it (attachments).
 import { PROBLEM_CODES, routes } from "@nomodesk/shared";
 import type { FastifyInstance } from "fastify";
+import fp from "fastify-plugin";
+import { withTransaction } from "../../db/client.js";
 import { auditEntryFor } from "../../lib/audit.js";
 import { problem } from "../../lib/problem.js";
 import { defineRoute } from "../../lib/route.js";
 import { mattersRepo } from "../matters/repo.js";
 import { requireAuth } from "../practice/auth.js";
 import { decodeTimelineCursor } from "./cursor.js";
+import { ensureEventDeleteHooks } from "./hooks.js";
 import { eventsRepo } from "./repo.js";
 import { buildTimelinePage } from "./service.js";
+import { eventsService } from "./writes.js";
 
-export default async function eventsRoutes(app: FastifyInstance): Promise<void> {
+async function eventsRoutes(app: FastifyInstance): Promise<void> {
+  ensureEventDeleteHooks(app);
+
   defineRoute(app, routes.timeline, async (request) => {
     const auth = requireAuth(request);
     const { matterId } = request.params;
@@ -44,4 +52,100 @@ export default async function eventsRoutes(app: FastifyInstance): Promise<void> 
     );
     return page;
   });
+
+  defineRoute(app, routes.eventCreate, async (request) => {
+    const auth = requireAuth(request);
+    const { matterId } = request.params;
+    const body = request.body;
+    return withTransaction(app.db, async (tx) => {
+      const created = await eventsService.createEvent(tx, auth, matterId, body);
+      const { event, matter, nextStep, completedStep } = created;
+      await app.audit.record(
+        tx,
+        auditEntryFor(request, {
+          action: "create",
+          entityType: "event",
+          entityId: event.id,
+          clientId: matter.clientId,
+          matterId: matter.id,
+          meta: { linkCount: event.links.length },
+        }),
+      );
+      if (completedStep) {
+        await app.audit.record(
+          tx,
+          auditEntryFor(request, {
+            action: "complete",
+            entityType: "action",
+            entityId: completedStep.id,
+            clientId: matter.clientId,
+            matterId: matter.id,
+            meta: { fields: ["status", "doneAt", "doneBy"] },
+          }),
+        );
+      }
+      if (nextStep) {
+        await app.audit.record(
+          tx,
+          auditEntryFor(request, {
+            action: "create",
+            entityType: "action",
+            entityId: nextStep.id,
+            clientId: matter.clientId,
+            matterId: matter.id,
+            meta: { fields: ["title", "ownerPersonId", "dueOn", "isDeadline"] },
+          }),
+        );
+      }
+      return { event, nextStep, completedStep };
+    });
+  });
+
+  defineRoute(app, routes.eventUpdate, async (request) => {
+    const auth = requireAuth(request);
+    const { eventId } = request.params;
+    const body = request.body;
+    return withTransaction(app.db, async (tx) => {
+      const { event, matter, fields } = await eventsService.updateEvent(tx, auth, eventId, body);
+      if (fields.length > 0) {
+        await app.audit.record(
+          tx,
+          auditEntryFor(request, {
+            action: "update",
+            entityType: "event",
+            entityId: eventId,
+            clientId: matter.clientId,
+            matterId: matter.id,
+            meta: { fields },
+          }),
+        );
+      }
+      return event;
+    });
+  });
+
+  defineRoute(app, routes.eventDelete, async (request) => {
+    const auth = requireAuth(request);
+    const { eventId } = request.params;
+    await withTransaction(app.db, (tx) =>
+      eventsService.deleteEvent(tx, auth, eventId, {
+        // The audit row first, then the hooks (objects of the attachments): a failing audit leaves no object removed.
+        beforeDelete: async (hookTx, id, context) => {
+          await app.audit.record(
+            hookTx,
+            auditEntryFor(request, {
+              action: "delete",
+              entityType: "event",
+              entityId: id,
+              clientId: context.clientId,
+              matterId: context.matterId,
+            }),
+          );
+          await app.eventDeleteHooks.run(hookTx, id);
+        },
+      }),
+    );
+  });
 }
+
+export default fp(eventsRoutes, { name: "nomodesk-events", fastify: "5.x" });
