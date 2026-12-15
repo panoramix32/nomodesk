@@ -13,7 +13,14 @@ import { useProblemText } from "@/features/new-client/useProblemText";
 import { refreshFinance, useDeleteInvoice } from "./queries";
 import styles from "./finance.module.css";
 
-export function DeleteInvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
+export interface DeleteInvoiceDialogProps {
+  invoice: Invoice;
+  onClose: () => void;
+  /** Called after the invoice is gone (also when it was gone already). Its row, and so the control that opened the dialog, no longer exist: the caller places the focus. */
+  onDeleted: () => void;
+}
+
+export function DeleteInvoiceDialog({ invoice, onClose, onDeleted }: DeleteInvoiceDialogProps) {
   const t = useTranslations("finance");
   const problems = useProblemText();
   const toast = useToast();
@@ -22,25 +29,27 @@ export function DeleteInvoiceDialog({ invoice, onClose }: { invoice: Invoice; on
   const sending = useRef(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  function confirm() {
+  // mutateAsync, not mutate with callbacks: the refresh after the delete removes the row and with it this dialog, and the
+  // callbacks of mutate are not called once the component that passed them is gone. The promise settles in any case.
+  async function confirm() {
     if (sending.current) return;
     sending.current = true;
     setFailure(null);
-    remove.mutate(invoice.id, {
-      onSuccess: () => {
-        toast.show(t("delete.invoiceDone", { number: invoice.externalNumber }));
+    try {
+      await remove.mutateAsync(invoice.id);
+      toast.show(t("delete.invoiceDone", { number: invoice.externalNumber }));
+      onClose();
+      onDeleted();
+    } catch (error) {
+      sending.current = false;
+      if (isApiError(error) && error.status === 404) {
+        void refreshFinance(queryClient);
         onClose();
-      },
-      onError: (error) => {
-        sending.current = false;
-        if (isApiError(error) && error.status === 404) {
-          void refreshFinance(queryClient);
-          onClose();
-          return;
-        }
-        setFailure((isApiError(error) ? problems.ofCode(error.code) : null) ?? t("failure.generic"));
-      },
-    });
+        onDeleted();
+        return;
+      }
+      setFailure((isApiError(error) ? problems.ofCode(error.code) : null) ?? t("failure.generic"));
+    }
   }
 
   return (
@@ -61,7 +70,7 @@ export function DeleteInvoiceDialog({ invoice, onClose }: { invoice: Invoice; on
         <Button size="sm" onClick={onClose}>
           {t("delete.cancel")}
         </Button>
-        <Button variant="primary" size="sm" disabled={remove.isPending} onClick={confirm}>
+        <Button variant="primary" size="sm" disabled={remove.isPending} onClick={() => void confirm()}>
           {failure ? t("failure.retry") : t("delete.confirm")}
         </Button>
       </div>

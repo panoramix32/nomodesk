@@ -42,12 +42,16 @@ export function PaymentDialog({ invoice, isAdmin, onClose }: PaymentDialogProps)
           open: formatMoney(open),
         })}
       </p>
-      {open > 0 ? <PaymentForm invoice={invoice} open={open} onClose={onClose} /> : <p className={styles.settled}>{t("payment.settled")}</p>}
+      <PaymentForm invoice={invoice} open={open} onClose={onClose} />
       {isAdmin ? <PaymentList invoice={invoice} /> : null}
     </Dialog>
   );
 }
 
+/**
+ * The form stays mounted when a receipt settles the invoice (the open balance drops to zero), so the outcome of a write
+ * that got no answer survives the refresh that follows it.
+ */
 function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: number; onClose: () => void }) {
   const t = useTranslations("finance");
   const fieldText = useFieldText();
@@ -101,11 +105,32 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
     );
   }
 
-  const shown = write.state;
   const receiptText = (): { amount: string; date: string } => {
     const parsed = parseAmount(amount);
     return { amount: parsed.ok ? formatMoney(parsed.cents) : amount.trim(), date: dateIso ? formatDate(dateIso) : "" };
   };
+
+  const failure = (
+    <WriteFailure
+      state={write.state}
+      found={t("failure.paymentFound", receiptText())}
+      absent={t("failure.paymentAbsent", receiptText())}
+      onRetry={submit}
+      onRecheck={() => void write.recheck()}
+      onDismiss={write.dismiss}
+      onClose={onClose}
+    />
+  );
+  const parsedAmount = parseAmount(amount);
+
+  if (open <= 0) {
+    return (
+      <>
+        <p className={styles.settled}>{t("payment.settled")}</p>
+        {failure}
+      </>
+    );
+  }
 
   return (
     <form
@@ -117,7 +142,14 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
       }}
     >
       <div className={styles.formFields}>
-        <Field label={t("payment.amount")} required error={errors.amount} hint={t("payment.amountHint", { open: formatMoney(open) })}>
+        <Field label={t("payment.amount")} required error={errors.amount} 
+          hint={
+            <>
+              {parsedAmount.ok ? <span className={styles.echo}>{t("form.parsed", { amount: formatMoney(parsedAmount.cents) })}</span> : null}
+              <span className={styles.echo}>{t("payment.amountHint", { open: formatMoney(open) })}</span>
+            </>
+          }
+        >
           <TextInput
             ref={amountRef}
             value={amount}
@@ -141,15 +173,7 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
           />
         </Field>
       </div>
-      <WriteFailure
-        state={shown}
-        found={t("failure.paymentFound", receiptText())}
-        absent={t("failure.paymentAbsent", receiptText())}
-        onRetry={submit}
-        onRecheck={() => void write.recheck()}
-        onDismiss={write.dismiss}
-        onClose={onClose}
-      />
+      {failure}
       <div className={styles.dialogFoot}>
         <Button size="sm" onClick={onClose}>
           {t("payment.cancel")}

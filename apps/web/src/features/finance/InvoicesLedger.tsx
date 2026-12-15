@@ -3,7 +3,7 @@
 // recorded from a row; deleting an invoice is offered to administrators only.
 import { formatDate, formatDateShort, formatMoney, type Invoice } from "@nomodesk/shared";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Ledger } from "@/components/ui";
 import { DeleteInvoiceDialog } from "./DeleteInvoiceDialog";
 import { PaymentDialog } from "./PaymentDialog";
@@ -20,12 +20,22 @@ export function InvoicesLedger({ invoices, year, isAdmin }: InvoicesLedgerProps)
   const t = useTranslations("finance");
   const [paying, setPaying] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusAfterDelete = useRef(false);
+  // The row that held the delete button is gone. The focus is placed after the render that closes the dialog (which
+  // makes the page interactive again), on the heading of the table.
+  useEffect(() => {
+    if (deleting === null && focusAfterDelete.current) {
+      focusAfterDelete.current = false;
+      heading.current?.focus();
+    }
+  }, [deleting]);
   // The dialogs read the invoice from the list, so a refetch shows the new balance and a delete closes them.
   const payingInvoice = invoices.find((invoice) => invoice.id === paying);
   const deletingInvoice = invoices.find((invoice) => invoice.id === deleting);
   return (
     <section aria-labelledby="fin-invoices">
-      <h2 id="fin-invoices" className={styles.sectionTitle}>
+      <h2 id="fin-invoices" ref={heading} tabIndex={-1} className={styles.sectionTitle}>
         {t("invoices.heading")}
       </h2>
       <Ledger
@@ -96,7 +106,13 @@ export function InvoicesLedger({ invoices, year, isAdmin }: InvoicesLedgerProps)
         )}
       </Ledger>
       {payingInvoice ? <PaymentDialog invoice={payingInvoice} isAdmin={isAdmin} onClose={() => setPaying(null)} /> : null}
-      {deletingInvoice ? <DeleteInvoiceDialog invoice={deletingInvoice} onClose={() => setDeleting(null)} /> : null}
+      {deletingInvoice ? <DeleteInvoiceDialog
+          invoice={deletingInvoice}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => {
+            focusAfterDelete.current = true;
+          }}
+        /> : null}
     </section>
   );
 }

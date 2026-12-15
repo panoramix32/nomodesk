@@ -115,6 +115,16 @@ export function RecordInvoiceForm({ id, onClose, invoker }: RecordInvoiceFormPro
         submit();
       }}
     >
+      {clients.isError ? (
+        <div className={styles.failure} role="alert">
+          <p>{t("form.clientsFailed")}</p>
+          <div className={styles.failureActions}>
+            <Button variant="primary" size="sm" disabled={clients.isFetching} onClick={() => void clients.refetch()}>
+              {t("failure.retry")}
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <div className={styles.formFields}>
         <Field label={t("form.client")} required error={errors.client}>
           <Select
@@ -160,7 +170,19 @@ export function RecordInvoiceForm({ id, onClose, invoker }: RecordInvoiceFormPro
           label={t("form.net")}
           required
           error={errors.net}
-          hint={gross !== null ? t("form.gross", { rate: String(DEFAULT_VAT_PERCENT), amount: formatMoney(gross) }) : t("form.netHint")}
+          hint={
+            parsedNet.ok ? (
+              <>
+                {/* What the text was read as, so a misread separator (1.500 is 1.500,00 euros) is caught before saving. */}
+                <span className={styles.echo}>{t("form.parsed", { amount: formatMoney(parsedNet.cents) })}</span>
+                {gross !== null ? (
+                  <span className={styles.echo}>{t("form.gross", { rate: String(DEFAULT_VAT_PERCENT), amount: formatMoney(gross) })}</span>
+                ) : null}
+              </>
+            ) : (
+              t("form.netHint")
+            )
+          }
         >
           <TextInput
             ref={netRef}

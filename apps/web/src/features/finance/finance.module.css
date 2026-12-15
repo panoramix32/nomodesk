@@ -214,3 +214,8 @@
   gap: 6px 10px;
   font-size: 14px;
 }
+
+/* The line under a money field that says how the typed text was read. */
+.echo {
+  display: block;
+}

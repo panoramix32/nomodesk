@@ -148,6 +148,63 @@ describe("recording an invoice", () => {
   });
 });
 
+const describedText = (field: HTMLElement): string =>
+  (field.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
+
+describe("the amount as it was read", () => {
+  it.each([
+    ["1.500", "Διαβάζεται ως 1.500,00 €"],
+    ["1,50", "Διαβάζεται ως 1,50 €"],
+    ["1.200,00", "Διαβάζεται ως 1.200,00 €"],
+  ])("says that the net %j is read as the amount it is, tied to the field", async (typed, echo) => {
+    await open();
+    const form = await fillInvoice("Α-0600", typed);
+    expect(describedText(form.netField)).toContain(echo);
+    expect(describedText(form.netField)).toContain("Με ΦΠΑ 24 %");
+  });
+
+  it("shows no reading while the net text does not parse and shows it again when it does", async () => {
+    await open();
+    const form = await fillInvoice("Α-0601", "abc");
+    expect(describedText(form.netField)).not.toContain("Διαβάζεται");
+    await userEvent.clear(form.netField);
+    await userEvent.type(form.netField, "12,5");
+    expect(describedText(form.netField)).toContain("Διαβάζεται ως 12,50 €");
+  });
+
+  it("says how the receipt amount is read", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: "Καταγραφή είσπραξης: Α-0407" }));
+    const amount = await screen.findByRole("textbox", { name: /^Ποσό/ });
+    expect(describedText(amount)).toContain("Διαβάζεται ως 992,00 €");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "1.500");
+    expect(describedText(amount)).toContain("Διαβάζεται ως 1.500,00 €");
+    await userEvent.clear(amount);
+    await userEvent.type(amount, "1,50");
+    expect(describedText(amount)).toContain("Διαβάζεται ως 1,50 €");
+  });
+});
+
+describe("the list of clients in the form", () => {
+  it("says so with a retry when the list does not load, and fills the select after the retry", async () => {
+    installOfficeApi();
+    server.use(http.get(`${API}/clients`, () => problem(500, "internal"), { once: true }));
+    renderWithProviders(createElement(FinanceScreen));
+    await screen.findByRole("table", { name: "Καταγεγραμμένα τιμολόγια" });
+    await userEvent.click(screen.getByRole("button", { name: "Καταγραφή τιμολογίου" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Η λίστα των πελατών δεν φορτώθηκε.");
+    await userEvent.click(within(alert).getByRole("button", { name: "Δοκιμάστε ξανά" }));
+    const client = await screen.findByRole("combobox", { name: /^Πελάτης/ });
+    await waitFor(() => expect(within(client).getByRole("option", { name: /Ραφαηλίδης/ })).toBeInTheDocument());
+    expect(screen.queryByText("Η λίστα των πελατών δεν φορτώθηκε.")).toBeNull();
+  });
+});
+
 describe("recording a receipt", () => {
   const openReceipt = async (number: string) => {
     const button = screen.getByRole("button", { name: `Καταγραφή είσπραξης: ${number}` });
@@ -179,7 +236,12 @@ describe("recording a receipt", () => {
     server.use(http.post(`${API}/invoices/${invoice.id}/payments`, () => HttpResponse.error(), { once: true }));
     await userEvent.click(within(dialog).getByRole("button", { name: /^Καταγραφή/ }));
 
-    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("έχει ήδη καταγραφεί"));
+    await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("Βρέθηκε είσπραξη 992,00 €"));
+    // The re-read refreshed the list: the invoice is settled now, which used to take the form and its alert with it.
+    await waitFor(() => expect(within(screen.getByRole("table", { name: "Καταγεγραμμένα τιμολόγια" }) ?? document.body).getAllByText("Εξοφλήθηκε").length).toBeGreaterThan(0));
+    await waitFor(() => expect(within(dialog).getByText("Το τιμολόγιο είναι εξοφλημένο.")).toBeVisible());
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("Βρέθηκε είσπραξη 992,00 €");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent("συνάδελφος");
     expect(api.count("POST", `/invoices/${invoice.id}/payments`)).toBe(1);
     expect(within(dialog).queryByRole("button", { name: "Δοκιμάστε ξανά" })).toBeNull();
   });
@@ -200,6 +262,29 @@ describe("administrator controls", () => {
     expect(api.invoices().some((invoice) => invoice.externalNumber === "Α-0407")).toBe(true);
     await userEvent.click(within(dialog).getByRole("button", { name: "Άκυρο" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("deletes after confirming: the toast appears although the row and the dialog are gone, and the focus goes to the table heading", async () => {
+    const api = await open();
+    let deleted = false;
+    server.use(
+      http.delete(`${API}/invoices/:invoiceId`, () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.get(`${API}/invoices`, () =>
+        HttpResponse.json({ invoices: api.invoices().filter((invoice) => !(deleted && invoice.externalNumber === "Α-0407")) }),
+      ),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Διαγραφή: Α-0407" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Διαγραφή" }));
+
+    expect(await screen.findByText("Το τιμολόγιο Α-0407 διαγράφηκε.")).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByRole("button", { name: "Καταγραφή είσπραξης: Α-0407" })).toBeNull();
+    const heading = screen.getByRole("heading", { name: "Καταγεγραμμένα τιμολόγια" });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
   it("does not render any delete control for a person who is not an administrator", async () => {
