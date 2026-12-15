@@ -20,9 +20,9 @@
     },
     "locked": true,
     "directionCheck": {
-      "wave": 0,
-      "at": "2026-12-15T04:34:30.059Z",
-      "confirmedBy": "Ναι (15 Dec 2026 06:34, in answer to: 'Επιβεβαιώνεις την κατεύθυνση του σχεδίου όπως τη βλέπεις στις χτισμένες οθόνες, και θέλεις τις πέντε διορθώσεις στην αρχή του κύματος 2;' after being sent the built-vs-prototype page)"
+      "wave": 2,
+      "at": "2026-12-15T12:18:38.988Z",
+      "confirmedBy": "Προχώρησε με τις συστάσεις σου (15 Dec 2026 14:18, in answer to: «Επιβεβαιώνεις την κατεύθυνση σχεδίου του κύματος 2 όπως τη βλέπεις στη σελίδα σύγκρισης, με τις πέντε διορθώσεις να ενσωματώνονται πριν κλείσει το κύμα;» — orchestrator's recommendation was to confirm)"
     }
   },
   "ci": {
@@ -44,7 +44,9 @@
   "build": {
     "maxParallel": 3,
     "wave": 2,
-    "allowedTestEdits": [],
+    "allowedTestEdits": [
+      "e2e/tests/wave2-screens.spec.ts"
+    ],
     "waves": {
       "0": {
         "status": "committed",
@@ -821,7 +823,8 @@
       }
     },
     "worktreeCleanup": [],
-    "tasks": {}
+    "tasks": {},
+    "approvedTestEditsBy": "Προχώρησε με τις συστάσεις σου (15 Dec 2026 14:18, in answer to: «Εγκρίνεις να αυστηροποιηθεί το τεστ του ονόματος γραφείου στο κινητό, ώστε να ελέγχει ότι το όνομα φαίνεται πραγματικά;» — AC-NAV-4 only, assert visible width)"
   },
   "change": null,
   "closedChanges": [],
@@ -852,5 +855,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T11:32:04.300Z"
+  "updatedAt": "2026-12-15T12:18:44.167Z"
 }
