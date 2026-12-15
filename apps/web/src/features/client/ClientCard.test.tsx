@@ -1,6 +1,8 @@
 import { screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
+import { createTranslator } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
+import { messages } from "@/i18n/messages";
 import { ClientActions } from "./ClientActions";
 import { ClientCard } from "./ClientCard";
 import { ClientDangerZone } from "./ClientDangerZone";
@@ -52,5 +54,35 @@ describe("ClientCard", () => {
     expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("link")).toHaveAttribute("href", "/register");
+  });
+
+  it("renders the empty action inside the empty state of a client without an active matter, and nothing without one", async () => {
+    installDemoApi();
+    const card = clientCardResponse("c1");
+    server.use(http.get(`${API}/clients/:clientId`, () => HttpResponse.json({ ...card, activeMatters: [], lastEvent: null, nextStep: null })));
+    const first = renderWithProviders(<ClientCard clientId={ids.client("c1")} emptyAction={<a href="/somewhere">slot-empty</a>} />);
+    const link = await screen.findByRole("link", { name: "slot-empty" });
+    expect(link.closest(".emptybox")).not.toBeNull();
+    first.unmount();
+
+    renderWithProviders(<ClientCard clientId={ids.client("c1")} />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByRole("link", { name: "slot-empty" })).toBeNull();
+  });
+
+  it("writes each lead from the card's own answer and marks only a chain step with its place in the chain", async () => {
+    installDemoApi();
+    const card = clientCardResponse("c1");
+    const first = card.activeMatters[0]!;
+    const withChain = { ...first, nextStep: { ...first.nextStep!, chainPosition: 2, chainLength: 5 } };
+    const withoutChain = { ...first, id: ids.matter("zz"), code: "X-1", nextStep: { ...first.nextStep!, chainPosition: null, chainLength: null } };
+    server.use(http.get(`${API}/clients/:clientId`, () => HttpResponse.json({ ...card, activeMatters: [withChain, withoutChain] })));
+    renderWithProviders(<ClientCard clientId={ids.client("c1")} />);
+    await screen.findByRole("heading", { level: 1 });
+    const folders = screen.getAllByRole("link").filter((link) => link.classList.contains("folder") || /folder/.test(link.className));
+    expect(folders).toHaveLength(2);
+    expect(folders[0]).toHaveTextContent(first.leadName);
+    expect(folders[0]).toHaveTextContent(createTranslator({ locale: "el", messages, namespace: "client.folder" })("chainStep", { position: 2, length: 5 }));
+    expect(folders[1]!.textContent).not.toContain("(");
   });
 });

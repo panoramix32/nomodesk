@@ -32,14 +32,43 @@ function useMarkReadySeen(firstLogin: boolean | undefined) {
   }, [firstLogin, mutate]);
 }
 
+/** How many names each of the first two panels lists; the rest is counted in one "and N more" line (SPEC §4.11). */
+const CATEGORIES_SHOWN = 7;
+const TEMPLATES_SHOWN = 6;
+
+function NameList({ names, shown, item }: { names: string[]; shown: number; item?: (name: string) => string }) {
+  const t = useTranslations("auth.ready");
+  const rest = names.length - shown;
+  return (
+    <ul className="ready-list">
+      {names.slice(0, shown).map((name) => (
+        <li key={name}>{item ? item(name) : name}</li>
+      ))}
+      {rest > 0 ? <li className="muted">{t("more", { count: rest })}</li> : null}
+    </ul>
+  );
+}
+
 function Counts({ summary }: { summary: PracticeSummaryResponse }) {
   const t = useTranslations("auth.ready");
-  const { categories, templates, matters, clients } = summary.counts;
+  const { categories, templates, matters, clients, activeMatters, archivedMatters } = summary.counts;
   return (
     <ul className="ready-cols" aria-label={t("countsLabel")}>
-      <li className="ready-panel">{t.rich("categories", { count: categories, big })}</li>
-      <li className="ready-panel">{t.rich("templates", { count: templates, big })}</li>
-      <li className="ready-panel">{t.rich("matters", { matters, clients, big })}</li>
+      <li className="ready-panel">
+        {t.rich("categories", { count: categories, big })}
+        <NameList names={summary.categoryNames} shown={CATEGORIES_SHOWN} item={(name) => t("categoryItem", { name })} />
+      </li>
+      <li className="ready-panel">
+        {t.rich("templates", { count: templates, big })}
+        <NameList names={summary.templateNames} shown={TEMPLATES_SHOWN} />
+      </li>
+      <li className="ready-panel">
+        {t.rich("matters", { matters, clients, big })}
+        <ul className="ready-list">
+          <li>{t("active", { count: activeMatters })}</li>
+          <li>{t("archived", { count: archivedMatters })}</li>
+        </ul>
+      </li>
     </ul>
   );
 }

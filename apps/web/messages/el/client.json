@@ -33,7 +33,8 @@
   "folder": {
     "lead": "Υπεύθ. {name}",
     "next": "Επόμενο βήμα",
-    "noNext": "Χωρίς ανοιχτό βήμα"
+    "noNext": "Χωρίς ανοιχτό βήμα",
+    "chainStep": "(βήμα {position} από {length})"
   },
   "archive": {
     "title": "Αρχείο",

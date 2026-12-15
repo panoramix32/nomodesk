@@ -48,6 +48,9 @@
     align-items: baseline;
     gap: 8px;
     white-space: nowrap;
+    /* A long office name is cut inside the mark; the mark never pushes the header wider or taller. */
+    min-width: 0;
+    max-width: 340px;
   }
   .mark:hover {
     color: var(--color-ink);
@@ -56,6 +59,12 @@
     font-family: var(--font-sans);
     font-size: 12px;
     color: var(--color-ink-3);
+  }
+  .mark-office {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .topnav {
     display: flex;
@@ -130,8 +139,11 @@
       padding: 8px 14px;
       gap: 8px 12px;
     }
-    .mark small {
-      display: none;
+    /* The name stays beside the mark on a narrow screen: the mark takes what the menu button and the account part leave
+       (basis 0, so it never wraps the row) and is no wider than its own text. */
+    .mark {
+      flex: 1 1 0;
+      max-width: max-content;
     }
     .menu-btn {
       display: inline-flex;

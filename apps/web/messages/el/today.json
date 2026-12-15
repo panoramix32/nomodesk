@@ -35,7 +35,7 @@
     "complete": "Ολοκληρώθηκε: {title}",
     "quickLabel": "Καταγραφή {minutes} λεπτών: {title}",
     "quickShort": "+{minutes}′",
-    "chainStep": "βήμα {position}",
+    "chainStep": "βήμα {position} από {length}",
     "overdueSince": "εκπρόθεσμο από {date}",
     "dueToday": "σήμερα",
     "dueTomorrow": "αύριο",

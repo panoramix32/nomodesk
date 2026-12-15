@@ -1,17 +1,19 @@
 "use client";
 // The matter page reads: the page itself, its timeline (cursor pages), the business date (from GET /today, never from the
-// browser clock) and, only when a step owner is not among the matter's people, the people directory.
+// browser clock) and, only when a step owner is not among the matter's people, the people directory (lib/people.ts).
 import type { MatterPageResponse, Person, TimelineEvent, TimelineResponse } from "@nomodesk/shared";
 import {
   useInfiniteQuery,
   useQuery,
+  useQueryClient,
   type InfiniteData,
   type UseInfiniteQueryResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { useToday } from "@/features/today/queries";
+import { usePeopleList } from "@/lib/people";
+import { todayQueryKey, useToday } from "@/features/today/queries";
 
 export const matterQueryKey = (matterId: string) => ["matter", matterId] as const;
 export const timelineQueryKey = (matterId: string) => ["timeline", matterId] as const;
@@ -53,39 +55,53 @@ export function flattenTimeline(data: TimelinePages | undefined): TimelineEvent[
 export interface BusinessDate {
   /** The civil date the API answered with; undefined while it is unknown. */
   date: string | undefined;
-  /** The request failed and there is no earlier answer to fall back on. */
+  /**
+   * There is no date to use: the request failed, or it has been pending for BUSINESS_DATE_WAIT_MS. The page then writes
+   * plain dates and shows the notice. False again as soon as the date arrives.
+   */
   failed: boolean;
   retrying: boolean;
   retry: () => void;
 }
 
-/** The business date comes from GET /today (the matter page carries none). No fallback to the browser clock. */
+/** How long the matter page waits for the business date before it paints plain dates (ADR-25). */
+export const BUSINESS_DATE_WAIT_MS = 3000;
+
+/**
+ * The business date comes from GET /today (the matter page carries none). No fallback to the browser clock. The wait is
+ * bounded: after BUSINESS_DATE_WAIT_MS without an answer the date counts as failed; a retry starts a new bound, and a
+ * date that arrives later replaces the plain dates and removes the notice.
+ */
 export function useBusinessDate(): BusinessDate {
   const query = useToday("office");
+  const queryClient = useQueryClient();
+  const hasDate = query.data !== undefined;
+  // The attempt (first load = 0, each retry +1) and the attempt whose bound ran out; derived, so nothing is reset by hand.
+  const [attempt, setAttempt] = useState(0);
+  const [expiredAttempt, setExpiredAttempt] = useState<number | null>(null);
+  useEffect(() => {
+    if (hasDate) return undefined;
+    const timer = setTimeout(() => setExpiredAttempt(attempt), BUSINESS_DATE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [hasDate, attempt]);
+  const expired = !hasDate && expiredAttempt === attempt;
   return {
     date: query.data?.date,
-    failed: query.isError && !query.data,
-    retrying: query.isFetching,
-    retry: () => void query.refetch(),
+    failed: !hasDate && (query.isError || expired),
+    // A retry in flight disables the button; once its own bound has run out it can be pressed again.
+    retrying: attempt > 0 && query.isFetching && !expired,
+    retry: () => {
+      setAttempt((current) => current + 1);
+      // A request that never answers is still "in flight" for React Query, and a refetch would return that same promise:
+      // cancel it first so the retry sends a new request.
+      void queryClient.cancelQueries({ queryKey: todayQueryKey("office") }).then(() => query.refetch());
+    },
   };
 }
 
-/**
- * Same key and same queryFn as the client card's name lookup (features/client/queries.ts): the cache holds the RAW answer
- * of GET /people ({ people: [...] }) and each reader selects what it needs. Both files pin the key and the shape in their
- * tests; change them together.
- */
-export const PEOPLE_LIST_KEY = ["people", "list"] as const;
-
 /** The people directory, fetched only when `needed` (a step owner is not listed on the matter). */
 export function usePeopleDirectory(needed: boolean): UseQueryResult<Person[]> {
-  return useQuery({
-    queryKey: PEOPLE_LIST_KEY,
-    queryFn: () => api.request("peopleList"),
-    select: (response) => response.people,
-    enabled: needed,
-    staleTime: 60_000,
-  });
+  return usePeopleList({ enabled: needed });
 }
 
 /** Owner names and initials by person id: the matter's own people first, the directory for anyone else. */

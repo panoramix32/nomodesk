@@ -161,6 +161,23 @@
   color: var(--color-ink);
   margin-bottom: 6px;
 }
+/* The names under a count (the prototype's `.ready ul`): reading type again after the panel's small label type. */
+.ready-list {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--color-ink);
+}
+.ready-list li {
+  padding: 2px 0;
+}
+.ready-list .muted {
+  color: var(--color-ink-3);
+}
 .ready-cta {
   display: flex;
   gap: 14px;

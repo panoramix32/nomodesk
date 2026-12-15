@@ -2,60 +2,69 @@
 import { formatDateLong, type RegisterGroup, type RegisterResponse } from "@nomodesk/shared";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { EmptyState, QueryBoundary, ToggleGroup } from "@/components/ui";
-import { BusinessDateNotice } from "./BusinessDateNotice";
 import { MatterLine } from "./MatterLine";
 import { RegisterIndex } from "./RegisterIndex";
-import { useBusinessDate, useOfficeToday, useRegister } from "./queries";
+import { useRegister } from "./queries";
 import styles from "./register.module.css";
 
 type GroupBy = "client" | "category";
 
-/** The matter register: the active matters of the office, by client or by legal category, with the taxonomy index. */
-export function RegisterScreen() {
+export interface RegisterScreenProps {
+  /** Buttons beside the grouping toggle (the new-client and new-matter buttons come from their own cards). */
+  actions?: ReactNode;
+  /** The action inside the empty state, for an office or a category without an active matter. */
+  emptyAction?: ReactNode;
+}
+
+/**
+ * The matter register: the active matters of the office, by client or by legal category, with the taxonomy index. It is
+ * drawn from the one answer of GET /register, in the order the API gave: the business date and the due counts are in it.
+ */
+export function RegisterScreen({ actions, emptyAction }: RegisterScreenProps = {}) {
   const t = useTranslations("register");
   const [groupBy, setGroupBy] = useState<GroupBy>("client");
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const query = useRegister(groupBy, categoryId);
-  const today = useBusinessDate();
-  const office = useOfficeToday();
 
   return (
     <>
       <div className="ph">
         <div>
-          {/* The line keeps its height while the business date is unknown, so nothing below it jumps. */}
+          {/* The line keeps its height until the answer arrives, so nothing below it jumps. */}
           <div className={`kicker ${styles.kicker}`}>
-            {office.data ? (
+            {query.data ? (
               <>
-                {formatDateLong(office.data.date)}
+                {formatDateLong(query.data.businessDate)}
                 {" · "}
                 <Link href="/today">
-                  {t("kicker.steps", { today: office.data.today.length, late: office.data.overdue.length })}
+                  {t("kicker.steps", { today: query.data.dueCounts.today, late: query.data.dueCounts.overdue })}
                 </Link>
               </>
             ) : null}
           </div>
           <h1>{t("title")}</h1>
         </div>
-        <ToggleGroup<GroupBy>
-          label={t("groupBy.label")}
-          value={groupBy}
-          onChange={setGroupBy}
-          options={[
-            { value: "client", label: t("groupBy.client") },
-            { value: "category", label: t("groupBy.category") },
-          ]}
-        />
+        <div className={styles.tools}>
+          <ToggleGroup<GroupBy>
+            label={t("groupBy.label")}
+            value={groupBy}
+            onChange={setGroupBy}
+            options={[
+              { value: "client", label: t("groupBy.client") },
+              { value: "category", label: t("groupBy.category") },
+            ]}
+          />
+          {actions}
+        </div>
       </div>
-      <BusinessDateNotice />
       <QueryBoundary query={query}>
         {(data) => (
           <div className={styles.reg}>
             <RegisterIndex index={data.categoryIndex} total={data.totalActive} value={categoryId} onChange={setCategoryId} />
             <div>
-              <RegisterBody data={data} today={today} filtered={categoryId !== null} />
+              <RegisterBody data={data} filtered={categoryId !== null} emptyAction={emptyAction} />
             </div>
           </div>
         )}
@@ -64,15 +73,21 @@ export function RegisterScreen() {
   );
 }
 
-function RegisterBody({ data, today, filtered }: { data: RegisterResponse; today: string | undefined; filtered: boolean }) {
+interface RegisterBodyProps {
+  data: RegisterResponse;
+  filtered: boolean;
+  emptyAction: ReactNode;
+}
+
+function RegisterBody({ data, filtered, emptyAction }: RegisterBodyProps) {
   const t = useTranslations("register");
   const byClient = data.groupBy === "client";
   return (
     <>
       {data.groups.length === 0 ? (
-        <EmptyState>{filtered ? t("empty.category") : t("empty.all")}</EmptyState>
+        <EmptyState action={emptyAction}>{filtered ? t("empty.category") : t("empty.all")}</EmptyState>
       ) : (
-        data.groups.map((group) => <GroupBlock key={group.id} group={group} byClient={byClient} today={today} />)
+        data.groups.map((group) => <GroupBlock key={group.id} group={group} byClient={byClient} today={data.businessDate} />)
       )}
       {byClient && !filtered && data.clientsWithoutActiveMatter.length > 0 ? (
         <p className={styles.closing}>
@@ -89,7 +104,7 @@ function RegisterBody({ data, today, filtered }: { data: RegisterResponse; today
   );
 }
 
-function GroupBlock({ group, byClient, today }: { group: RegisterGroup; byClient: boolean; today: string | undefined }) {
+function GroupBlock({ group, byClient, today }: { group: RegisterGroup; byClient: boolean; today: string }) {
   const t = useTranslations("register");
   return (
     <section className={styles.cblock}>
