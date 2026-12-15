@@ -27,9 +27,6 @@ import { attachmentsRepo, type AttachmentRow } from "./repo.js";
 import { attachmentKey } from "./storage/keys.js";
 import { toStorageError, type ObjectStore, type StorageError } from "./storage/types.js";
 
-/** The entry moved to another matter between the pre-check and the transaction (the key would name the old one). */
-export const UPLOAD_CONFLICT = "upload.conflict";
-
 /** Runs once the transaction has committed. */
 export type AfterCommit = () => Promise<void>;
 
@@ -125,7 +122,7 @@ export async function storeUpload(deps: UploadDeps, auth: AuthContext, eventId: 
       await eventsRepo.lockMatterShared(tx, auth.practiceId, event.matterId);
       const matter = await mattersRepo.assertActive(tx, auth.practiceId, event.matterId);
       // The key names the matter and client read before the put; an entry moved in between is refused, not mislabelled.
-      if (matter.id !== target.matterId || matter.clientId !== target.clientId) throw problem(409, UPLOAD_CONFLICT);
+      if (matter.id !== target.matterId || matter.clientId !== target.clientId) throw problem(409, PROBLEM_CODES.uploadConflict);
       await attachmentsRepo.lockPracticeUploads(tx, auth.practiceId);
 
       if ((await attachmentsRepo.countForEvent(tx, auth.practiceId, eventId)) >= ATTACHMENT_LIMITS.perEvent) {

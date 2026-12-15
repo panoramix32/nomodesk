@@ -12,22 +12,30 @@ export interface LookupInput {
   matters: readonly LookupMatterRow[];
   /** The next step of the matters shown (active matters only). */
   nextSteps: readonly StepSummaryRow[];
+  /**
+   * The next step of the clients shown, by client id: the earliest dated open step among the client's active matters
+   * (`mattersRepo.clientNextSteps`). A client without one is absent and answers `nextStep: null`.
+   */
+  clientSteps: ReadonlyArray<StepSummaryRow & { clientId: string }>;
 }
 
 export function buildLookup(input: LookupInput): LookupResponse {
   const countsByClient = new Map(input.counts.map((c) => [c.clientId, c]));
   const stepByMatter = new Map(input.nextSteps.map((s) => [s.matterId, s]));
+  const stepByClient = new Map(input.clientSteps.map((s) => [s.clientId, s]));
 
-  const clients: LookupClient[] = input.clients.map((c) => ({
-    id: c.id,
-    name: c.name,
-    shortName: c.shortName,
-    city: c.city,
-    activeMatterCount: countsByClient.get(c.id)?.activeCount ?? 0,
-    archivedMatterCount: countsByClient.get(c.id)?.archivedCount ?? 0,
-    // placeholder until T-35 fills it (AC-LOOKUP-10)
-    nextStep: null,
-  }));
+  const clients: LookupClient[] = input.clients.map((c) => {
+    const step = stepByClient.get(c.id);
+    return {
+      id: c.id,
+      name: c.name,
+      shortName: c.shortName,
+      city: c.city,
+      activeMatterCount: countsByClient.get(c.id)?.activeCount ?? 0,
+      archivedMatterCount: countsByClient.get(c.id)?.archivedCount ?? 0,
+      nextStep: step ? toStepSummary(step) : null,
+    };
+  });
 
   const matters: LookupMatter[] = input.matters.map((m) => {
     const step = m.status === "active" ? stepByMatter.get(m.id) : undefined;

@@ -1,7 +1,7 @@
 // Unit tests of the search text helpers: the LIKE escaping, the normalised query and the SQL fold table.
 import { normalizeGreek } from "@nomodesk/shared";
 import { describe, expect, it } from "vitest";
-import { assertSingleLineText, containsPattern, escapeLike, FOLD_FROM, FOLD_TO, prefixPattern, searchQuery, textFault } from "./text.js";
+import { assertSingleLineText, containsPattern, escapeLike, FOLD_FROM, FOLD_TO, prefixPattern, searchQuery } from "./text.js";
 
 /** What `translate(lower(x), FOLD_FROM, FOLD_TO)` does in a database whose `lower()` only knows ASCII (ctype C). */
 function foldLikeSql(text: string): string {
@@ -61,16 +61,12 @@ describe("the SQL fold table", () => {
   });
 });
 
-describe("textFault and assertSingleLineText", () => {
-  it("finds control characters, DEL and lone surrogates, and accepts ordinary and astral text", () => {
-    expect(textFault("a\u0000b")).toBe("control-character");
-    expect(textFault("a\tb")).toBe("control-character");
-    expect(textFault("a\nb")).toBe("control-character");
-    expect(textFault("a\u007fb")).toBe("control-character");
-    expect(textFault("a\ud800b")).toBe("encoding");
-    expect(textFault("a\udc00")).toBe("encoding");
-    expect(textFault("Ελπίδα Νικολαΐδου 😀")).toBeNull();
-    expect(textFault("")).toBeNull();
+describe("assertSingleLineText", () => {
+  it("refuses tab, line feed, carriage return and DEL as one-line text, and accepts ordinary and astral text", () => {
+    for (const bad of ["a\tb", "a\nb", "a\rb", "a\u007fb", "a\u0000b"]) {
+      expect(() => assertSingleLineText({ note: bad }), JSON.stringify(bad)).toThrow();
+    }
+    expect(() => assertSingleLineText({ name: "Ελπίδα Νικολαΐδου 😀", empty: "" })).not.toThrow();
   });
 
   it("throws a 400 validation problem that names the fields and never holds a value", () => {

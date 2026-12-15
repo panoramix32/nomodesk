@@ -1,7 +1,8 @@
-// The lookup, composed from the repo: two to four statements whatever the number of clients and matters (the search
-// itself, then counts and next steps for the rows kept).
+// The lookup, composed from the repos: four or five statements whatever the number of clients and matters (the search
+// itself, then the counts, the next steps of the matters kept and the next step of each client kept).
 import type { LookupResponse } from "@nomodesk/shared";
 import type { Db, Tx } from "../../db/client.js";
+import { mattersRepo } from "../matters/repo.js";
 import { searchRepo } from "./repo.js";
 import { buildLookup } from "./service.js";
 import { searchQuery } from "./text.js";
@@ -17,9 +18,12 @@ export async function loadLookup(db: Db | Tx, practiceId: string, text: string, 
     mode === "search"
       ? await Promise.all([searchRepo.searchClients(db, practiceId, query), searchRepo.searchMatters(db, practiceId, query)])
       : await Promise.all([searchRepo.recentClients(db, practiceId), searchRepo.dueMatters(db, practiceId, businessDate)]);
-  const [counts, nextSteps] = await Promise.all([
-    searchRepo.matterCounts(db, practiceId, clients.map((c) => c.id)),
-    searchRepo.nextSteps(db, practiceId, matters.filter((m) => m.status === "active").map((m) => m.id)),
+  const clientIds = clients.map((c) => c.id);
+  const activeMatterIds = matters.filter((m) => m.status === "active").map((m) => m.id);
+  const [counts, nextSteps, clientSteps] = await Promise.all([
+    searchRepo.matterCounts(db, practiceId, clientIds),
+    mattersRepo.nextSteps(db, practiceId, { matterIds: activeMatterIds }),
+    mattersRepo.clientNextSteps(db, practiceId, clientIds),
   ]);
-  return buildLookup({ businessDate, mode, clients, counts, matters, nextSteps });
+  return buildLookup({ businessDate, mode, clients, counts, matters, nextSteps, clientSteps });
 }

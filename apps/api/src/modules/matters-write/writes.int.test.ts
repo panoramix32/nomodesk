@@ -445,3 +445,117 @@ describe("tenant isolation of matter writes", () => {
     }
   });
 });
+
+describe("opening a matter and the client row lock", () => {
+  it("waits for a client deletion that holds the client row and then answers 404 without using a number", async () => {
+    await q(`insert into matter_counters (practice_id, year, last_seq) values ($1, 2026, 5)`, [w.practiceId]);
+    const a = await start();
+    const deleter = await pool.connect();
+    try {
+      await deleter.query("begin");
+      const pid = Number((await deleter.query(`select pg_backend_pid() as pid`)).rows[0].pid);
+      await deleter.query(`select id from clients where id = $1 for update`, [w.client]);
+      const opening = call(a, "mt", "POST", "/matters", openBody({ templateId: w.template }));
+      await waitForBlocked(pid, 1);
+      await deleter.query(`delete from clients where id = $1`, [w.client]);
+      await deleter.query("commit");
+      const res = await opening;
+      expect(res.statusCode).toBe(404);
+      expect(res.json().code).toBe("not-found");
+    } finally {
+      deleter.release();
+    }
+    expect(await n(`select count(*) as n from matters where practice_id = $1`, [w.practiceId])).toBe(0);
+    expect(await n(`select last_seq as n from matter_counters where practice_id = $1 and year = 2026`, [w.practiceId])).toBe(5);
+    expect(audit.entries).toHaveLength(0);
+  });
+
+  it("opens once a client lock is released without a deletion", async () => {
+    const a = await start();
+    const holder = await pool.connect();
+    try {
+      await holder.query("begin");
+      const pid = Number((await holder.query(`select pg_backend_pid() as pid`)).rows[0].pid);
+      await holder.query(`select id from clients where id = $1 for update`, [w.client]);
+      const opening = call(a, "mt", "POST", "/matters", openBody());
+      await waitForBlocked(pid, 1);
+      await holder.query("commit");
+      expect((await opening).statusCode).toBe(201);
+    } finally {
+      holder.release();
+    }
+  });
+
+  it("holds the client row shared until it commits, so a deletion that comes second waits and then meets the new matter", async () => {
+    await q(`insert into matter_counters (practice_id, year, last_seq) values ($1, 2026, 7)`, [w.practiceId]);
+    const a = await start();
+    const counter = await pool.connect();
+    const deleter = await pool.connect();
+    try {
+      // Hold the year's counter row, so the open stops after its client lock, at `allocateSeq`.
+      await counter.query("begin");
+      const counterPid = Number((await counter.query(`select pg_backend_pid() as pid`)).rows[0].pid);
+      await counter.query(`select last_seq from matter_counters where practice_id = $1 and year = 2026 for update`, [w.practiceId]);
+      const opening = call(a, "mt", "POST", "/matters", openBody({ templateId: w.template }));
+      await waitForBlocked(counterPid, 1);
+
+      // The open holds the client row: a deletion cannot take it now.
+      await deleter.query("begin");
+      const refused = await deleter.query(`select id from clients where id = $1 for update nowait`, [w.client]).then(
+        () => null,
+        (error: { code?: string }) => error.code ?? "unknown",
+      );
+      expect(refused, "lock_not_available").toBe("55P03");
+      await deleter.query("rollback");
+
+      // A deletion that waits for the client row gets it only after the open has committed, and then sees the matter.
+      await deleter.query("begin");
+      const deleterLock = deleter.query(`select id from clients where id = $1 for update`, [w.client]);
+      await counter.query("commit");
+      const res = await opening;
+      expect(res.statusCode).toBe(201);
+      await deleterLock;
+      expect(Number((await deleter.query(`select count(*) as n from matters where client_id = $1`, [w.client])).rows[0].n)).toBe(1);
+      await deleter.query("rollback");
+    } finally {
+      counter.release();
+      deleter.release();
+    }
+    expect(await n(`select count(*) as n from matters where client_id = $1`, [w.client])).toBe(1);
+  });
+
+  it("does not wait for an invoice that share-locks the client, and an edit of the client queues behind the open without a deadlock", async () => {
+    await q(`insert into matter_counters (practice_id, year, last_seq) values ($1, 2026, 11)`, [w.practiceId]);
+    const a = await start();
+    const invoice = await pool.connect();
+    const counter = await pool.connect();
+    try {
+      // An invoice being recorded: the client row `for share` (finance), held open across the whole open.
+      await invoice.query("begin");
+      await invoice.query(`select id from clients where id = $1 for share`, [w.client]);
+      expect((await call(a, "mt", "POST", "/matters", openBody({ title: "Δίπλα σε τιμολόγιο" }))).statusCode).toBe(201);
+      await invoice.query("commit");
+
+      // An open stopped after its client lock; an edit of the same client (client `for update`) waits for it.
+      await counter.query("begin");
+      const counterPid = Number((await counter.query(`select pg_backend_pid() as pid`)).rows[0].pid);
+      await counter.query(`select last_seq from matter_counters where practice_id = $1 and year = 2026 for update`, [w.practiceId]);
+      const opening = call(a, "mt", "POST", "/matters", openBody({ title: "Πριν από την αλλαγή" }));
+      await waitForBlocked(counterPid, 1);
+      const editing = call(a, "mt", "PATCH", `/clients/${w.client}`, { city: "Λάρισα" });
+      const openerPid = Number(
+        (await q<{ pid: number }>(`select pid from pg_stat_activity where $1 = any(pg_blocking_pids(pid))`, [counterPid]))[0]?.pid,
+      );
+      await waitForBlocked(openerPid, 1);
+      await counter.query("commit");
+      const [opened, edited] = await Promise.all([opening, editing]);
+      expect(opened.statusCode).toBe(201);
+      expect(edited.statusCode).toBe(200);
+    } finally {
+      invoice.release();
+      counter.release();
+    }
+    expect(await n(`select count(*) as n from matters where client_id = $1`, [w.client])).toBe(2);
+    expect(await n(`select count(*) as n from clients where id = $1 and city = 'Λάρισα'`, [w.client])).toBe(1);
+  });
+});

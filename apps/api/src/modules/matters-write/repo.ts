@@ -2,7 +2,7 @@
 // (modules/matters) is imported, never changed here.
 import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { Db, Tx } from "../../db/client.js";
-import { actions, matterAnchorDates, matterCounters, matterPeople, matters } from "../../db/schema/index.js";
+import { actions, clients, matterAnchorDates, matterCounters, matterPeople, matters } from "../../db/schema/index.js";
 import type { MatterRow } from "../matters/repo.js";
 import type { AnchoredStep, MatterPatch } from "./service.js";
 
@@ -24,6 +24,23 @@ export interface NewMatter {
 }
 
 export const mattersWriteRepo = {
+  /**
+   * The client of a matter being opened, its row share-locked until the transaction ends; null when not in the
+   * practice. `matters.client_id` is ON DELETE RESTRICT: without this lock a client deletion running at the same moment
+   * would meet the new matter at its own DELETE and fail. The deletion takes the client row `for update` first, so the
+   * two queue: an open that comes second finds no client (404), a deletion that comes second sees the new matter. Two
+   * opens, an open and an invoice (finance also share-locks the client) never wait for each other.
+   */
+  async lockClientShared(tx: Db | Tx, practiceId: string, clientId: string): Promise<{ id: string } | null> {
+    const rows = await (tx as Db)
+      .select({ id: clients.id })
+      .from(clients)
+      .where(and(eq(clients.practiceId, practiceId), eq(clients.id, clientId)))
+      .limit(1)
+      .for("share");
+    return rows[0] ?? null;
+  },
+
   /** The number the next matter of the year would get, without reserving it (`GET /matters/next-code`). */
   async peekSeq(db: Db | Tx, practiceId: string, year: number): Promise<number> {
     const rows = await (db as Db)

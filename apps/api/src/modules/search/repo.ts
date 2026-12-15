@@ -1,17 +1,16 @@
 // Data access of the lookup (SPEC §4.7). Every statement is scoped by practice_id and every join repeats it. The query
 // text only ever travels as a bound parameter, already normalised and escaped (text.ts). Every statement has its own
 // LIMIT, so what a query matches never decides how much is read or sent; the counts and next steps are then read for
-// the handful of rows kept (at most 5 clients, 6 matters), never per matching row.
+// the handful of rows kept (at most 5 clients, 6 matters), never per matching row. The next steps (of the matters and of
+// the clients) come from the matters module (`mattersRepo.nextSteps`, `mattersRepo.clientNextSteps`): one query of
+// each, never a copy here.
 //
 // Plan notes (lookup-plan.int.test.ts asserts them on a few thousand rows): the clients and matters of one practice are
 // scanned once with the filter, top-N sorted; counts, next steps and matter details come from index lookups on the kept
 // ids. A trigram index on the name columns would turn the scan into an index lookup; it is a migration, so it is the
 // architect's call (reported with the card).
-import { and, asc, eq, inArray, isNotNull, sql, type SQL } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 import type { Db, Tx } from "../../db/client.js";
-import { actions, matters, people } from "../../db/schema/index.js";
-import { chainLengthSql } from "../matters/repo.js";
-import type { StepSummaryRow } from "../matters/service.js";
 import { containsPattern, LIKE_ESCAPE, normalizedSql, prefixPattern, scriptRankSql } from "./text.js";
 
 export const MAX_CLIENTS = 5;
@@ -186,50 +185,6 @@ export const searchRepo = {
         limit ${MAX_RECENT_MATTERS}`,
     );
     return found.map(toMatterRow);
-  },
-
-  /**
-   * The next step of each of the given active matters: its earliest open dated step (date, then chain position, then
-   * creation), with chain position and length. The same order and columns as `mattersRepo.nextSteps`, restricted to the
-   * matters the lookup shows instead of every active matter of the practice.
-   */
-  async nextSteps(db: Db | Tx, practiceId: string, matterIds: readonly string[]): Promise<StepSummaryRow[]> {
-    if (matterIds.length === 0) return [];
-    return (db as Db)
-      .selectDistinctOn([actions.matterId], {
-        id: actions.id,
-        matterId: actions.matterId,
-        matterCode: matters.code,
-        title: actions.title,
-        dueOn: actions.dueOn,
-        isDeadline: actions.isDeadline,
-        anchorLabel: actions.anchorLabel,
-        ownerPersonId: actions.ownerPersonId,
-        ownerName: people.fullName,
-        ownerInitials: people.initials,
-        chainPosition: actions.position,
-        chainLength: chainLengthSql(practiceId),
-      })
-      .from(actions)
-      .innerJoin(matters, and(eq(matters.id, actions.matterId), eq(matters.practiceId, actions.practiceId)))
-      .innerJoin(people, and(eq(people.id, actions.ownerPersonId), eq(people.practiceId, actions.practiceId)))
-      .where(
-        and(
-          eq(actions.practiceId, practiceId),
-          eq(actions.status, "open"),
-          isNotNull(actions.dueOn),
-          eq(matters.practiceId, practiceId),
-          eq(matters.status, "active"),
-          inArray(actions.matterId, [...matterIds]),
-        ),
-      )
-      .orderBy(
-        actions.matterId,
-        asc(actions.dueOn),
-        sql`${actions.position} asc nulls last`,
-        asc(actions.createdAt),
-        asc(actions.id),
-      );
   },
 };
 
