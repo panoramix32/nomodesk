@@ -1,0 +1,76 @@
+/* Ευρετήριο › Καταγραφή πρόσβασης (S-WEB-19): the filters and the read-only table, which scrolls inside its own region. */
+.aud-intro {
+  font-size: 17px;
+  max-width: 760px;
+  margin: 0 0 14px;
+}
+.aud-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0 16px;
+  align-items: start;
+}
+.aud-scroll {
+  margin: 10px 0 8px;
+}
+.aud-scroll:focus-visible {
+  outline: 2px solid var(--color-ox);
+  outline-offset: 2px;
+}
+.aud-table {
+  min-width: 960px;
+}
+.aud-nowrap {
+  white-space: nowrap;
+}
+.aud-id {
+  font-size: 12px;
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.aud-meta {
+  display: block;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.aud-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  align-self: end;
+  margin-bottom: 14px;
+}
+.aud-fresh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+}
+.aud-fresh p {
+  margin: 0;
+}
+.aud-fail {
+  background: var(--color-ochre-soft);
+  border-left: 3px solid var(--color-ochre);
+  padding: 10px 14px;
+  margin: 8px 0 14px;
+  font-size: 14px;
+}
+.aud-fail p {
+  margin: 0 0 6px;
+}
+.aud-none {
+  padding: 24px 0;
+}
+@media (max-width: 819.98px) {
+  .aud-filters {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 479.98px) {
+  .aud-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
