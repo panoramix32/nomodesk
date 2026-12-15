@@ -3,16 +3,21 @@
 # http://web.localhost / http://api.localhost so the same file serves plain HTTP for the local prod smoke test.
 # Content-Security-Policy is owned by the app (Next.js / @fastify/helmet); Caddy only adds a frame-ancestors
 # default when the app sent no CSP at all, plus the headers below.
+# No duplicated security headers: because the block below deletes headers (-Server) and sets a default (?CSP), Caddy
+# defers the whole block until the response is written, so each "Name value" line REPLACES the value the upstream
+# (helmet on the api) sent instead of adding a second one. The values here are the ones the browser sees.
 # Caddy is the internet edge: it trusts no proxy, so it replaces any client-sent X-Forwarded-For with the real peer
 # address and the api's per-IP rate limits key on that. Never trust private_ranges here: Docker's userland proxy makes
 # IPv6 (and hairpin) clients arrive from the private bridge gateway, so they could spoof their address. Only if a CDN or
 # load balancer sits in front, add `servers { trusted_proxies static <its published ranges> }` to the block below.
+# The api believes X-Forwarded-For only from Caddy's fixed address (TRUST_PROXY = CADDY_IP in docker/compose.prod.yml).
 {
 	admin off
 }
 
 (common) {
 	encode zstd gzip
+	# 25MB (decimal) leaves room for a 20 MiB upload (UPLOAD_MAX_BYTES) plus its multipart framing (SPEC §8).
 	request_body {
 		max_size {$MAX_BODY_SIZE:25MB}
 	}
@@ -26,9 +31,18 @@
 		-Server
 		-X-Powered-By
 	}
+	# Access log (SPEC §4.10, §2.4). The token of an iCal feed URL is a credential: the segment after /ical/ is replaced
+	# with a fixed marker, and every query string is cut (reset tokens, search terms, lookup queries). The two regexp
+	# filters on request>uri are merged by Caddy (2.11) into one multi_regexp filter and applied in this order.
+	# Cookie, Set-Cookie and Authorization are already logged as REDACTED (Caddy's default without log_credentials).
+	# deploy/smoke-local.sh requests a sample /ical/ URL through Caddy and fails if its token reaches this log.
 	log {
 		output stdout
-		format json
+		format filter {
+			wrap json
+			request>uri regexp "^/ical/[^/?]+" "/ical/REDACTED"
+			request>uri regexp "[?].*$" "?REDACTED"
+		}
 	}
 }
 

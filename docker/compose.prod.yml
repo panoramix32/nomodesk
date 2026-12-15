@@ -26,6 +26,10 @@ services:
     image: caddy:2.11.7-alpine@sha256:d8542f48d34a9cf4e4c11a478865229840e87e4c96ea3f439101f31a5d35f75f
     restart: unless-stopped
     ports: ["80:80", "443:443", "443:443/udp"]
+    # A fixed address, so the api can trust exactly this one proxy (TRUST_PROXY below) and nothing else.
+    networks:
+      default:
+        ipv4_address: ${CADDY_IP:-172.31.250.10}
     environment:
       WEB_DOMAIN: ${WEB_DOMAIN:?set WEB_DOMAIN in deploy/.env}
       API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in deploy/.env}
@@ -41,6 +45,9 @@ services:
     image: ${REGISTRY:-ghcr.io/owner}/${APP_SLUG:-app}-api:${APP_VERSION:-latest}
     build: { context: .., dockerfile: docker/Dockerfile.api }
     restart: unless-stopped
+    # Every variable of the api's environment schema (apps/api/src/config/env.ts, SPEC §17) except DATABASE_URL (the
+    # PG* parts instead), STORAGE_FS_DIR (the fs driver is refused in production) and FIXED_NOW (tests only; refused).
+    # An empty value counts as unset in the api, so `${X:-}` means "the api's default".
     environment:
       NODE_ENV: production
       HOST: 0.0.0.0
@@ -56,14 +63,26 @@ services:
       PUBLIC_WEB_URL: https://${WEB_DOMAIN}
       PUBLIC_API_URL: https://${API_DOMAIN}
       CORS_ORIGINS: ${CORS_ORIGINS:-https://${WEB_DOMAIN}}
+      # Caddy's fixed address on the network below: request.ip is the client address Caddy saw, not Caddy's.
+      TRUST_PROXY: ${CADDY_IP:-172.31.250.10}
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      # Empty = s3 when S3_ENDPOINT is set, otherwise off (SPEC §8). The api refuses to boot when S3_ENDPOINT is set
+      # without the bucket and keys.
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-}
+      STORAGE_QUOTA_BYTES: ${STORAGE_QUOTA_BYTES:-}
+      UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-}
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_REGION: ${S3_REGION:-garage}
       S3_BUCKET: ${S3_BUCKET:-}
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
-      S3_FORCE_PATH_STYLE: "true"
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      AUDIT_RETENTION_MONTHS: ${AUDIT_RETENTION_MONTHS:-}
+      # Demonstration servers only, by an explicit DEMO_MODE=true line in their own deploy/.env (SPEC §9).
+      DEMO_MODE: ${DEMO_MODE:-false}
+      # Only for the one seed run (`node dist/seed.js`); keep it out of deploy/.env (see deploy/.env.example).
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:-}
     depends_on:
       db: { condition: service_healthy }
       storage: { condition: service_healthy, required: false }
@@ -127,3 +146,11 @@ services:
     logging: *logging
 
 volumes: { dbdata: {}, storage_meta: {}, storage_data: {}, caddy_data: {}, caddy_config: {} }
+
+# One network with a fixed range, so Caddy gets the fixed address the api trusts (CADDY_IP must lie inside
+# COMPOSE_SUBNET). The default range sits at the end of Docker's default pools; change both if it collides on the host.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${COMPOSE_SUBNET:-172.31.250.0/24}

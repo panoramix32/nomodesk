@@ -1,7 +1,9 @@
 name: ci
 # Linux is the authority: "green" means green here, not on a laptop.
 #   gate     — node scripts/gate.mjs full --ci (lint, typecheck, unit, integration, e2e, a11y, visual, build, ac-trace)
-#   prod     — builds both production images and boots the prod compose stack, then smoke-tests it through Caddy
+#   prod     — deploy/smoke-local.sh: builds both production images, initialises Garage (profile storage), applies the
+#              migrations, boots the prod compose stack, runs storage-check (1 MiB round trip through the S3 driver)
+#              in the api container and smoke-tests health (db and storage ok), /signin and the Caddy log filter
 #   security — secret scan over the full git history + dependency audit (prod deps, high+)
 # release.yml refuses to publish a tag unless this workflow succeeded for the tagged commit.
 on:
@@ -71,7 +73,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Build, boot and smoke-test the production stack
+      # Every step after `up --wait` (storage-check, smoke.sh, the access-log check) runs inside the script, so a
+      # failed storage round trip fails this job (SPEC §8 "Checked on the production stack", §11.4 item 12).
+      - name: Build, boot and smoke-test the production stack (Garage, migrations, storage-check)
         run: bash deploy/smoke-local.sh
 
   security:
