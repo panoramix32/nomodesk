@@ -1173,6 +1173,21 @@
           "at": "2026-12-15T23:14:27.640Z",
           "files": 12
         }
+      },
+      "T-42": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T23:17:58.242Z",
+            "hypothesis": "reviewer ran migrationFailureReport: safe-error.ts drops the pg message, so the documented 'migration 0001 stopped: N step(s)…' line never appears (real output: migration tag, statement 1, SQLSTATE 23503, constraint actions_chain_matter_fk); and card note (d), the Windows Ctrl+C caveat in README, was not written; fix: describe the real output and add the caveat"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T23:17:58.186Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {
@@ -1240,5 +1255,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T23:14:27.640Z"
+  "updatedAt": "2026-12-15T23:17:58.242Z"
 }
