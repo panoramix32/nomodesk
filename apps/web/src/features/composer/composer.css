@@ -244,6 +244,81 @@
     overflow-wrap: anywhere;
   }
 
+  /* The owner of the next step shows a full name: the select keeps a fixed width and cuts a long name on screen (its options are read whole). */
+  .cf-owner {
+    max-width: 100%;
+  }
+  .cf-owner .input {
+    width: 12rem;
+    max-width: 100%;
+    text-overflow: ellipsis;
+  }
+
+  /* Links and files of an entry being corrected */
+  .cf-links,
+  .cf-files-edit {
+    border: 0;
+    border-top: 1px solid var(--color-rule);
+    padding: 8px 0 0;
+    margin: 0;
+    min-width: 0;
+  }
+  .cf-links legend,
+  .cf-files-edit legend {
+    font-weight: 700;
+    padding: 0 8px 0 0;
+    font-size: var(--text-sm);
+  }
+  .cf-files-edit:focus {
+    outline: none;
+  }
+  .cf-linklist,
+  .cf-filelist {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .cf-linkrow,
+  .cf-filerow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 10px;
+    align-items: baseline;
+    min-width: 0;
+    font-size: var(--text-sm);
+  }
+  .cf-linkurl,
+  .cf-filename {
+    flex: 1 1 14rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .cf-linkgone .cf-linkurl {
+    color: var(--color-ink-2);
+    text-decoration: line-through;
+  }
+  .cf-linkbtns {
+    display: flex;
+    gap: 4px 10px;
+    flex-wrap: wrap;
+  }
+  .cf-linkadd {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    align-items: flex-start;
+  }
+  .cf-linkfield {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+  .cf-files-edit .cf-fail {
+    margin-top: 6px;
+  }
+
   /* An entry being corrected, inside the timeline */
   .cf-edit {
     display: flex;

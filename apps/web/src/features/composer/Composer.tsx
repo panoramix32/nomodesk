@@ -622,16 +622,16 @@ export function Composer({
               }}
             />
           </Field>
-          <Field className="cf-opt" label={t("fields.nextOwner")}>
+          <Field className="cf-opt cf-owner" label={t("fields.nextOwner")}>
             <Select
               value={next.ownerPersonId || myId}
               disabled={locked}
               onChange={(event) => setNext((current) => ({ ...current, ownerPersonId: event.target.value }))}
             >
-              {owners.length === 0 && myId ? <option value={myId}>{me.data?.person.initials}</option> : null}
+              {owners.length === 0 && myId ? <option value={myId}>{me.data?.person.fullName}</option> : null}
               {owners.map((person) => (
                 <option key={person.id} value={person.id}>
-                  {person.initials}
+                  {person.fullName}
                 </option>
               ))}
             </Select>
