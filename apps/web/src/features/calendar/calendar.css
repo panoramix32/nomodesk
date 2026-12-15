@@ -1,0 +1,206 @@
+/* Ημερολόγιο (S-WEB-13 and S-WEB-14 of the selected design). Class names are prefixed cal- so no other screen picks them up.
+   Colours and sizes come only from the token variables. */
+@layer components {
+  .cal-wrap {
+    display: grid;
+    grid-template-columns: minmax(280px, 420px) minmax(0, 1fr);
+    gap: 32px;
+    align-items: start;
+  }
+  .cal-wrap > * {
+    min-width: 0;
+  }
+  .cal-nav {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .cal-nav .btn {
+    min-height: 36px;
+    min-width: 36px;
+    justify-content: center;
+  }
+  .cal-grid {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule);
+  }
+  .cal-grid th {
+    font-size: 12px;
+    color: var(--color-ink-3);
+    font-weight: 600;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--color-ink);
+  }
+  .cal-grid td {
+    height: 58px;
+    border: 1px solid var(--color-rule);
+    vertical-align: top;
+    padding: 0;
+  }
+  .cal-grid td button {
+    width: 100%;
+    height: 100%;
+    min-height: 44px;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    padding: 5px 6px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .cal-grid td button:hover {
+    background: var(--color-tint);
+  }
+  /* The selected day is filled with ink, so the ring is drawn inside with a paper halo to stay visible on it. */
+  .cal-grid td button:focus-visible {
+    outline: 3px solid var(--color-ox);
+    outline-offset: -3px;
+    box-shadow: inset 0 0 0 5px var(--color-paper);
+  }
+  .cal-out button {
+    color: var(--color-out-day);
+  }
+  .cal-num {
+    font-family: var(--font-serif);
+    font-size: 16px;
+  }
+  .cal-today .cal-num {
+    color: var(--color-ox);
+    font-weight: 700;
+    text-decoration: underline;
+  }
+  .cal-sel button {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .cal-sel button:hover {
+    background: var(--color-ink);
+  }
+  .cal-sel.cal-today .cal-num {
+    color: var(--color-paper);
+  }
+  .cal-dots {
+    display: flex;
+    gap: 3px;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: 100%;
+  }
+  .cal-dots i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--color-ink-2);
+  }
+  /* A deadline is a square and oxblood: the shape differs, so colour is not the only cue. */
+  .cal-dots i.cal-dl {
+    border-radius: 0;
+    background: var(--color-ox);
+  }
+  .cal-sel .cal-dots i,
+  .cal-sel .cal-dots i.cal-dl {
+    background: var(--color-paper);
+  }
+  .cal-more {
+    font-size: 11px;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  .cal-hint {
+    margin: 8px 0 0;
+  }
+  .cal-key {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--color-ink-2);
+  }
+  .cal-key-dl {
+    border-radius: 0;
+    background: var(--color-ox);
+  }
+  .cal-agenda h2,
+  .cal-week h2 {
+    font-size: var(--text-lg);
+    margin: 0 0 6px;
+  }
+  .cal-sum {
+    margin: 0 0 10px;
+  }
+  .cal-none {
+    margin: 0;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--color-rule);
+  }
+  .cal-logged {
+    font-size: var(--text-base);
+    margin: 18px 0 6px;
+  }
+  .cal-events {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .cal-events li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--color-rule);
+    overflow-wrap: anywhere;
+  }
+  .cal-note {
+    font-size: 14.5px;
+    line-height: 1.45;
+  }
+  .cal-week ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .cal-wk-row {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr);
+    gap: 16px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--color-rule);
+  }
+  .cal-wk-day {
+    font-family: var(--font-serif);
+    font-size: var(--text-base);
+  }
+  .cal-wk-today .cal-wk-day {
+    color: var(--color-ox);
+    font-weight: 700;
+  }
+  .cal-wk-step {
+    padding: 3px 0;
+    overflow-wrap: anywhere;
+  }
+  .cal-dl-text {
+    color: var(--color-ox);
+  }
+
+  @media (max-width: 819.98px) {
+    .cal-wrap {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+    }
+    .cal-grid td {
+      height: 52px;
+    }
+    .cal-wk-row {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+    }
+  }
+}
