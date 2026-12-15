@@ -1,6 +1,6 @@
 "use client";
 // The new matter screen (S-WEB-11): client, legal category (a radio index grouped as the taxonomy is), the category's procedure
-// template (the first is preselected, or none), the matter's title, lead and counterparty, one optional date per named date
+// template (the first is preselected; none only when the user chooses it), the matter's title, lead and counterparty, one optional date per named date
 // of the template, and the sticky preview. The open button sends one POST (never two: the button is
 // guarded while the request is in flight) and goes to the new matter's page, where the steps wait in edit mode.
 import type { OpenMatterRequest } from "@nomodesk/shared";
@@ -54,6 +54,9 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
   const [clientId, setClientId] = useState(initialClientId ?? "");
   const [categoryId, setCategoryId] = useState("");
   const [templateId, setTemplateId] = useState("");
+  // The names of what was chosen, kept so that a notice can name a template or category the server withdrew meanwhile.
+  const [categoryName, setCategoryName] = useState("");
+  const [templateName, setTemplateName] = useState("");
   const [title, setTitle] = useState("");
   const [leadId, setLeadId] = useState("");
   const [counterparty, setCounterparty] = useState("");
@@ -95,6 +98,12 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
   const leadName = leads.find((person) => person.id === lead)?.fullName ?? "";
   const ownerName = (personId: string) => everyone.find((person) => person.id === personId)?.fullName;
   const templateAnchors = template?.anchors ?? [];
+  // Something chosen is no longer offered (archived or removed meanwhile): the choice is void, submit and retry stay blocked
+  // until the user chooses again. "No template" is never a fallback, only a choice.
+  const withdrawnClient = clientId !== "" && !client;
+  const withdrawnCategory = categoryId !== "" && !category;
+  const withdrawnTemplate = !withdrawnCategory && templateId !== "" && !template;
+  const unresolved = withdrawnClient || withdrawnCategory || withdrawnTemplate;
 
   const server = fieldErrorsOf(open.error);
   const serverMessage = (path: string): string | undefined => {
@@ -104,16 +113,21 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
 
   function chooseCategory(nextId: string) {
     const first = templatesOfCategory(allTemplates, nextId)[0] ?? null;
-    setTitle((current) => titleAfterTemplateChange(current, template?.name ?? null, first?.name ?? null));
+    const previous = template?.name ?? (templateId ? templateName : null);
+    setTitle((current) => titleAfterTemplateChange(current, previous || null, first?.name ?? null));
     setCategoryId(nextId);
+    setCategoryName(groups.flatMap((group) => group.categories).find((candidate) => candidate.id === nextId)?.name ?? "");
     setTemplateId(first?.id ?? "");
+    setTemplateName(first?.name ?? "");
     setErrors((current) => ({ ...current, category: undefined }));
   }
 
   function chooseTemplate(nextId: string) {
     const next = offered.find((candidate) => candidate.id === nextId) ?? null;
-    setTitle((current) => titleAfterTemplateChange(current, template?.name ?? null, next?.name ?? null));
+    const previous = template?.name ?? (templateId ? templateName : null);
+    setTitle((current) => titleAfterTemplateChange(current, previous || null, next?.name ?? null));
     setTemplateId(nextId);
+    setTemplateName(next?.name ?? "");
   }
 
   function validate(): LocalErrors {
@@ -127,7 +141,7 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
   }
 
   function submit() {
-    if (submitting.current) return;
+    if (submitting.current || unresolved) return;
     const found = validate();
     setErrors(found);
     if (found.client) {
@@ -175,6 +189,7 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
   const clientError = errors.client ?? serverMessage("clientId");
   const categoryError = errors.category ?? serverMessage("categoryId");
   const titleError = errors.title ?? serverMessage("title");
+  const templateError = withdrawnTemplate ? undefined : serverMessage("templateId");
 
   return (
     <>
@@ -219,6 +234,7 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
               ))}
             </Select>
           </Field>
+          {withdrawnClient ? <Notice small role="alert">{t("withdrawn.client")}</Notice> : null}
           <p className="field-hint nm-newclient">
             {t("client.missing")} <Link href="/clients/new">{t("client.newClient")}</Link>
           </p>
@@ -226,6 +242,7 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
           <fieldset className="nm-fs">
             <legend id={categoryLegend}>{t("category.legend")}</legend>
             <p className="field-hint">{t("category.hint")}</p>
+            {withdrawnCategory ? <Notice small role="alert">{t("withdrawn.category", { name: categoryName })}</Notice> : null}
             {categoryError ? (
               <div className="field-error" role="alert">
                 {categoryError}
@@ -271,10 +288,16 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
             <legend id={templateLegend}>
               {category ? t("template.legendFor", { category: category.name }) : t("template.legend")}
             </legend>
+            {withdrawnTemplate ? <Notice small role="alert">{t("withdrawn.template", { name: templateName })}</Notice> : null}
+            {templateError ? (
+              <div className="field-error" role="alert">
+                {templateError}
+              </div>
+            ) : null}
             {category ? (
               <>
                 {offered.length === 0 ? <Notice small>{t("template.unavailable", { category: category.name })}</Notice> : null}
-                <div className="nm-tplgrid" role="radiogroup" aria-labelledby={templateLegend}>
+                <div className="nm-tplgrid" role="radiogroup" aria-labelledby={templateLegend} aria-invalid={templateError ? true : undefined}>
                   {offered.map((candidate) => (
                     <label key={candidate.id} className="nm-tpl">
                       <input
@@ -374,6 +397,7 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
         <Preview
           category={category}
           template={template}
+          choicePending={withdrawnTemplate || withdrawnCategory}
           clientName={client?.name ?? null}
           leadName={leadName}
           leadPersonId={lead}
@@ -388,7 +412,7 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
               <span>
                 {t("submit.failed")} {problems.ofError(open.error, "")}
               </span>
-              <Button variant="link" size="sm" disabled={open.isPending} onClick={submit}>
+              <Button variant="link" size="sm" disabled={open.isPending || unresolved} onClick={submit}>
                 {t("submit.retry")}
               </Button>
               <Button variant="link" size="sm" onClick={() => open.reset()}>
@@ -402,6 +426,7 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
             type="submit"
             form={formId}
             className="nm-open"
+            disabled={unresolved}
             aria-busy={open.isPending || undefined}
           >
             {t("submit.open")}

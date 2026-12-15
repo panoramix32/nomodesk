@@ -2,11 +2,13 @@
 // The edit dialog of a matter: title, counterparty, lead, people, Dropbox reference and (admins only) the matter's hourly rate.
 // Only what changed is sent. A failure stays in the dialog until the user retries or closes it.
 import { parseMoneyInput, type MatterPageResponse, type UpdateMatterRequest } from "@nomodesk/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { useToast } from "@/components/shell/Toast";
 import { Button, Checkbox, Dialog, Field, Select, TextInput } from "@/components/ui";
 import { usePeopleList } from "@/lib/people";
+import { matterQueryKey } from "../queries";
 import { fieldErrorFor, fieldErrorsOf, useProblemText } from "../steps/problemText";
 import { useUpdateMatter } from "./mutations";
 
@@ -19,18 +21,16 @@ export interface EditMatterDialogProps {
 
 const centsToText = (cents: number | null): string => (cents === null ? "" : (cents / 100).toFixed(2).replace(".", ","));
 
-function sameSet(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((id) => b.includes(id));
-}
-
 export function EditMatterDialog({ page, isAdmin, onClose }: EditMatterDialogProps) {
   const t = useTranslations("matter.editDialog");
   const problems = useProblemText();
   const toast = useToast();
   const people = usePeopleList();
   const update = useUpdateMatter(page.matter.id);
+  const queryClient = useQueryClient();
   const { matter } = page;
-  const initialPeople = page.people.map((person) => person.id);
+  // The people as the dialog opened with them: what the user changed is measured against this, not against a later refetch.
+  const [initialPeople] = useState(() => page.people.map((person) => person.id));
   const [title, setTitle] = useState(matter.title);
   const [counterparty, setCounterparty] = useState(matter.counterparty ?? "");
   const [lead, setLead] = useState(matter.leadPersonId);
@@ -66,7 +66,16 @@ export function EditMatterDialog({ page, isAdmin, onClose }: EditMatterDialogPro
     if (title.trim() !== matter.title) body.title = title.trim();
     if (counterparty.trim() !== (matter.counterparty ?? "")) body.counterparty = counterparty.trim() === "" ? null : counterparty.trim();
     if (lead !== matter.leadPersonId) body.leadPersonId = lead;
-    if (!sameSet(withLead, initialPeople)) body.peopleIds = withLead;
+    // The people are sent only when the user changed them, as the freshest page knows them plus the user's additions and
+    // removals: a colleague's concurrent change to the people is not overwritten by the snapshot the dialog opened with.
+    const fresh = queryClient.getQueryData<MatterPageResponse>(matterQueryKey(matter.id)) ?? page;
+    const freshPeople = fresh.people.map((person) => person.id);
+    const added = selected.filter((id) => !initialPeople.includes(id));
+    const dropped = initialPeople.filter((id) => !selected.includes(id));
+    const leadMissing = lead !== matter.leadPersonId && !freshPeople.includes(lead);
+    if (added.length > 0 || dropped.length > 0 || leadMissing) {
+      body.peopleIds = [...new Set([...freshPeople.filter((id) => !dropped.includes(id)), ...added, lead])];
+    }
     if (dropbox.trim() !== (matter.dropboxRef ?? "")) body.dropboxRef = dropbox.trim() === "" ? null : dropbox.trim();
     if (isAdmin && rate.trim() !== centsToText(matter.rateCents)) {
       body.rateCents = rate.trim() === "" ? null : parseMoneyInput(rate);

@@ -3,9 +3,10 @@
 // remove with undo, add) and finishing the edit sends the whole list in one PUT with the version the draft came from.
 // Done steps are shown as text and are never sent, moved or removed.
 //   - A failed save stays on screen with a retry and a dismiss; the draft is kept.
-//   - A stale version (409) writes nothing: the draft stays visible next to the steps as the other user saved them, and the
-//     user decides: keep theirs, or save the draft on top of them.
-import { formatDate, type Chain, type MatterPageResponse } from "@nomodesk/shared";
+//   - A stale version (409) writes nothing: the draft stays visible next to the steps as the other user saved them. The default
+//     keeps the live steps and applies only the user's own edits on them; saving the list as it is asks first and names every
+//     step it would delete or overwrite.
+import type { Chain, MatterPageResponse } from "@nomodesk/shared";
 import { useIsFetching } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -29,6 +30,8 @@ import {
 } from "./draft";
 import { useReplaceChain } from "./mutations";
 import { fieldErrorsOf, useProblemText } from "./problemText";
+import { StaleConfirm, MergedReport, StalePanel } from "./StalePanel";
+import { diffStale, rebaseOnLive, withoutDoneSteps, type Merged } from "./stale";
 import { StepDateField } from "./StepDateField";
 import { StepMarker } from "./StepItem";
 import { useUnsavedGuard } from "./useUnsavedGuard";
@@ -64,6 +67,9 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
   const [draft, setDraft] = useState<ChainDraft>(original);
   const [removed, setRemoved] = useState<RemovedStep[]>([]);
   const [announcement, setAnnouncement] = useState("");
+  const [confirming, setConfirming] = useState(false);
+  const [report, setReport] = useState<Pick<Merged, "conflicts" | "retained" | "nowDone"> | null>(null);
+  const [undoFailed, setUndoFailed] = useState<string | null>(null);
   const [newText, setNewText] = useState("");
   const [newError, setNewError] = useState(false);
   const [blank, setBlank] = useState<ReadonlySet<string>>(new Set());
@@ -74,6 +80,7 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
   const dirty = isDraftDirty(draft, original);
   const guard = useUnsavedGuard(dirty);
   const stale = replace.isError && replace.error.code === STALE_CODE;
+  const diff = useMemo(() => (stale ? diffStale(original, draft, chain) : null), [stale, original, draft, chain]);
   const serverFieldErrors = useMemo(() => fieldErrorsOf(replace.error), [replace.error]);
 
   const owners = useMemo(() => {
@@ -122,6 +129,7 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
     if (!result.removed) return;
     change(result.draft);
     setRemoved((stack) => [...stack, result.removed as RemovedStep]);
+    setUndoFailed(null);
     focusRequest.current = { kind: "undo" };
   }
 
@@ -129,8 +137,15 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
     const last = removed.at(-1);
     if (!last) return;
     const result = restoreToDraft(draft, last);
-    change(result.draft);
     setRemoved((stack) => stack.slice(0, -1));
+    if (!result) {
+      // The steps around it are gone: say so instead of putting it somewhere arbitrary.
+      setUndoFailed(t("undoFailed", { title: last.step.title }));
+      setAnnouncement(t("undoFailed", { title: last.step.title }));
+      return;
+    }
+    setUndoFailed(null);
+    change(result.draft);
     const restored = result.draft.steps[result.index];
     if (restored) {
       setAnnouncement(t("undone", { title: restored.title, position: restored.position }));
@@ -193,13 +208,37 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
     setDraft(fresh);
     setRemoved([]);
     setBlank(new Set());
+    setReport(null);
     replace.reset();
   }
 
-  function keepMine() {
-    const rebased = { ...draft, baseVersion: chain.version };
-    setDraft(rebased);
-    submit(rebased);
+  // The default: every live step stays, the user's own edits are applied on top; nothing is sent until the user finishes.
+  function reapply() {
+    const merged = rebaseOnLive(original, draft, chain);
+    setBaseChain(chain);
+    setOriginal(draftFromChain(chain));
+    setDraft(merged.draft);
+    setRemoved([]);
+    setUndoFailed(null);
+    setBlank(new Set());
+    setReport({ conflicts: merged.conflicts, retained: merged.retained, nowDone: merged.nowDone });
+    replace.reset();
+  }
+
+  function saveAsIs() {
+    if (diff?.destructive) {
+      setConfirming(true);
+      return;
+    }
+    sendAsIs();
+  }
+
+  function sendAsIs() {
+    setConfirming(false);
+    const sent = withoutDoneSteps(draft, chain);
+    setBaseChain(chain);
+    setDraft(sent);
+    submit(sent);
   }
 
   function onNewKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -219,7 +258,6 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
   const length = draftChainLength(baseChain, draft);
   const firstIndex = 0;
   const lastIndex = draft.steps.length - 1;
-  const latestOpen = chain.steps.filter((step) => step.status === "open");
   const lastRemoved = removed.at(-1);
 
   const ownerOptions = (row: DraftStep) => {
@@ -234,43 +272,28 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
     <div className="st-editor" ref={root}>
       <p className="small muted st-hint">{t("hint")}</p>
 
-      {stale ? (
-        <div className="st-stale" role="alert">
-          <p>
-            <b>{t("stale.title")}</b>
-          </p>
-          <p className="small">{t("stale.body")}</p>
-          <h4 className="st-sub">{t("stale.latest")}</h4>
-          {refreshing ? (
-            <p className="small muted">{t("stale.loading")}</p>
-          ) : latestOpen.length === 0 ? (
-            <p className="small muted">{t("stale.latestEmpty")}</p>
-          ) : (
-            <ol className="st-latest">
-              {latestOpen.map((step) => (
-                <li key={step.id}>
-                  {step.isDeadline ? <span className="mt-dl">{t("deadline")} · </span> : null}
-                  <span>{step.title}</span>
-                  <span className="muted">
-                    {" · "}
-                    {step.dueOn ? formatDate(step.dueOn) : ""}
-                    {" · "}
-                    {ownerName(step.ownerPersonId) ?? t("otherOwner")}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          )}
-          <div className="st-staleactions">
-            <Button size="sm" disabled={refreshing} onClick={keepTheirs}>
-              {t("stale.useTheirs")}
-            </Button>
-            <Button size="sm" disabled={refreshing || replace.isPending} onClick={keepMine}>
-              {t("stale.useMine")}
-            </Button>
-          </div>
-          <h4 className="st-sub">{t("stale.mine")}</h4>
-        </div>
+      {stale && diff ? (
+        <StalePanel
+          chain={chain}
+          diff={diff}
+          loading={refreshing}
+          sending={replace.isPending}
+          ownerName={(personId) => ownerName(personId)}
+          onReapply={reapply}
+          onDiscard={keepTheirs}
+          onSaveAsIs={saveAsIs}
+        />
+      ) : null}
+      {confirming && diff ? (
+        <StaleConfirm diff={diff} ownerName={ownerName} onConfirm={sendAsIs} onCancel={() => setConfirming(false)} />
+      ) : null}
+      {report && !stale ? (
+        <MergedReport {...report} ownerName={ownerName} onDismiss={() => setReport(null)} />
+      ) : null}
+      {undoFailed ? (
+        <Notice small role="status">
+          {undoFailed}
+        </Notice>
       ) : null}
 
       {replace.isError && !stale ? (

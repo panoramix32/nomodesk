@@ -186,3 +186,86 @@ describe("what the form offers", () => {
     expect(api.count("POST", "/matters")).toBe(0);
   });
 });
+
+describe("a template or category that is withdrawn while the form is open", () => {
+  const withoutTemplate = (name: string) =>
+    http.get(`${API}/templates`, () => {
+      const answer = templatesResponse();
+      return HttpResponse.json(TemplateListResponse.parse({ templates: answer.templates.filter((template) => template.name !== name) }));
+    });
+
+  async function openAndFailOnTemplate() {
+    const api = await openForm();
+    await userEvent.click(category("Κληρονομικό"));
+    await userEvent.type(titleField(), "αγρός Λαγκαδά");
+    server.use(
+      http.post(`${API}/matters`, async ({ request }) => {
+        api.recorded.push({ method: "POST", path: "/matters", body: await request.json() });
+        // Somebody archived the template: from now on the list no longer offers it.
+        server.use(withoutTemplate("Αποδοχή κληρονομιάς"));
+        return problemWithFields([{ path: "templateId", code: "template.archived" }]);
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: OPEN }));
+    await screen.findByText(/δεν είναι πια διαθέσιμο/);
+    return api;
+  }
+
+  it("clears the selection, says what was withdrawn and blocks submit and retry until the user chooses again", async () => {
+    const api = await openAndFailOnTemplate();
+    const templates = screen.getByRole("radiogroup", { name: /Πρότυπο διαδικασίας/ });
+    for (const radio of within(templates).getAllByRole("radio")) expect(radio).not.toBeChecked();
+    expect(screen.getByText(/«Αποδοχή κληρονομιάς»/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: OPEN })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Δοκιμή ξανά" })).toBeDisabled();
+    expect(within(preview()).queryByText(/Χωρίς πρότυπο: ο φάκελος ανοίγει μόνο με χρονολόγιο/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: OPEN }));
+    await userEvent.click(screen.getByRole("button", { name: "Δοκιμή ξανά" }));
+    expect(api.count("POST", "/matters")).toBe(1);
+  });
+
+  it("lets the user choose another template and then sends it", async () => {
+    const api = await openAndFailOnTemplate();
+    const templates = screen.getByRole("radiogroup", { name: /Πρότυπο διαδικασίας/ });
+    await userEvent.click(within(templates).getByRole("radio", { name: /^Δημοσίευση διαθήκης/ }));
+    expect(screen.queryByText(/δεν είναι πια διαθέσιμο/)).toBeNull();
+    server.use(http.post(`${API}/matters`, async ({ request }) => {
+      api.recorded.push({ method: "POST", path: "/matters", body: await request.json() });
+      return HttpResponse.json({}, { status: 500 });
+    }));
+    await userEvent.click(screen.getByRole("button", { name: OPEN }));
+    await waitFor(() => expect(api.count("POST", "/matters")).toBe(2));
+    expect((api.bodies("POST", "/matters")[1] as Record<string, unknown>).templateId).toBe(ids.template("t2"));
+  });
+
+  it("sends no template only after the user chose the option without one", async () => {
+    const api = await openAndFailOnTemplate();
+    const templates = screen.getByRole("radiogroup", { name: /Πρότυπο διαδικασίας/ });
+    await userEvent.click(within(templates).getByRole("radio", { name: /^Χωρίς πρότυπο/ }));
+    expect(screen.getByRole("button", { name: OPEN })).toBeEnabled();
+    server.use(http.post(`${API}/matters`, async ({ request }) => {
+      api.recorded.push({ method: "POST", path: "/matters", body: await request.json() });
+      return HttpResponse.json({}, { status: 500 });
+    }));
+    await userEvent.click(screen.getByRole("button", { name: OPEN }));
+    await waitFor(() => expect(api.count("POST", "/matters")).toBe(2));
+    expect(api.bodies("POST", "/matters")[1]).not.toHaveProperty("templateId");
+  });
+
+  it("shows a refused template on the template field while the template is still offered", async () => {
+    const api = await openForm();
+    server.use(
+      http.post(`${API}/matters`, async ({ request }) => {
+        api.recorded.push({ method: "POST", path: "/matters", body: await request.json() });
+        return problemWithFields([{ path: "templateId", code: "template.category-mismatch" }]);
+      }),
+    );
+    await userEvent.click(category("Κληρονομικό"));
+    await userEvent.type(titleField(), "αγρός Λαγκαδά");
+    await userEvent.click(screen.getByRole("button", { name: OPEN }));
+    const group = await screen.findByRole("radiogroup", { name: /Πρότυπο διαδικασίας/ });
+    const field = group.closest("fieldset") as HTMLElement;
+    await waitFor(() => expect(within(field).getByRole("alert")).toBeInTheDocument());
+    expect(group).toHaveAttribute("aria-invalid", "true");
+  });
+});

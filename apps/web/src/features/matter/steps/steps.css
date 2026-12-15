@@ -124,3 +124,22 @@
     margin-top: 12px;
   }
 }
+
+.st-tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--warn, #8a5a00);
+}
+
+.st-merged {
+  border: 1px solid var(--line, #d9d4c7);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.st-merged ul {
+  margin: 6px 0 4px 18px;
+  padding: 0;
+}

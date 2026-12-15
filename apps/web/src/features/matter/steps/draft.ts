@@ -35,13 +35,20 @@ export interface ChainDraft {
 
 export interface RemovedStep {
   step: DraftStep;
-  /** Index the step had in the list when it was removed. */
-  index: number;
+  /** Keys of the rows that stood before the step when it was removed, nearest first. */
+  after: string[];
+  /** Keys of the rows that stood after it, nearest first. */
+  before: string[];
 }
 
 function positionOf(draft: Pick<ChainDraft, "slots" | "highest">, index: number): number {
   const slot = draft.slots[index];
   return slot ?? draft.highest + (index - draft.slots.length + 1);
+}
+
+/** The draft with other rows, positions derived again from the slots. */
+export function withSteps(draft: ChainDraft, steps: DraftStep[]): ChainDraft {
+  return renumber(draft, steps);
 }
 
 function renumber(draft: ChainDraft, steps: DraftStep[]): ChainDraft {
@@ -101,12 +108,26 @@ export function removeFromDraft(draft: ChainDraft, key: string): { draft: ChainD
   const index = draft.steps.findIndex((step) => step.key === key);
   if (index < 0) return { draft, removed: null };
   const step = draft.steps[index] as DraftStep;
-  return { draft: renumber(draft, draft.steps.filter((_, at) => at !== index)), removed: { step, index } };
+  const after = draft.steps.slice(0, index).map((row) => row.key).reverse();
+  const before = draft.steps.slice(index + 1).map((row) => row.key);
+  return { draft: renumber(draft, draft.steps.filter((_, at) => at !== index)), removed: { step, after, before } };
 }
 
-/** Puts a removed row back at the index it had (or at the end when the list is shorter now). Returns the index it took. */
-export function restoreToDraft(draft: ChainDraft, removed: RemovedStep): { draft: ChainDraft; index: number } {
-  const index = Math.min(removed.index, draft.steps.length);
+/**
+ * Puts a removed row back next to the row that stood before it (or, failing that, the one that stood after it), so it is
+ * right after later moves. Returns null when the row cannot be placed: a neighbour is known but none is left in the list,
+ * or the row is already there. A row that had no neighbour goes first.
+ */
+export function restoreToDraft(draft: ChainDraft, removed: RemovedStep): { draft: ChainDraft; index: number } | null {
+  if (draft.steps.some((row) => row.key === removed.step.key)) return null;
+  const keys = draft.steps.map((row) => row.key);
+  const afterKey = removed.after.find((key) => keys.includes(key));
+  const beforeKey = removed.before.find((key) => keys.includes(key));
+  let index: number;
+  if (afterKey !== undefined) index = keys.indexOf(afterKey) + 1;
+  else if (beforeKey !== undefined) index = keys.indexOf(beforeKey);
+  else if (removed.after.length === 0 && removed.before.length === 0) index = 0;
+  else return null;
   const steps = [...draft.steps.slice(0, index), removed.step, ...draft.steps.slice(index)];
   return { draft: renumber(draft, steps), index };
 }

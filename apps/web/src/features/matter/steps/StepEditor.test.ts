@@ -154,15 +154,18 @@ describe("a chain that somebody else changed", () => {
 
   it("replaces the draft with the other user's steps when asked", async () => {
     const { renamed } = await staleEditor();
-    await userEvent.click(screen.getByRole("button", { name: "Κράτηση των βημάτων του άλλου χρήστη" }));
+    await userEvent.click(screen.getByRole("button", { name: "Απόρριψη των αλλαγών μου" }));
     await waitFor(() => expect(screen.queryByText("Τα βήματα άλλαξαν από άλλον χρήστη.")).toBeNull());
     await waitFor(() => expect(fieldTitles()).toContain(renamed));
     expect(fieldTitles()).not.toEqual([SECOND, FIRST, LAST]);
   });
 
-  it("saves the own draft on top of the new version when asked", async () => {
+  it("saves the own list on top of the new version only after a named confirmation", async () => {
     const { api } = await staleEditor();
-    await userEvent.click(screen.getByRole("button", { name: "Αποθήκευση των δικών μου αλλαγών" }));
+    await userEvent.click(screen.getByRole("button", { name: "Αποθήκευση της λίστας μου όπως είναι" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(api.count("PUT", /\/steps$/)).toBe(1);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Αφαίρεση και αντικατάσταση" }));
     await waitFor(() => expect(api.count("PUT", /\/steps$/)).toBe(2));
     const [first, second] = api.bodies("PUT", /\/steps$/) as { version: number }[];
     expect(second.version).toBeGreaterThan(first.version);

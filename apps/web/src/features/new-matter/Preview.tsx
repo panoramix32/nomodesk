@@ -18,6 +18,8 @@ export interface PreviewProps {
   category: Category | null;
   /** The chosen template; null for "no template". */
   template: Template | null;
+  /** What was chosen is no longer offered: say that a new choice is needed instead of showing a preview without steps. */
+  choicePending?: boolean;
   clientName: string | null;
   leadName: string;
   leadPersonId: string;
@@ -34,6 +36,7 @@ export interface PreviewProps {
 export function Preview({
   category,
   template,
+  choicePending = false,
   clientName,
   leadName,
   leadPersonId,
@@ -125,7 +128,7 @@ export function Preview({
           <p className="small muted">{t("dateNote")}</p>
         </>
       ) : (
-        <p className="small muted nm-pvnone">{category ? t("noSteps") : t("pickCategory")}</p>
+        <p className="small muted nm-pvnone">{choicePending ? t("choosePending") : category ? t("noSteps") : t("pickCategory")}</p>
       )}
       {children}
     </aside>

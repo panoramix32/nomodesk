@@ -8,6 +8,7 @@ import { installDemoApiW2 } from "../../../../test/fixtures/demo-api-w2";
 import { main, within } from "../../../../test/fixtures/dom";
 import { renderRouteW2 } from "../../../../test/fixtures/route-w2";
 import { toastText } from "../../../../test/fixtures/w2-dom";
+import { makeQueryClient } from "@/lib/query-client";
 import { server } from "../../../../test/setup/server";
 
 vi.mock("next/navigation", async () => (await import("../../../../test/fixtures/route")).navigationModule);
@@ -70,6 +71,40 @@ describe("editing the details of a matter", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Αποθήκευση" }));
     expect(await within(dialog).findAllByText(/./, { selector: ".field-error" })).not.toHaveLength(0);
     expect(api.count("PATCH", `/matters/${ids.matter(matter.id)}`)).toBe(0);
+  });
+});
+
+describe("the people of a matter that a colleague changed while the dialog was open", () => {
+  it("keeps the colleague addition when the user adds somebody else", async () => {
+    const live = { on: false };
+    const colleague = ids.person("KM");
+    const api = installDemoApiW2({
+      pages: {
+        [CODE]: (page) => (live.on ? { ...page, people: [...page.people, { ...page.people[0]!, id: colleague }] } : page),
+      },
+    });
+    const matter = matterByCode(CODE);
+    const client = makeQueryClient();
+    await renderRouteW2(`/matters/${ids.matter(matter.id)}`, { client });
+    await screen.findByRole("heading", { level: 1, name: matter.title });
+    await userEvent.click(screen.getByRole("button", { name: "Επεξεργασία στοιχείων" }));
+    const dialog = await screen.findByRole("dialog", { name: "Επεξεργασία στοιχείων" });
+    const checkedBefore = within(dialog).getAllByRole("checkbox").filter((box) => (box as HTMLInputElement).checked).length;
+    const reads = api.pageReads(ids.matter(matter.id));
+    live.on = true;
+    await client.invalidateQueries({ queryKey: ["matter", ids.matter(matter.id)] });
+    await waitFor(() => expect(api.pageReads(ids.matter(matter.id))).toBeGreaterThan(reads));
+    const unchecked = within(dialog)
+      .getAllByRole("checkbox")
+      .filter((box) => !(box as HTMLInputElement).checked)
+      .at(-1);
+    expect(unchecked).toBeDefined();
+    await userEvent.click(unchecked!);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Αποθήκευση" }));
+    await waitFor(() => expect(api.count("PATCH", `/matters/${ids.matter(matter.id)}`)).toBe(1));
+    const body = api.bodies("PATCH", `/matters/${ids.matter(matter.id)}`)[0] as { peopleIds: string[] };
+    expect(body.peopleIds).toContain(colleague);
+    expect(body.peopleIds).toHaveLength(checkedBefore + 2);
   });
 });
 
