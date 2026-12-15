@@ -820,6 +820,13 @@
         "verifiedAt": "2026-12-15T07:10:36.492Z",
         "blob": "eeca53f95d7ece8b3cbdbe370f6d1e8835e494f7",
         "changed": 4
+      },
+      "apps/web/test/setup/setup.ts": {
+        "class": "fixture",
+        "reason": "CI run 49532903977: asyncUtilTimeout raised to 5 s as harness safeguard, no assertion changed",
+        "openedAt": "2026-12-15T13:14:31.254Z",
+        "verifiedAt": null,
+        "blob": null
       }
     },
     "worktreeCleanup": [],
@@ -855,5 +862,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T12:18:44.167Z"
+  "updatedAt": "2026-12-15T13:14:35.591Z"
 }
