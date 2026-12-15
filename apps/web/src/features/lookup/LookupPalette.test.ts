@@ -213,3 +213,91 @@ describe("the palette and a dialog that is open", () => {
     expect(edit.contains(document.activeElement)).toBe(true);
   });
 });
+
+describe("the next step on a client row", () => {
+  const LONG = "Κατάθεση προσθήκης-αντίκρουσης με όλα τα συνημμένα έγγραφα και τα αποδεικτικά επίδοσης προς τον αντίδικο";
+  const step = (key: string, title: string, dueOn: string | null) => ({
+    id: ids.matter(key),
+    matterId: ids.matter("m1"),
+    matterCode: "Φ-2026/001",
+    title,
+    dueOn,
+    isDeadline: false,
+    anchorLabel: null,
+    ownerPersonId: ids.person("maria"),
+    ownerName: "Μαρία",
+    ownerInitials: "ΜΑ",
+    chainPosition: null,
+    chainLength: null,
+  });
+  const client = (key: string, name: string, nextStep: ReturnType<typeof step> | null) => ({
+    id: ids.client(key),
+    name,
+    shortName: null,
+    city: null,
+    activeMatterCount: 1,
+    archivedMatterCount: 0,
+    nextStep,
+  });
+
+  async function openWith(clients: ReturnType<typeof client>[]): Promise<{ dialog: HTMLElement; asked: string[] }> {
+    installDemoApiW2();
+    const asked: string[] = [];
+    server.use(
+      http.get(`${API}/lookup`, ({ request }) => {
+        asked.push(new URL(request.url).searchParams.get("q") ?? "");
+        return HttpResponse.json({ businessDate: "2026-12-14", mode: "recent", clients, matters: [] });
+      }),
+    );
+    expect((await renderRouteW2("/today")).found).toBe(true);
+    await screen.findByRole("heading", { name: /^Εκπρόθεσμα\s*\d+$/ });
+    await userEvent.click(trigger());
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getAllByRole("option").length).toBeGreaterThan(clients.length));
+    return { dialog, asked };
+  }
+
+  const text = (element: HTMLElement) => (element.textContent ?? "").replace(/\s+/g, " ").trim();
+
+  it("words the due date against the business date of the answer, one line per client, and none without a step", async () => {
+    const { dialog } = await openWith([
+      client("c1", "Πρώτος Α", step("m1", "Σημερινό βήμα", "2026-12-14")),
+      client("c2", "Δεύτερος Β", step("m2", "Αυριανό βήμα", "2026-12-15")),
+      client("c3", "Τρίτος Γ", step("m3", "Εκπρόθεσμο βήμα", "2026-12-11")),
+      client("c4", "Τέταρτος Δ", step("m4", "Μακρινό βήμα", "2027-01-20")),
+      client("c5", "Πέμπτος Ε", null),
+    ]);
+    const options = within(dialog).getAllByRole("option");
+    const row = (name: string) => options.find((option) => text(option).startsWith(name)) as HTMLElement;
+    expect(text(row("Πρώτος"))).toContain("Επόμενο: Σημερινό βήμα · σήμερα");
+    expect(text(row("Δεύτερος"))).toContain("Επόμενο: Αυριανό βήμα · αύριο");
+    expect(text(row("Τρίτος"))).toContain("Επόμενο: Εκπρόθεσμο βήμα · εκπρόθεσμο από 11/12");
+    expect(text(row("Τέταρτος"))).toContain("Επόμενο: Μακρινό βήμα · 20/01/2027");
+    expect(text(row("Πέμπτος"))).not.toContain("Επόμενο");
+    expect(row("Πέμπτος").querySelectorAll(".pal-next")).toHaveLength(0);
+    expect(dialog.querySelectorAll(".pal-next")).toHaveLength(4);
+  });
+
+  it("keeps a long title whole in the document and in its tooltip, apart from the due wording, and the overdue wording in bold text", async () => {
+    const { dialog } = await openWith([client("c1", "Πρώτος Α", step("m1", LONG, "2026-12-11"))]);
+    const title = dialog.querySelector(".pal-next-t") as HTMLElement;
+    expect(title).toHaveAttribute("title", LONG);
+    expect(text(title)).toBe(`Επόμενο: ${LONG}`);
+    const due = dialog.querySelector(".pal-next-d") as HTMLElement;
+    expect(text(due)).toBe("· εκπρόθεσμο από 11/12");
+    expect(due.textContent).not.toContain(LONG);
+  });
+
+  it("leaves the rows links, the first one active, and asks for nothing more than the one lookup", async () => {
+    const { dialog, asked } = await openWith([
+      client("c1", "Πρώτος Α", step("m1", "Βήμα", "2026-12-14")),
+      client("c2", "Δεύτερος Β", null),
+    ]);
+    const options = within(dialog).getAllByRole("option");
+    expect(options[0]).toHaveAttribute("href", `/clients/${ids.client("c1")}`);
+    expect(options[1]).toHaveAttribute("href", `/clients/${ids.client("c2")}`);
+    expect(options[0]).toHaveAttribute("aria-selected", "true");
+    expect(within(dialog).getByRole("combobox")).toHaveAttribute("aria-activedescendant", options[0]?.id);
+    expect(asked).toEqual([""]);
+  });
+});
