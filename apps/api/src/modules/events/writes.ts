@@ -91,7 +91,7 @@ export async function createEvent(tx: Tx, auth: AuthContext, matterId: string, i
 
   const startTime = input.startTime ?? null;
   const endTime = input.endTime ?? null;
-  const rateCents = external ? 0 : await resolveRateCents(tx, matter.id, author.id);
+  const rateCents = external ? 0 : await resolveRateCents(tx, matter.id, author.id, auth.practiceId);
   const inserted = await eventsRepo.insert(tx, {
     practiceId: auth.practiceId,
     matterId: matter.id,

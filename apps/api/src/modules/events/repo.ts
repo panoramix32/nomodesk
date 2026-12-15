@@ -132,10 +132,16 @@ export interface NewLink {
 
 /**
  * The rate snapshot of a new entry (SPEC §4.3): the matter's rate when set, else the author's default; 0 for an external.
- * A matter or an author that is not found (or an author of another practice than the matter) throws 404: a missing
+ * Pass `practiceId` to scope the matter itself to the caller's practice (the author is always joined to the matter's
+ * practice). A matter or an author that is not found (or an author of another practice than the matter) throws 404: a missing
  * source of the rate is never priced at 0.
  */
-export async function resolveRateCents(tx: Db | Tx, matterId: string, authorPersonId: string): Promise<number> {
+export async function resolveRateCents(
+  tx: Db | Tx,
+  matterId: string,
+  authorPersonId: string,
+  practiceId?: string,
+): Promise<number> {
   const rows = await (tx as Db)
     .select({
       matterRate: matters.rateCents,
@@ -144,7 +150,7 @@ export async function resolveRateCents(tx: Db | Tx, matterId: string, authorPers
     })
     .from(matters)
     .innerJoin(people, and(eq(people.id, authorPersonId), eq(people.practiceId, matters.practiceId)))
-    .where(eq(matters.id, matterId))
+    .where(practiceId === undefined ? eq(matters.id, matterId) : and(eq(matters.id, matterId), eq(matters.practiceId, practiceId)))
     .limit(1);
   const row = rows[0];
   if (!row) throw problem(404, PROBLEM_CODES.notFound);

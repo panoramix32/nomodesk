@@ -2,6 +2,7 @@
 // the frozen rate, external authors, times, links, "mark done" and next step, the delete hooks, audit rows, and the
 // requests that arrive at the same moment. Self-contained (src/ cannot import test/): its own pool on DATABASE_URL.
 import type { FastifyInstance, FastifyRequest } from "fastify";
+import { Writable } from "node:stream";
 import { sql } from "drizzle-orm";
 import pg from "pg";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -74,11 +75,11 @@ async function step(practiceId: string, matterId: string, owner: string, title: 
   );
 }
 async function eventRow(w: World, matterId: string, createdBy: string, over: Record<string, unknown> = {}) {
-  const v = { author: createdBy, minutes: 60, rate: 11000, start: null, end: null, source: "composer", sourceAction: null, on: TODAY, ...over };
+  const v = { practice: w.practiceId, author: createdBy, minutes: 60, rate: 11000, start: null, end: null, source: "composer", sourceAction: null, on: TODAY, ...over };
   return one(
     `insert into events (practice_id, matter_id, occurred_on, start_time, end_time, minutes, kind, note, author_person_id, billable, rate_cents, source, source_action_id, created_by)
      values ($1, $2, $3, $4, $5, $6, 'note', 'αρχικό κείμενο', $7, true, $8, $9, $10, $11) returning id`,
-    [w.practiceId, matterId, v.on, v.start, v.end, v.minutes, v.author, v.rate, v.source, v.sourceAction, createdBy],
+    [v.practice, matterId, v.on, v.start, v.end, v.minutes, v.author, v.rate, v.source, v.sourceAction, createdBy],
   );
 }
 
@@ -108,7 +109,7 @@ let app: FastifyInstance | null = null;
 let audit: Recorder;
 let world: World;
 
-async function start(): Promise<FastifyInstance> {
+async function start(logs?: { stream: Writable; level: string }): Promise<FastifyInstance> {
   audit = new Recorder();
   const people: Record<string, AuthContext> = {
     mt: { personId: world.mt, practiceId: world.practiceId, isAdmin: true, authUserId: "auth-mt" },
@@ -118,7 +119,8 @@ async function start(): Promise<FastifyInstance> {
   };
   app = await buildApp({
     audit,
-    config: { LOG_LEVEL: "silent" },
+    config: { LOG_LEVEL: (logs?.level ?? "silent") as "silent" },
+    ...(logs ? { logStream: logs.stream } : {}),
     sessionResolver: async (request: FastifyRequest) => {
       const name = request.headers[HEADER];
       return typeof name === "string" ? (people[name] ?? null) : null;
@@ -265,11 +267,14 @@ describe("who may edit or delete (SPEC 6.1)", () => {
 
   it("answers 404 for an entry of another practice, whoever asks, and leaves it alone", async () => {
     const a = await start();
-    const foreign = await eventRow(world, world.otherMatter, world.otherMt);
+    const foreign = await eventRow(world, world.otherMatter, world.otherMt, { practice: world.otherPracticeId });
+    expect(await q(`select practice_id from events where id = $1`, [foreign])).toEqual([{ practice_id: world.otherPracticeId }]);
     expect((await patch(a, "mt", foreign, { note: "όχι" })).statusCode).toBe(404);
     expect((await del(a, "mt", foreign)).statusCode).toBe(404);
-    expect((await patch(a, "other", foreign, { note: "ναι" })).statusCode).toBe(404);
     expect(await q(`select note from events where id = $1`, [foreign])).toEqual([{ note: "αρχικό κείμενο" }]);
+    // positive control: the entry's own practice admin edits it
+    expect((await patch(a, "other", foreign, { note: "ναι" })).statusCode).toBe(200);
+    expect(await q(`select note from events where id = $1`, [foreign])).toEqual([{ note: "ναι" }]);
   });
 
   it("answers 409 on an archived matter to the creator, and 403 first to a user with no right to the entry", async () => {
@@ -367,6 +372,84 @@ describe("editing an entry", () => {
     expect((await patch(a, "np", id, { note: "δεν θα μείνει", links: links(2, "q") })).statusCode).toBe(500);
     expect(await q(`select note from events where id = $1`, [id])).toEqual([{ note: "αρχικό κείμενο" }]);
     expect(await q(`select 1 from event_links`)).toHaveLength(0);
+  });
+});
+
+function captureLogs() {
+  const lines: string[] = [];
+  const stream = new Writable({
+    write(chunk, _enc, done) {
+      lines.push(String(chunk));
+      done();
+    },
+  });
+  return { stream, level: "debug", text: () => lines.join("")  };
+}
+
+describe("after-commit steps of the delete hooks", () => {
+  it("runs no callback when the delete transaction fails, and keeps the entry", async () => {
+    const a = await start();
+    const id = await eventRow(world, world.matter, world.np);
+    let callbacks = 0;
+    a.eventDeleteHooks.add(async () => async () => void (callbacks += 1));
+    audit.failing = true;
+    expect((await del(a, "np", id)).statusCode).toBe(500);
+    expect(callbacks).toBe(0);
+    expect(await q(`select 1 from events where id = $1`, [id])).toHaveLength(1);
+  });
+
+  it("runs no callback when a later hook fails", async () => {
+    const a = await start();
+    const id = await eventRow(world, world.matter, world.np);
+    let callbacks = 0;
+    a.eventDeleteHooks.add(async () => async () => void (callbacks += 1));
+    a.eventDeleteHooks.add(async () => {
+      throw new Error("second hook failed");
+    });
+    expect((await del(a, "np", id)).statusCode).toBe(500);
+    expect(callbacks).toBe(0);
+    expect(await q(`select 1 from events where id = $1`, [id])).toHaveLength(1);
+  });
+
+  it("runs the callback once after the commit, when the row is already gone", async () => {
+    const a = await start();
+    const id = await eventRow(world, world.matter, world.np);
+    const seen: boolean[] = [];
+    a.eventDeleteHooks.add(async () => async () => {
+      seen.push((await q(`select 1 from events where id = $1`, [id])).length === 0);
+    });
+    expect((await del(a, "np", id)).statusCode).toBe(204);
+    expect(seen).toEqual([true]);
+  });
+
+  it("runs the second callback when the first throws, answers 204 and logs without sensitive text", async () => {
+    const logs = captureLogs();
+    const a = await start(logs);
+    const id = await eventRow(world, world.matter, world.np);
+    const ran: string[] = [];
+    a.eventDeleteHooks.add(async () => async () => {
+      ran.push("first");
+      throw new Error("cannot remove /store/p/secret-key-Εμπιστευτικό.pdf");
+    });
+    a.eventDeleteHooks.add(async () => async () => void ran.push("second"));
+    a.eventDeleteHooks.add(async () => undefined);
+    expect((await del(a, "np", id)).statusCode).toBe(204);
+    expect(ran).toEqual(["first", "second"]);
+    expect(await q(`select 1 from events where id = $1`, [id])).toHaveLength(0);
+    const text = logs.text();
+    expect(text).toContain(id);
+    expect(text).not.toContain("secret-key");
+    expect(text).not.toContain("Εμπιστευτικό");
+    expect(text).not.toContain("/store/");
+  });
+
+  it("still deletes with a hook that returns nothing", async () => {
+    const a = await start();
+    const id = await eventRow(world, world.matter, world.np);
+    let calls = 0;
+    a.eventDeleteHooks.add(async () => void (calls += 1));
+    expect((await del(a, "np", id)).statusCode).toBe(204);
+    expect(calls).toBe(1);
   });
 });
 
@@ -478,5 +561,8 @@ describe("resolveRateCents", () => {
     await expect(resolveRateCents(a.db, unknown, world.np)).rejects.toMatchObject({ status: 404 });
     await expect(resolveRateCents(a.db, world.matter, unknown)).rejects.toMatchObject({ status: 404 });
     await expect(resolveRateCents(a.db, world.matter, world.otherMt)).rejects.toMatchObject({ status: 404 });
+    // scoped to a practice: the matter of another practice is not found, the own one is
+    await expect(resolveRateCents(a.db, world.otherMatter, world.otherMt, world.practiceId)).rejects.toMatchObject({ status: 404 });
+    expect(await resolveRateCents(a.db, world.otherMatter, world.otherMt, world.otherPracticeId)).toBe(9000);
   });
 });

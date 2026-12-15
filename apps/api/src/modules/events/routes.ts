@@ -14,7 +14,7 @@ import { defineRoute } from "../../lib/route.js";
 import { mattersRepo } from "../matters/repo.js";
 import { requireAuth } from "../practice/auth.js";
 import { decodeTimelineCursor } from "./cursor.js";
-import { ensureEventDeleteHooks } from "./hooks.js";
+import { ensureEventDeleteHooks, runAfterCommit, type AfterCommit } from "./hooks.js";
 import { eventsRepo } from "./repo.js";
 import { buildTimelinePage } from "./service.js";
 import { eventsService } from "./writes.js";
@@ -127,6 +127,7 @@ async function eventsRoutes(app: FastifyInstance): Promise<void> {
   defineRoute(app, routes.eventDelete, async (request) => {
     const auth = requireAuth(request);
     const { eventId } = request.params;
+    const afterCommit: AfterCommit[] = [];
     await withTransaction(app.db, (tx) =>
       eventsService.deleteEvent(tx, auth, eventId, {
         // The audit row first, then the hooks (objects of the attachments): a failing audit leaves no object removed.
@@ -141,10 +142,24 @@ async function eventsRoutes(app: FastifyInstance): Promise<void> {
               matterId: context.matterId,
             }),
           );
-          await app.eventDeleteHooks.run(hookTx, id);
+          afterCommit.push(...(await app.eventDeleteHooks.run(hookTx, id)));
         },
       }),
     );
+    // Committed: now the steps outside the database. A failure is logged by event id, hook index and error name only
+    // (an error message can carry a path or a file name); it never changes the 204 already decided.
+    await runAfterCommit(afterCommit, (hook, error) => {
+      const e = error as { name?: unknown; code?: unknown } | null;
+      request.log.error(
+        {
+          eventId,
+          hook,
+          errorName: typeof e?.name === "string" ? e.name : "unknown",
+          errorCode: typeof e?.code === "string" ? e.code : null,
+        },
+        "event delete: an after-commit step failed",
+      );
+    });
   });
 }
 

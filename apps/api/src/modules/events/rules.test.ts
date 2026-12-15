@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEventDeleteHooks } from "./hooks.js";
+import { createEventDeleteHooks, runAfterCommit } from "./hooks.js";
 import { orderedLinkIds } from "./repo.js";
 import { buildPatch, canModifyEvent, mergeTimes, minutesOf, toNewLinks } from "./rules.js";
 
@@ -104,5 +104,34 @@ describe("createEventDeleteHooks", () => {
     expect(hooks.size).toBe(3);
     await expect(hooks.run({} as never, "e1")).rejects.toThrow("boom");
     expect(order).toEqual(["a:e1"]);
+  });
+
+  it("collects the after-commit callbacks in order and ignores hooks that return nothing", async () => {
+    const hooks = createEventDeleteHooks();
+    const cb1 = async () => {};
+    const cb2 = async () => {};
+    hooks.add(async () => cb1);
+    hooks.add(async () => undefined);
+    hooks.add(async () => cb2);
+    expect(await hooks.run({} as never, "e1")).toEqual([cb1, cb2]);
+  });
+});
+
+describe("runAfterCommit", () => {
+  it("runs every callback in order, reporting a failure by index without stopping", async () => {
+    const ran: number[] = [];
+    const failed: number[] = [];
+    await runAfterCommit(
+      [
+        async () => void ran.push(0),
+        async () => {
+          throw new Error("x");
+        },
+        async () => void ran.push(2),
+      ],
+      (index) => failed.push(index),
+    );
+    expect(ran).toEqual([0, 2]);
+    expect(failed).toEqual([1]);
   });
 });
