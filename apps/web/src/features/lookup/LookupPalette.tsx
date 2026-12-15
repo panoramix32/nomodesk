@@ -7,7 +7,7 @@
 // palette closes; a request nobody waits for any more is aborted (a new string, or closing). Only the answer for the text
 // typed now is listed, and Enter acts on that one: while the answer is on its way, Enter waits for it.
 // All palette state is local to this component, so a key press never re-renders the shell.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -77,6 +77,8 @@ function PaletteLayer({ returnTo, onClose }: Omit<LookupPaletteProps, "open">) {
     // One request per string for as long as the palette is open; closing removes them all (below).
     staleTime: Infinity,
     gcTime: Infinity,
+    // The last answer stays on screen, greyed and inert, until the one for the text typed now arrives.
+    placeholderData: keepPreviousData,
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -90,10 +92,14 @@ function PaletteLayer({ returnTo, onClose }: Omit<LookupPaletteProps, "open">) {
 
   // Only the answer for the text typed now is shown: a list for an earlier text would be offered for the wrong words.
   const answered = asked === wanted;
-  const fresh = answered && query.isSuccess;
+  // The list of an earlier text may stay in view while the new answer is on its way, but only as rows nobody can act on: they
+  // are not in `items`, so no key and no click reaches them.
+  const fresh = answered && query.isSuccess && !query.isPlaceholderData;
   const failed = answered && query.isError;
   const answer = fresh ? query.data : undefined;
+  const earlier = !fresh && !failed ? query.data : undefined;
   const items = useMemo(() => buildItems(answer, wanted), [answer, wanted]);
+  const earlierItems = useMemo(() => buildItems(earlier, "").filter((item) => item.section !== "new"), [earlier]);
   const none = fresh && answer?.mode === "search" && hasNoResult(items);
 
   const [moved, setMoved] = useState<{ items: PaletteItem[]; index: number }>({ items, index: 0 });
@@ -217,6 +223,25 @@ function PaletteLayer({ returnTo, onClose }: Omit<LookupPaletteProps, "open">) {
 
   const rows: ReactNode[] = [];
   let section: PaletteSection | null = null;
+  // The list of the earlier text: for the eye only (hidden from assistive technology, no role, no link), so it is never an
+  // option that a key or a click could open.
+  const earlierRows: ReactNode[] = [];
+  let earlierSection: PaletteSection | null = null;
+  for (const item of earlierItems) {
+    if (item.section !== earlierSection) {
+      earlierSection = item.section;
+      earlierRows.push(
+        <div key={`h-${item.section}`} className="pal-gh">
+          {headings[item.section]}
+        </div>,
+      );
+    }
+    earlierRows.push(
+      <div key={item.id} className="pal-opt pal-opt-earlier">
+        <RowBody item={item} today={earlier?.businessDate} />
+      </div>,
+    );
+  }
   items.forEach((item, index) => {
     if (item.section !== section) {
       section = item.section;
@@ -287,6 +312,11 @@ function PaletteLayer({ returnTo, onClose }: Omit<LookupPaletteProps, "open">) {
           </div>
         ) : null}
         <div role="listbox" id={listId} aria-label={t("listLabel")} aria-busy={!fresh && !failed} className="pal-list">
+          {earlierRows.length > 0 ? (
+            <div aria-hidden="true" className="pal-earlier">
+              {earlierRows}
+            </div>
+          ) : null}
           {rows}
         </div>
         {!fresh && !failed ? <div className="pal-wait">{t("status.searching")}</div> : null}
