@@ -6,7 +6,10 @@ import {
   compareEventsNewestFirst,
   compareMatterCodes,
   compareStepsEarliestFirst,
+  compareUrgency,
   registerLineCount,
+  toStepSummary,
+  urgencyRank,
   toEventSummary,
   type EventSummaryRow,
   type RegisterClientRow,
@@ -28,7 +31,7 @@ function eventRow(n: number, occurredOn: string, startTime: string | null, creat
 function stepSummary(n: number, matterId: string, matterCode: string, dueOn: string | null): StepSummaryRow {
   return {
     id: id(n), matterId, matterCode, title: `Βήμα ${n}`, dueOn, isDeadline: false, anchorLabel: null,
-    ownerPersonId: id(700), ownerName: "Α Β", ownerInitials: "ΑΒ",
+    ownerPersonId: id(700), ownerName: "Α Β", ownerInitials: "ΑΒ", chainPosition: null, chainLength: null,
   };
 }
 
@@ -96,19 +99,27 @@ describe("register", () => {
     matters,
     clients,
     categories: [catB, catA, catOld, catUnused],
-    lastEventOn: new Map([[id(30), "2026-12-10"]]),
+    businessDate: "2026-12-14",
+    dueCounts: { overdue: 3, today: 1 },
+    lastEvents: new Map([[id(30), { matterId: id(30), occurredOn: "2026-12-10", kind: "call" as const, authorName: "Μαρία Θεοδωρίδου", authorInitials: "ΜΘ" }]]),
     nextSteps: new Map([[id(31), stepSummary(40, id(31), "Φ-2026/003", "2026-12-15")]]),
   };
 
-  it("groups by client in the given client order, lines by code, with the closing line of clients without active matters", () => {
+  it("groups by client in name order, lines by code when nothing is due, with the closing line of clients without active matters", () => {
     const body = RegisterResponse.parse(buildRegister(input));
     expect(body.groups.map((g) => [g.name, g.archivedCount, g.matters.map((m) => m.code)])).toEqual([
       ["Άλφα", 1, ["Φ-2026/003", "Φ-2026/012"]],
       ["Βήτα", 0, ["Φ-2026/007"]],
     ]);
     expect(body.groups[0]!.matters[0]!.nextStep?.title).toBe("Βήμα 40");
-    expect(body.groups[0]!.matters[1]!.lastEventOn).toBe("2026-12-10");
-    expect(body.groups[0]!.matters[0]!.lastEventOn).toBeNull();
+    expect(body.groups[0]!.matters[1]).toMatchObject({
+      lastEventOn: "2026-12-10", lastEventKind: "call", lastEventAuthorName: "Μαρία Θεοδωρίδου", lastEventAuthorInitials: "ΜΘ",
+    });
+    expect(body.groups[0]!.matters[0]).toMatchObject({
+      lastEventOn: null, lastEventKind: null, lastEventAuthorName: null, lastEventAuthorInitials: null,
+    });
+    expect(body.businessDate).toBe("2026-12-14");
+    expect(body.dueCounts).toEqual({ overdue: 3, today: 1 });
     expect(body.clientsWithoutActiveMatter.map((c) => c.name)).toEqual(["Γάμμα", "Δέλτα"]);
     expect(body.totalActive).toBe(3);
     expect(registerLineCount(body)).toBe(3);
@@ -140,6 +151,74 @@ describe("register", () => {
     expect(body.groups).toEqual([]);
     expect(body.clientsWithoutActiveMatter).toHaveLength(4);
     expect(body.totalActive).toBe(0);
+  });
+
+  it("orders client groups urgent first, then by name with Greek before Latin, and lines overdue, today, then by code", () => {
+    const people = [client(60, "Zeta Ltd", 2, 0), client(61, "Ωμέγα", 1, 0), client(62, "Αλφα", 1, 0), client(63, "Βήτα", 2, 0), client(64, "Γάμμα", 0, 0)];
+    const m = (n: number, seq: number, clientN: number): RegisterMatterRow => ({
+      ...matter(n, seq, 20, catA), clientId: id(clientN), clientName: people.find((c) => c.id === id(clientN))!.name,
+    });
+    const rows = [m(70, 1, 60), m(71, 2, 60), m(72, 3, 61), m(73, 4, 62), m(74, 5, 63), m(75, 6, 63)];
+    const next = new Map([
+      [id(70), stepSummary(80, id(70), "Φ-2026/001", "2026-12-14")],
+      [id(71), stepSummary(81, id(71), "Φ-2026/002", "2026-12-12")],
+      [id(72), stepSummary(82, id(72), "Φ-2026/003", "2026-12-10")],
+      [id(74), stepSummary(84, id(74), "Φ-2026/005", "2026-12-20")],
+      [id(75), stepSummary(85, id(75), "Φ-2026/006", "2026-12-14")],
+    ]);
+    const body = buildRegister({ ...input, matters: rows, clients: people, nextSteps: next, lastEvents: new Map() });
+    // Ωμέγα overdue since 10/12, Zeta since 12/12; Βήτα due today; Αλφα quiet.
+    expect(body.groups.map((g) => g.name)).toEqual(["Ωμέγα", "Zeta Ltd", "Βήτα", "Αλφα"]);
+    expect(body.groups[1]!.matters.map((l) => l.code)).toEqual(["Φ-2026/002", "Φ-2026/001"]);
+    expect(body.groups[2]!.matters.map((l) => l.code)).toEqual(["Φ-2026/006", "Φ-2026/005"]);
+    expect(body.clientsWithoutActiveMatter.map((c) => c.name)).toEqual(["Γάμμα"]);
+
+    const byCategory = buildRegister({ ...input, groupBy: "category", matters: rows, clients: people, nextSteps: next, lastEvents: new Map() });
+    expect(byCategory.groups.map((g) => g.id)).toEqual([catA.id]);
+    expect(byCategory.groups[0]!.matters.map((l) => l.code)).toEqual(["Φ-2026/003", "Φ-2026/002", "Φ-2026/001", "Φ-2026/006", "Φ-2026/004", "Φ-2026/005"]);
+  });
+
+  it("breaks a tie between two clients of the same name by id, and lists the closing line in name order", () => {
+    const people = [client(91, "Ίδιος", 1, 0), client(90, "Ίδιος", 1, 0), client(92, "Baltic", 0, 0), client(93, "Ζήνων", 0, 0)];
+    const rows = [{ ...matter(95, 1, 20, catA), clientId: id(91) }, { ...matter(96, 2, 20, catA), clientId: id(90) }];
+    const body = buildRegister({ ...input, matters: rows, clients: people, nextSteps: new Map(), lastEvents: new Map() });
+    expect(body.groups.map((g) => g.id)).toEqual([id(90), id(91)]);
+    expect(body.clientsWithoutActiveMatter.map((c) => c.name)).toEqual(["Ζήνων", "Baltic"]);
+  });
+
+  it("orders by the filtered lines: a client whose overdue matter is filtered out is not ranked by it", () => {
+    const people = [client(60, "Άλφα", 2, 0), client(61, "Βήτα", 1, 0)];
+    const rows = [
+      { ...matter(70, 1, 20, catA), clientId: id(60) },
+      { ...matter(71, 2, 20, catB), clientId: id(60) },
+      { ...matter(72, 3, 20, catB), clientId: id(61) },
+    ];
+    const next = new Map([
+      [id(70), stepSummary(80, id(70), "Φ-2026/001", "2026-12-01")],
+      [id(72), stepSummary(82, id(72), "Φ-2026/003", "2026-12-14")],
+    ]);
+    const filtered = buildRegister({ ...input, categoryId: catB.id, matters: rows, clients: people, nextSteps: next, lastEvents: new Map() });
+    expect(filtered.groups.map((g) => g.name)).toEqual(["Βήτα", "Άλφα"]);
+    expect(filtered.dueCounts).toEqual(input.dueCounts);
+  });
+});
+
+describe("urgency", () => {
+  const day = "2026-12-14";
+  it("ranks overdue, due today and quiet (later or undated)", () => {
+    expect([urgencyRank("2026-12-13", day), urgencyRank(day, day), urgencyRank("2026-12-15", day), urgencyRank(null, day), urgencyRank(undefined, day)]).toEqual([0, 1, 2, 2, 2]);
+  });
+
+  it("orders two overdue items by due date and leaves equal ranks otherwise tied", () => {
+    expect(compareUrgency({ nextDueOn: "2026-12-01" }, { nextDueOn: "2026-12-10" }, day)).toBeLessThan(0);
+    expect(compareUrgency({ nextDueOn: "2026-12-10" }, { nextDueOn: "2026-12-10" }, day)).toBe(0);
+    expect(compareUrgency({ nextDueOn: "2026-12-20" }, { nextDueOn: null }, day)).toBe(0);
+    expect(compareUrgency({ nextDueOn: day }, { nextDueOn: "2026-12-13" }, day)).toBeGreaterThan(0);
+  });
+
+  it("maps chain position and length onto the step summary", () => {
+    expect(toStepSummary({ ...stepSummary(1, id(2), "Φ-2026/057", day), chainPosition: 3, chainLength: 4 })).toMatchObject({ chainPosition: 3, chainLength: 4 });
+    expect(toStepSummary(stepSummary(1, id(2), "Φ-2026/041", day))).toMatchObject({ chainPosition: null, chainLength: null });
   });
 });
 

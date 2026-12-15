@@ -3,7 +3,8 @@
 // practice_id, and every join repeats it, so a row of another practice can never be joined in. Each read model is a
 // fixed number of queries whatever the number of matters (no N+1): `distinct on` picks one row per matter.
 import { PROBLEM_CODES } from "@nomodesk/shared";
-import { and, asc, desc, eq, inArray, isNotNull, max, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Db, Tx } from "../../db/client.js";
 import {
   actions,
@@ -22,10 +23,12 @@ import { problem } from "../../lib/problem.js";
 import type {
   AnchorDateRow,
   ChainRow,
+  ClientMatterRow,
   EventSummaryRow,
   MatterPersonRow,
   MatterTimeRow,
   RegisterClientRow,
+  RegisterLastEventRow,
   RegisterMatterRow,
   StepRow,
   StepSummaryRow,
@@ -44,6 +47,33 @@ function scopeConditions(practiceId: string, scope: MatterScope): SQL[] {
   if (scope.clientId) conditions.push(eq(matters.clientId, scope.clientId));
   if (scope.activeOnly) conditions.push(eq(matters.status, "active"));
   return conditions;
+}
+
+/**
+ * The steps of a chain, as a second reference to `actions` for the chain-length subquery. Interpolated in raw SQL an
+ * alias renders as its bare name, so the subquery names the table and the alias itself (`actions as chain_steps`).
+ */
+const chainSteps = alias(actions, "chain_steps");
+
+/**
+ * Chain length of the step in the current row of `actions` (SPEC §4.11): the greater of the number of steps in its
+ * chain (done and open) and the highest position in it; null for a standalone step. A correlated subquery evaluated
+ * inside the one statement, scoped by practice_id, so it adds no round trip. Shared with Σήμερα; every read that needs
+ * the length uses this function, never its own copy of the subquery.
+ *
+ * The subquery also correlates on `matter_id`: a chain belongs to exactly one matter (`chains.matter_id`), and every
+ * write puts a chain's steps on that matter, so the result is the same, but it lets PostgreSQL reach the chain's steps
+ * through `actions_matter_chain_position_idx` (matter_id, chain_id, position). Without it no index starts with
+ * `chain_id` and the subquery scans `actions` once per candidate row (quadratic in the size of the practice).
+ */
+export function chainLengthSql(practiceId: string): SQL<number | null> {
+  return sql<number | null>`case when ${actions.chainId} is null then null else (
+    select greatest(count(*), coalesce(max(${chainSteps.position}), 0))::int
+    from ${actions} as ${sql.identifier("chain_steps")}
+    where ${chainSteps.matterId} = ${actions.matterId}
+      and ${chainSteps.chainId} = ${actions.chainId}
+      and ${chainSteps.practiceId} = ${practiceId}
+  ) end`;
 }
 
 /** `HH:mm` of a Postgres `time` value (`HH:mm:ss`). */
@@ -222,7 +252,7 @@ export const mattersRepo = {
       .where(and(eq(matters.practiceId, practiceId), eq(matters.status, "active")));
   },
 
-  /** Every client with its active and archived matter counts (the register's groups and closing line). */
+  /** Every client with its active and archived matter counts (the register's groups and closing line), by id. */
   async listClientsWithCounts(db: Db | Tx, practiceId: string): Promise<RegisterClientRow[]> {
     return (db as Db)
       .select({
@@ -239,18 +269,35 @@ export const mattersRepo = {
       .leftJoin(matters, and(eq(matters.clientId, clients.id), eq(matters.practiceId, clients.practiceId)))
       .where(eq(clients.practiceId, practiceId))
       .groupBy(clients.id)
-      .orderBy(asc(clients.nameSearch), asc(clients.name), asc(clients.id));
+      // The name order is applied by the service (compareNamesGreekFirst), never by the database collation.
+      .orderBy(asc(clients.id));
   },
 
-  /** Date of the latest entry of each matter in scope (matters without entries are absent). */
-  async lastEventDates(db: Db | Tx, practiceId: string, scope: MatterScope): Promise<Map<string, string>> {
-    const rows = await (db as Db)
-      .select({ matterId: events.matterId, lastOn: max(events.occurredOn) })
+  /**
+   * Date, kind and author of the latest entry of each matter in scope (matters without entries are absent), by the
+   * same order as {@link mattersRepo.lastEvents}: newest date, then latest start time (untimed after timed), then
+   * newest creation. Without the note, for the register lines.
+   */
+  async lastEventHeads(db: Db | Tx, practiceId: string, scope: MatterScope): Promise<RegisterLastEventRow[]> {
+    return (db as Db)
+      .selectDistinctOn([events.matterId], {
+        matterId: events.matterId,
+        occurredOn: events.occurredOn,
+        kind: events.kind,
+        authorName: people.fullName,
+        authorInitials: people.initials,
+      })
       .from(events)
       .innerJoin(matters, and(eq(matters.id, events.matterId), eq(matters.practiceId, events.practiceId)))
+      .innerJoin(people, and(eq(people.id, events.authorPersonId), eq(people.practiceId, events.practiceId)))
       .where(and(eq(events.practiceId, practiceId), ...scopeConditions(practiceId, scope)))
-      .groupBy(events.matterId);
-    return new Map(rows.filter((r) => r.lastOn !== null).map((r) => [r.matterId, r.lastOn as string]));
+      .orderBy(
+        events.matterId,
+        desc(events.occurredOn),
+        sql`${events.startTime} desc nulls last`,
+        desc(events.createdAt),
+        desc(events.id),
+      );
   },
 
   /**
@@ -293,7 +340,8 @@ export const mattersRepo = {
 
   /**
    * The next step of each active matter in scope: its earliest open step with a due date (by date, then chain
-   * position, then creation). Archived matters have none.
+   * position, then creation). Archived matters have none. Each row carries the step's chain position and the chain
+   * length of SPEC §4.11 (both null for a standalone step). Consumed by the register, the client card and the lookup.
    */
   async nextSteps(db: Db | Tx, practiceId: string, scope: MatterScope): Promise<StepSummaryRow[]> {
     return (db as Db)
@@ -308,6 +356,8 @@ export const mattersRepo = {
         ownerPersonId: actions.ownerPersonId,
         ownerName: people.fullName,
         ownerInitials: people.initials,
+        chainPosition: actions.position,
+        chainLength: chainLengthSql(practiceId),
       })
       .from(actions)
       .innerJoin(matters, and(eq(matters.id, actions.matterId), eq(matters.practiceId, actions.practiceId)))
@@ -329,8 +379,11 @@ export const mattersRepo = {
       );
   },
 
-  /** Every matter of one client with its category name (the client card's folder cards and archive ledger). */
-  async listForClient(db: Db | Tx, practiceId: string, clientId: string) {
+  /**
+   * Every matter of one client with its category name and the full name of its lead, active or not (the client card's
+   * folder cards and archive ledger).
+   */
+  async listForClient(db: Db | Tx, practiceId: string, clientId: string): Promise<ClientMatterRow[]> {
     return (db as Db)
       .select({
         id: matters.id,
@@ -342,11 +395,13 @@ export const mattersRepo = {
         categoryId: matters.categoryId,
         categoryName: categories.name,
         leadPersonId: matters.leadPersonId,
+        leadName: people.fullName,
         openedOn: matters.openedOn,
         closedOn: matters.closedOn,
       })
       .from(matters)
       .innerJoin(categories, and(eq(categories.id, matters.categoryId), eq(categories.practiceId, matters.practiceId)))
+      .innerJoin(people, and(eq(people.id, matters.leadPersonId), eq(people.practiceId, matters.practiceId)))
       .where(and(eq(matters.practiceId, practiceId), eq(matters.clientId, clientId)));
   },
 };

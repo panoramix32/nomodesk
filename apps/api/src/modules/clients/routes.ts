@@ -2,7 +2,7 @@
 // clients are personal data, so the list is recorded as a `view` of `clients`) and `GET /clients/:clientId` (the
 // client card, a detail read, recorded as `read` `client`). The audit row is written after the query and before the
 // answer; a failed insert fails the request with 500 and no client data (fail closed).
-// Create, edit and the duplicate hint arrive with T-17 in this module.
+// Create, edit and the duplicate hint live in the sibling module clients-write (T-17, SPEC ADR-23).
 import { PROBLEM_CODES, routes } from "@nomodesk/shared";
 import type { FastifyInstance } from "fastify";
 import { auditEntryFor } from "../../lib/audit.js";
@@ -26,7 +26,8 @@ export default async function clientsRoutes(app: FastifyInstance): Promise<void>
 
   defineRoute(app, routes.clientCard, async (request) => {
     const auth = requireAuth(request);
-    const card = await loadClientCard(app.db, auth.practiceId, request.params.clientId);
+    // The business date of the card (and of its order) is read once, here, from the business clock.
+    const card = await loadClientCard(app.db, auth.practiceId, request.params.clientId, app.clock.today());
     if (!card) throw problem(404, PROBLEM_CODES.notFound);
     await app.audit.record(
       app.db,

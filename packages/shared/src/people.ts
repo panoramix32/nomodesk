@@ -37,6 +37,13 @@ export const PracticeSummaryResponse = z.object({
     templates: z.number().int().min(0),
     matters: z.number().int().min(0),
     clients: z.number().int().min(0),
+    /** Active and archived matters; their sum is `matters`. */
+    activeMatters: z.number().int().min(0),
+    archivedMatters: z.number().int().min(0),
   }),
+  /** Names of the categories that are not archived, in the order of `GET /categories` (length = counts.categories). */
+  categoryNames: z.array(z.string()),
+  /** Names of the templates that are not archived, in the order of `GET /templates` (length = counts.templates). */
+  templateNames: z.array(z.string()),
 });
 export type PracticeSummaryResponse = z.infer<typeof PracticeSummaryResponse>;

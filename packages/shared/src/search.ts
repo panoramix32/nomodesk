@@ -33,6 +33,8 @@ export const LookupMatter = z.object({
 export type LookupMatter = z.infer<typeof LookupMatter>;
 
 export const LookupResponse = z.object({
+  /** The Athens civil date of the business clock the answer was computed for (SPEC §5.3). */
+  businessDate: IsoDate,
   /** `search` for a query; `recent` for an empty one. */
   mode: z.enum(["search", "recent"]),
   /** At most 5 (search) or 4 (recent). */

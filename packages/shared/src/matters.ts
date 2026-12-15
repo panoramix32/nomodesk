@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ChainSchema, StepSchema } from "./actions.js";
 import {
   Cents,
+  EventKind,
   FIELD_LIMITS,
   Id,
   Instant,
@@ -60,6 +61,11 @@ export const RegisterLine = z.object({
   openedOn: IsoDate,
   /** Date of the latest entry ("Τελευταίο"). */
   lastEventOn: IsoDate.nullable(),
+  /** Kind of that latest entry (the latest of its date by start time, then creation); null without entries. */
+  lastEventKind: EventKind.nullable(),
+  /** Full name and initials of the author of that latest entry; null without entries. */
+  lastEventAuthorName: z.string().nullable(),
+  lastEventAuthorInitials: z.string().nullable(),
   /** Earliest open dated step ("Επόμενο"). */
   nextStep: StepSummary.nullable(),
 });
@@ -78,10 +84,22 @@ export const RegisterGroup = z.object({
 export type RegisterGroup = z.infer<typeof RegisterGroup>;
 
 export const RegisterResponse = z.object({
+  /** The Athens civil date of the business clock the answer was computed for (SPEC §5.3). */
+  businessDate: IsoDate,
+  /**
+   * Open dated steps of the whole office on active matters due before and on the business date: the counts of Σήμερα
+   * with scope `office`. Never filtered by category.
+   */
+  dueCounts: z.object({ overdue: z.number().int().min(0), today: z.number().int().min(0) }),
   groupBy: z.enum(["client", "category"]),
   categoryId: Id.nullable(),
+  /**
+   * In the order of SPEC §4.11: by client, groups with overdue work (oldest overdue first), then work due today, then
+   * the rest, ties by name (Greek before Latin) and id; by category, the order of `categoryIndex`. Lines inside a group:
+   * overdue (oldest first), due today, the rest, ties by matter code. The web renders this order as given.
+   */
   groups: z.array(RegisterGroup),
-  /** Closing line "Πελάτες χωρίς ενεργό φάκελο". */
+  /** Closing line "Πελάτες χωρίς ενεργό φάκελο", in name order (Greek before Latin, then id). */
   clientsWithoutActiveMatter: z.array(z.object({ id: Id, name: z.string(), shortName: z.string().nullable() })),
   /** Index of categories with their active-matter counts (unfiltered). */
   categoryIndex: z.array(
@@ -107,8 +125,9 @@ export type NextCodeResponse = z.infer<typeof NextCodeResponse>;
 export const AnchorDatesInput = z.record(z.string().trim().min(1).max(L.anchorLabel), IsoDate.nullable());
 
 /**
- * New matter. The server instantiates the template's steps itself (`instantiateTemplate`); the request carries no
- * steps and no rate. The lead is always one of the matter's people.
+ * New matter. The server instantiates the template's steps itself (`instantiateTemplate`) and never uses steps from
+ * the client; the request carries no rate. The lead is always one of the matter's people. The schema is strict with
+ * one declared exception (SPEC §4.4): a `steps` field is accepted and ignored. Every other unknown key is refused.
  */
 export const OpenMatterRequest = z.strictObject({
   clientId: Id,
@@ -121,6 +140,8 @@ export const OpenMatterRequest = z.strictObject({
   counterparty: optionalText(L.counterparty),
   dropboxRef: optionalText(L.dropboxRef),
   anchorDates: AnchorDatesInput.optional(),
+  /** Accepted and ignored (SPEC §4.4, the one exception to the strict schema). */
+  steps: z.unknown().optional(),
 });
 export type OpenMatterRequest = z.input<typeof OpenMatterRequest>;
 
