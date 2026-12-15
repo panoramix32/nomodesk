@@ -628,17 +628,21 @@
         }
       },
       "T-16": {
-        "fails": 1,
+        "fails": 2,
         "status": "todo",
         "attempts": [
           {
             "at": "2026-12-15T06:25:49.282Z",
             "hypothesis": "reproduced by reviewer probes: (1) storage put runs inside the transaction holding row locks, the practice advisory lock and a pooled connection - 10 parallel uploads with a 4 s put made /health answer 503 and queued uploads for 40 s; fix: put before the transaction, keep lock, re-check and insert inside it, remove the object if the transaction fails; (2) any compound file with an unlisted extension is stored as application/x-cfb (setup.msi accepted) against SPEC 8; fix: reject with 415 when the extension is not DOC, XLS, PPT or MSG"
+          },
+          {
+            "at": "2026-12-15T06:41:00.118Z",
+            "hypothesis": "reproduced by reviewer with raw sockets (3 of 3 runs): the new upload gate leaks slots - an upload whose socket closed while it was queued never resolves receiveUpload once it gets its turn, so release() in finally never runs and the practice's uploads hang until restart; and a connection stalled mid-body holds its slot without limit; fix: release tied to the request close event and a skip when the request is already destroyed after acquire, plus a deadline on the body read that destroys the request"
           }
         ],
         "review": {
           "result": "fail",
-          "at": "2026-12-15T06:25:49.114Z",
+          "at": "2026-12-15T06:41:00.036Z",
           "summary": "VERDICT: FAIL"
         }
       },
@@ -670,6 +674,21 @@
           "sha": "db784af1ad02290bc10ff9e3b4b12079a4568674",
           "at": "2026-12-15T06:36:51.710Z",
           "files": 32
+        }
+      },
+      "T-18": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T06:39:33.796Z",
+            "hypothesis": "by reviewer code-path analysis (not executed): complete and reopen of a chain step do not raise the chain version, and chain PUT deletes every open step missing from the sent list, so a step reopened by a colleague while a draft is open is silently deleted by the draft's PUT (possibly a deadline); cause: version bumped only by PUT and single-step PATCH; fix: lock the chain and bump its version in complete and reopen when the step is in a chain (order matter, chain, step), so the stale PUT answers 409 chain.stale; reproduce first with a test"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T06:39:33.732Z",
+          "summary": "VERDICT: FAIL"
         }
       }
     },
@@ -739,5 +758,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T06:36:51.710Z"
+  "updatedAt": "2026-12-15T06:41:00.119Z"
 }
