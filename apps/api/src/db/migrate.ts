@@ -8,10 +8,17 @@
 //
 // Timeouts (stack-api, DEP-3): lock_timeout makes a migration give up instead of stalling live traffic behind an
 // ACCESS EXCLUSIVE lock; statement_timeout bounds a rewrite or scan. Defaults match deploy/deploy.sh.
+//
+// A failure is reported without the statement text or any value (SPEC §11): drizzle's error carries the SQL of the
+// failing statement and pg's message and detail can carry row values. The operator gets the migration tag, the
+// statement number within it, the SQLSTATE and the allow-listed error (lib/safe-error.ts).
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import { safeError } from "../lib/safe-error.js";
 
 export const MIGRATIONS_FOLDER = fileURLToPath(new URL("../../drizzle", import.meta.url));
 export const MIGRATIONS_TABLE = "__drizzle_migrations";
@@ -71,9 +78,94 @@ export async function runMigrations(databaseUrl: string, options: MigrateOptions
   }
 }
 
-/** One line for an operator, keyed on the SQLSTATE of a timeout; null for any other error. */
+/** The error and its causes, outermost first (drizzle wraps pg's error as `cause`). */
+function causeChain(err: unknown, max = 8): Array<Record<string, unknown>> {
+  const chain: Array<Record<string, unknown>> = [];
+  let current: unknown = err;
+  while (typeof current === "object" && current !== null && chain.length < max && !chain.includes(current as Record<string, unknown>)) {
+    chain.push(current as Record<string, unknown>);
+    current = (current as { cause?: unknown }).cause;
+  }
+  return chain;
+}
+
+/** The first SQLSTATE along the cause chain. */
+function sqlState(err: unknown): string | null {
+  for (const link of causeChain(err)) {
+    if (typeof link.code === "string" && /^[0-9A-Z]{5}$/.test(link.code)) return link.code;
+  }
+  return null;
+}
+
+export interface MigrationLocation {
+  tag: string;
+  /** 1-based position of the failing statement in the migration file. */
+  statement: number;
+  statements: number;
+}
+
+/**
+ * Which migration and which statement failed, found by comparing the failing query of drizzle's error with the
+ * statements of each journal entry (the migrator runs each statement of a file as one query). Null when the error
+ * carries no query or the query is not a migration statement. Two identical statements in one file resolve to the
+ * first of them.
+ */
+export function locateMigrationFailure(err: unknown, migrationsFolder: string = MIGRATIONS_FOLDER): MigrationLocation | null {
+  const query = causeChain(err)
+    .map((link) => link.query)
+    .find((q): q is string => typeof q === "string");
+  if (query === undefined) return null;
+  try {
+    const journal = JSON.parse(readFileSync(path.join(migrationsFolder, "meta", "_journal.json"), "utf8")) as {
+      entries: Array<{ tag: string }>;
+    };
+    for (const { tag } of journal.entries) {
+      const statements = readFileSync(path.join(migrationsFolder, `${tag}.sql`), "utf8").split("--> statement-breakpoint");
+      const index = statements.findIndex((s) => s === query || s.trim() === query.trim());
+      if (index !== -1) return { tag, statement: index + 1, statements: statements.length };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** The lines printed for a failed migration: location and SQLSTATE, a timeout hint, the allow-listed error. */
+export function migrationFailureReport(err: unknown, migrationsFolder: string = MIGRATIONS_FOLDER): string[] {
+  const where = locateMigrationFailure(err, migrationsFolder);
+  const state = sqlState(err);
+  const head = [
+    "migration failed",
+    where ? `: ${where.tag}, statement ${where.statement} of ${where.statements}` : "",
+    state ? `${where ? "," : ":"} SQLSTATE ${state}` : "",
+  ].join("");
+  const lines = [head];
+  const hint = describeMigrationError(err);
+  if (hint) lines.push(hint);
+  lines.push(JSON.stringify(safeError(err)));
+  return lines;
+}
+
+export interface MigrateCliConsole {
+  log(line: string): void;
+  error(line: string): void;
+}
+
+/** The deploy-time CLI (src/migrate.ts): 0 when the migrations apply, 1 with the safe report on stderr otherwise. */
+export async function migrateCli(run: () => Promise<void>, out: MigrateCliConsole): Promise<number> {
+  try {
+    await run();
+    out.log("migrations applied");
+    return 0;
+  } catch (err: unknown) {
+    for (const line of migrationFailureReport(err)) out.error(line);
+    return 1;
+  }
+}
+
+/** One line for an operator, keyed on the SQLSTATE of a timeout (on the error or its cause); null for any other. */
 export function describeMigrationError(err: unknown): string | null {
-  const code = (err as { code?: unknown } | null)?.code;
+  const code = sqlState(err);
   if (code === "55P03") return "migration gave up waiting for a lock (lock_timeout): retry when the table is quiet";
   if (code === "57014") {
     return "migration exceeded statement_timeout: raise MIGRATION_STATEMENT_TIMEOUT_MS for this deploy if expected";
