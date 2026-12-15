@@ -138,11 +138,7 @@ export function AddCategoryForm({ groups, onDone }: AddCategoryFormProps) {
             }}
           />
         </Field>
-        <Field
-          label={t("form.group")}
-          hint={t("form.groupHint")}
-          {...(errors.groupName ? { error: errors.groupName } : {})}
-        >
+        <Field label={t("form.group")} hint={t("form.groupHint")} {...(errors.groupName ? { error: errors.groupName } : {})}>
           <TextInput
             ref={groupInput}
             value={group}
@@ -162,12 +158,7 @@ export function AddCategoryForm({ groups, onDone }: AddCategoryFormProps) {
         </Field>
       </div>
       {failure?.kind === "refused" ? (
-        <WriteFailure
-          error={failure.error}
-          retrying={create.isPending}
-          onRetry={submit}
-          onDismiss={() => setFailure(null)}
-        />
+        <WriteFailure error={failure.error} retrying={create.isPending} onRetry={submit} onDismiss={() => setFailure(null)} />
       ) : null}
       {unknown ? (
         <UnknownOutcome

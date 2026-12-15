@@ -15,11 +15,7 @@ describe("classifying a failed category write", () => {
   });
 
   it("puts a duplicate name on the name field", () => {
-    expect(classifyWriteError(make(409, PROBLEM_CODES.categoryDuplicateName))).toEqual({
-      kind: "fields",
-      fields: ["name"],
-      duplicate: true,
-    });
+    expect(classifyWriteError(make(409, PROBLEM_CODES.categoryDuplicateName))).toEqual({ kind: "fields", fields: ["name"], duplicate: true });
   });
 
   it("puts named validation errors on their fields, in form order", () => {

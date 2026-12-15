@@ -96,12 +96,7 @@ export function RenameDialog({ category, onClose }: RenameDialogProps) {
           />
         </Field>
         {failure ? (
-          <WriteFailure
-            error={failure.error}
-            retrying={update.isPending}
-            onRetry={submit}
-            onDismiss={() => setFailure(null)}
-          />
+          <WriteFailure error={failure.error} retrying={update.isPending} onRetry={submit} onDismiss={() => setFailure(null)} />
         ) : null}
         <div className="dialog-foot">
           <Button onClick={onClose}>{t("renameDialog.cancel")}</Button>

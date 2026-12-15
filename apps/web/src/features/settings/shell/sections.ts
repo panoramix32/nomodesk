@@ -23,8 +23,6 @@ export function visibleSections(isAdmin: boolean | undefined): SettingsSection[]
 /** The section the path belongs to (`/settings/templates` and anything below it), or null. */
 export function currentSection(pathname: string | null): SettingsSectionKey | null {
   if (!pathname) return null;
-  const found = SETTINGS_SECTIONS.find(
-    (section) => pathname === section.href || pathname.startsWith(`${section.href}/`),
-  );
+  const found = SETTINGS_SECTIONS.find((section) => pathname === section.href || pathname.startsWith(`${section.href}/`));
   return found ? found.key : null;
 }

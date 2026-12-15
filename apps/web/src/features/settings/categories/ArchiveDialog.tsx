@@ -59,12 +59,7 @@ export function ArchiveDialog({ category, onClose, onArchived }: ArchiveDialogPr
       <p>{t("archiveDialog.keep")}</p>
       <p>{t("archiveDialog.hide")}</p>
       {failure ? (
-        <WriteFailure
-          error={failure.error}
-          retrying={update.isPending}
-          onRetry={confirm}
-          onDismiss={() => setFailure(null)}
-        />
+        <WriteFailure error={failure.error} retrying={update.isPending} onRetry={confirm} onDismiss={() => setFailure(null)} />
       ) : null}
     </Dialog>
   );
