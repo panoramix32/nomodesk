@@ -5,7 +5,7 @@
 import { isApiError } from "@nomodesk/api-client";
 import type { Client, ClientType } from "@nomodesk/shared";
 import { useTranslations } from "next-intl";
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useToast } from "@/components/shell/Toast";
 import { Button, Dialog } from "@/components/ui";
 import { ClientFields, NEW_CLIENT_TYPES } from "@/features/new-client/ClientFields";
@@ -26,7 +26,6 @@ export function EditClientDialog({ client, onClose }: EditClientDialogProps) {
   const problems = useProblemText();
   const toast = useToast();
   const update = useUpdateClient(client.id);
-  const formId = useId();
   const [values, setValues] = useState<ClientFormValues>(() => valuesOf(client));
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<{ message: string; requestId: string } | null>(null);
@@ -93,17 +92,8 @@ export function EditClientDialog({ client, onClose }: EditClientDialogProps) {
       open
       onClose={onClose}
       title={t("edit.title")}
-      footer={
-        <>
-          <Button onClick={onClose}>{t("edit.cancel")}</Button>
-          <Button variant="primary" type="submit" form={formId} aria-busy={update.isPending || undefined}>
-            {t("edit.save")}
-          </Button>
-        </>
-      }
     >
       <form
-        id={formId}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -127,6 +117,13 @@ export function EditClientDialog({ client, onClose }: EditClientDialogProps) {
             </div>
           </div>
         ) : null}
+        {/* Inside the form, so that Enter in a field presses the save button. */}
+        <div className="dialog-foot">
+          <Button onClick={onClose}>{t("edit.cancel")}</Button>
+          <Button variant="primary" type="submit" aria-busy={update.isPending || undefined}>
+            {t("edit.save")}
+          </Button>
+        </div>
       </form>
     </Dialog>
   );
