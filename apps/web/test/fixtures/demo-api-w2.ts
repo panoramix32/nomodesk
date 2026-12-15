@@ -606,7 +606,7 @@ export function installDemoApiW2(options: DemoApiW2Options = {}): DemoApiW2 {
         .filter((x) => x.next?.dueOn && x.next.dueOn <= TODAY)
         .sort((a, b) => (a.next?.dueOn ?? "").localeCompare(b.next?.dueOn ?? "") || matterSeq(a.m.code) - matterSeq(b.m.code))
         .slice(0, 4);
-      return LookupResponse.parse({
+      return ({
         businessDate: TODAY,
         mode: "recent",
         clients: recent.slice(0, 4).map((key) => lookupClient(CLIENTS.find((c) => c.id === key) as DemoClient)),
@@ -627,7 +627,7 @@ export function installDemoApiW2(options: DemoApiW2Options = {}): DemoApiW2 {
     })
       .sort((a, b) => Number(a.status !== "active") - Number(b.status !== "active") || b.opened.localeCompare(a.opened))
       .slice(0, 6);
-    return LookupResponse.parse({
+    return ({
       businessDate: TODAY,
       mode: "search",
       clients: clients.map(lookupClient),
@@ -678,7 +678,7 @@ export function installDemoApiW2(options: DemoApiW2Options = {}): DemoApiW2 {
     http.get(`${API}/templates`, ({ request }) =>
       guard(() => HttpResponse.json(templatesResponse(new URL(request.url).searchParams.get("categoryId") ?? undefined))),
     ),
-    http.get(`${API}/lookup`, ({ request }) => guard(() => HttpResponse.json(withClientSteps(lookupAnswer(new URL(request.url).searchParams.get("q") ?? ""))))),
+    http.get(`${API}/lookup`, ({ request }) => guard(() => HttpResponse.json(LookupResponse.parse(withClientSteps(lookupAnswer(new URL(request.url).searchParams.get("q") ?? "")))))),
     http.get(`${API}/clients/duplicates`, ({ request }) =>
       guard(() => {
         const name = new URL(request.url).searchParams.get("name") ?? "";

@@ -219,6 +219,7 @@ describe("database failures whose values look like stack frames", () => {
         raise exception using errcode = '22021', message = 'invalid byte sequence in note: ' || new.note;
       end
       $fn$`);
+    await pool.query("drop trigger if exists logfix_refuse_note on events");
     await pool.query("create trigger logfix_refuse_note before insert on events for each row execute function logfix_refuse_note()");
     try {
       const logs = captureLogs();
