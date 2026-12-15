@@ -18,7 +18,12 @@
     "selected": {
       "web": "B+C"
     },
-    "locked": true
+    "locked": true,
+    "directionCheck": {
+      "wave": 0,
+      "at": "2026-12-15T04:34:30.059Z",
+      "confirmedBy": "Ναι (15 Dec 2026 06:34, in answer to: 'Επιβεβαιώνεις την κατεύθυνση του σχεδίου όπως τη βλέπεις στις χτισμένες οθόνες, και θέλεις τις πέντε διορθώσεις στην αρχή του κύματος 2;' after being sent the built-vs-prototype page)"
+    }
   },
   "ci": {
     "mode": "github",
@@ -53,12 +58,12 @@
         }
       },
       "1": {
-        "status": "building",
+        "status": "committed",
         "startSha": "04b426fdd235e34f9ec3e432abef5f9d2926c668",
         "testsSha": "6fa585bee071f8cf5beffad1e25cb5bf259c33ef",
-        "sha": null,
+        "sha": "e93433170161e49ed27f99493ac496c84374c1c4",
         "startedAt": "2026-12-14T22:49:29.848Z",
-        "committedAt": null,
+        "committedAt": "2026-12-15T04:34:30.124Z",
         "doneAt": null,
         "testsAt": "2026-12-14T23:12:34.018Z",
         "testsProof": {
@@ -481,5 +486,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T00:08:21.133Z"
+  "updatedAt": "2026-12-15T04:34:31.164Z"
 }
