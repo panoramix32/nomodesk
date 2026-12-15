@@ -4,12 +4,14 @@ import {
   ConfigError,
   DEPLOY_EXAMPLE_AUTH_SECRET,
   ENV_EXAMPLE_AUTH_SECRET,
+  MULTIPART_FRAMING_BYTES,
   SMTP_TIMEOUTS_MS,
   TEST_AUTH_SECRET,
   isOrigin,
   isPlaceholderSecret,
   isProxyRange,
   loadConfig,
+  parseByteSize,
   withSmtpTimeouts,
 } from "./env.js";
 
@@ -160,6 +162,34 @@ describe("loadConfig", () => {
     expect(loadConfig({ ...production(), DATABASE_URL: "", PGHOST: "db", PGPASSWORD: "a-real-password" }).PGPASSWORD).toBe(
       "a-real-password",
     );
+  });
+
+  describe("upload limit against the proxy body limit", () => {
+    it("reads Caddy's size notation", () => {
+      expect(parseByteSize("25MB")).toBe(25_000_000);
+      expect(parseByteSize("25 mb")).toBe(25_000_000);
+      expect(parseByteSize("30MiB")).toBe(30 * 1024 * 1024);
+      expect(parseByteSize("26214400")).toBe(26_214_400);
+      expect(parseByteSize("1.5GB")).toBe(1_500_000_000);
+      for (const bad of ["", "25XB", "-1MB", "MB", "0"]) expect(parseByteSize(bad)).toBeNull();
+    });
+
+    it("accepts the defaults: 20 MiB uploads behind Caddy's 25MB", () => {
+      const env = loadConfig({ NODE_ENV: "test", MAX_BODY_SIZE: "25MB" });
+      expect(env.MAX_BODY_SIZE).toBe(25_000_000);
+      expect(env.UPLOAD_MAX_BYTES + MULTIPART_FRAMING_BYTES).toBeLessThanOrEqual(25_000_000);
+      expect(loadConfig({ NODE_ENV: "test" }).MAX_BODY_SIZE).toBeUndefined();
+    });
+
+    it("refuses to boot when an accepted upload would not pass the proxy, naming both variables", () => {
+      const err = refusal({ NODE_ENV: "test", MAX_BODY_SIZE: "20MiB" });
+      expect(err.variables).toEqual(["UPLOAD_MAX_BYTES"]);
+      expect(err.message).toContain("MAX_BODY_SIZE");
+      expect(refusal({ NODE_ENV: "test", MAX_BODY_SIZE: "25MB", UPLOAD_MAX_BYTES: "25000000" }).variables).toEqual([
+        "UPLOAD_MAX_BYTES",
+      ]);
+      expect(refusal({ NODE_ENV: "test", MAX_BODY_SIZE: "lots" }).variables).toEqual(["MAX_BODY_SIZE"]);
+    });
   });
 
   describe("SMTP timeouts", () => {

@@ -72,6 +72,9 @@ services:
       STORAGE_DRIVER: ${STORAGE_DRIVER:-}
       STORAGE_QUOTA_BYTES: ${STORAGE_QUOTA_BYTES:-}
       UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-}
+      # Caddy's body limit (same default as the caddy service): the api refuses to boot when UPLOAD_MAX_BYTES plus the
+      # multipart framing would not fit through it.
+      MAX_BODY_SIZE: ${MAX_BODY_SIZE:-25MB}
       S3_ENDPOINT: ${S3_ENDPOINT:-}
       S3_REGION: ${S3_REGION:-garage}
       S3_BUCKET: ${S3_BUCKET:-}
@@ -147,10 +150,13 @@ services:
 
 volumes: { dbdata: {}, storage_meta: {}, storage_data: {}, caddy_data: {}, caddy_config: {} }
 
-# One network with a fixed range, so Caddy gets the fixed address the api trusts (CADDY_IP must lie inside
-# COMPOSE_SUBNET). The default range sits at the end of Docker's default pools; change both if it collides on the host.
+# One network with a fixed range, so Caddy gets the fixed address the api trusts. Docker assigns the other containers
+# addresses from COMPOSE_IP_RANGE only (the upper half), so CADDY_IP (inside COMPOSE_SUBNET, below that range) can
+# never be taken by another container after churn. The default subnet sits at the end of Docker's default pools;
+# change all three together if it collides on the host.
 networks:
   default:
     ipam:
       config:
         - subnet: ${COMPOSE_SUBNET:-172.31.250.0/24}
+          ip_range: ${COMPOSE_IP_RANGE:-172.31.250.128/25}

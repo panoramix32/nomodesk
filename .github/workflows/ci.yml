@@ -3,7 +3,8 @@ name: ci
 #   gate     — node scripts/gate.mjs full --ci (lint, typecheck, unit, integration, e2e, a11y, visual, build, ac-trace)
 #   prod     — deploy/smoke-local.sh: builds both production images, initialises Garage (profile storage), applies the
 #              migrations, boots the prod compose stack, runs storage-check (1 MiB round trip through the S3 driver)
-#              in the api container and smoke-tests health (db and storage ok), /signin and the Caddy log filter
+#              in the api container, smoke-tests health (db and storage ok) and /signin, uploads and downloads a file
+#              through Caddy as the seeded admin, and checks that no probe token reaches Caddy's logs (api up and down)
 #   security — secret scan over the full git history + dependency audit (prod deps, high+)
 # release.yml refuses to publish a tag unless this workflow succeeded for the tagged commit.
 on:

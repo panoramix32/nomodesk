@@ -61,6 +61,8 @@ export interface Env {
   STORAGE_FS_DIR: string;
   STORAGE_QUOTA_BYTES: number;
   UPLOAD_MAX_BYTES: number;
+  /** The reverse proxy's request body limit in bytes (Caddy's MAX_BODY_SIZE); unset without a proxy. */
+  MAX_BODY_SIZE?: number;
   S3_ENDPOINT?: string;
   S3_REGION?: string;
   S3_BUCKET?: string;
@@ -163,6 +165,17 @@ const RawEnvSchema = z.object({
   STORAGE_FS_DIR: z.string().optional(),
   STORAGE_QUOTA_BYTES: positiveInt.optional(),
   UPLOAD_MAX_BYTES: positiveInt.optional(),
+  MAX_BODY_SIZE: z
+    .string()
+    .transform((value, ctx) => {
+      const bytes = parseByteSize(value);
+      if (bytes === null) {
+        ctx.addIssue({ code: "custom", message: "must be a size such as 25MB, 30MiB or 26214400" });
+        return z.NEVER;
+      }
+      return bytes;
+    })
+    .optional(),
   S3_ENDPOINT: httpUrl.optional(),
   S3_REGION: z.string().optional(),
   S3_BUCKET: z.string().optional(),
@@ -193,6 +206,36 @@ export function isPlaceholderSecret(secret: string): boolean {
   }
   const lower = secret.toLowerCase();
   return WEAK_SECRET_MARKERS.some((marker) => lower.includes(marker));
+}
+
+/** Room for the multipart framing around the one file of an upload request (boundaries, part headers, file name). */
+export const MULTIPART_FRAMING_BYTES = 64 * 1024;
+
+const SIZE_UNITS: Record<string, number> = {
+  "": 1,
+  b: 1,
+  k: 1000,
+  kb: 1000,
+  m: 1000 ** 2,
+  mb: 1000 ** 2,
+  g: 1000 ** 3,
+  gb: 1000 ** 3,
+  kib: 1024,
+  mib: 1024 ** 2,
+  gib: 1024 ** 3,
+};
+
+/**
+ * A size as Caddy reads `request_body max_size` (go-humanize: KB/MB/GB are powers of 1000, KiB/MiB/GiB of 1024, case
+ * does not matter, a space before the unit is allowed); null when it is not one.
+ */
+export function parseByteSize(value: string): number | null {
+  const match = /^\s*(\d+(?:\.\d+)?)\s*([a-z]*)\s*$/i.exec(value);
+  if (!match) return null;
+  const unit = SIZE_UNITS[(match[2] as string).toLowerCase()];
+  if (unit === undefined) return null;
+  const bytes = Math.floor(Number(match[1]) * unit);
+  return bytes > 0 && Number.isSafeInteger(bytes) ? bytes : null;
 }
 
 /** A secret of one repeated character (`000…0`, the deploy example's S3 and Garage placeholders). */
@@ -272,6 +315,15 @@ function finalize(raw: Partial<RawEnv> & Partial<Env>): Env {
     }
   }
 
+  // An upload the api accepts must also pass the proxy in front of it (SPEC §8: 20 MiB per file, Caddy 25MB).
+  const uploadMaxBytes = raw.UPLOAD_MAX_BYTES ?? 20 * 1024 ** 2;
+  if (raw.MAX_BODY_SIZE !== undefined && uploadMaxBytes + MULTIPART_FRAMING_BYTES > raw.MAX_BODY_SIZE) {
+    issues.push({
+      variable: "UPLOAD_MAX_BYTES",
+      message: "plus 64 KiB of multipart framing exceeds MAX_BODY_SIZE (the proxy's body limit); lower it or raise MAX_BODY_SIZE",
+    });
+  }
+
   if (issues.length > 0) throw new ConfigError(issues);
 
   const publicWebUrl = raw.PUBLIC_WEB_URL ?? "http://localhost:3000";
@@ -297,7 +349,8 @@ function finalize(raw: Partial<RawEnv> & Partial<Env>): Env {
     STORAGE_DRIVER: storageDriver,
     STORAGE_FS_DIR: raw.STORAGE_FS_DIR ?? ".data/attachments",
     STORAGE_QUOTA_BYTES: raw.STORAGE_QUOTA_BYTES ?? 5 * 1024 ** 3,
-    UPLOAD_MAX_BYTES: raw.UPLOAD_MAX_BYTES ?? 20 * 1024 ** 2,
+    UPLOAD_MAX_BYTES: uploadMaxBytes,
+    MAX_BODY_SIZE: raw.MAX_BODY_SIZE,
     S3_ENDPOINT: raw.S3_ENDPOINT,
     S3_REGION: raw.S3_REGION,
     S3_BUCKET: raw.S3_BUCKET,
