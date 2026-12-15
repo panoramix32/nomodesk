@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Button, ErrorState, Skeleton } from "@/components/ui";
+import { describeDue } from "@/features/today/due";
 import { useRegister } from "@/features/register/queries";
 import { useDueLabel } from "./useDueLabel";
 import "./composer.css";
@@ -143,7 +144,13 @@ function PickerReady({ register, onPick, onCancel }: MatterPickerProps & { regis
         <div className="cf-optitle">{line.title}</div>
         {step ? (
           <div className="small muted">
-            {t("next", { title: step.title, due: dueLabel(step.dueOn, register.businessDate) })}
+            {t.rich("next", {
+              title: step.title,
+              label: dueLabel(step.dueOn, register.businessDate),
+              due: (chunks) => (
+                <span className={describeDue(step.dueOn, register.businessDate).kind === "overdue" ? "cf-late" : undefined}>{chunks}</span>
+              ),
+            })}
           </div>
         ) : null}
       </div>

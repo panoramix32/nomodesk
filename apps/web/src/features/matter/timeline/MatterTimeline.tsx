@@ -63,7 +63,13 @@ export function MatterTimeline({ query, openedOn }: MatterTimelineProps) {
   } else if (query.isError && !query.data) {
     body = <ErrorState error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />;
   } else if (events.length === 0) {
-    body = <EmptyState>{t("empty")}</EmptyState>;
+    // A new matter has no entries yet: the opening date still closes the spine, as it does under the entries of an older one.
+    body = (
+      <>
+        <EmptyState>{t("empty")}</EmptyState>
+        <p className="small muted mt-opened mt-opened-solo">{t("opened", { date: formatDate(openedOn) })}</p>
+      </>
+    );
   } else {
     body = (
       <>

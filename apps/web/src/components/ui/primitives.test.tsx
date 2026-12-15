@@ -42,6 +42,20 @@ describe("Button", () => {
   });
 });
 
+describe("Field hint placement", () => {
+  it("puts the hint below the control and keeps it as the control's description", () => {
+    renderWithProviders(
+      <Field label="Tax id" hint="nine digits">
+        <TextInput />
+      </Field>,
+    );
+    const input = screen.getByRole("textbox", { name: "Tax id" });
+    const hint = screen.getByText("nine digits");
+    expect(input.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(input).toHaveAccessibleDescription("nine digits");
+  });
+});
+
 describe("Field", () => {
   it("labels the control and wires hint and error to it", () => {
     renderWithProviders(

@@ -37,6 +37,15 @@
     border-color: var(--color-ox-hover);
     color: var(--color-on-ox);
   }
+  /* A disabled primary reads as disabled (muted paper), not as a pale accent that looks like a rendering fault. */
+  .btn-primary[disabled],
+  .btn-primary[aria-disabled="true"],
+  .btn-primary[disabled]:hover {
+    opacity: 1;
+    background: var(--color-tint);
+    border-color: var(--color-rule-strong);
+    color: var(--color-ink-3);
+  }
   .btn-sm {
     min-height: 30px;
     padding: 0 10px;
@@ -81,6 +90,11 @@
     padding: 2px 5px;
     background: var(--color-sheet);
     color: var(--color-ink-2);
+  }
+
+  /* Radios and checkboxes drawn in the accent colour, never the system blue. */
+  input[type="radio"] {
+    accent-color: var(--color-ox);
   }
 
   /* Field, inputs */

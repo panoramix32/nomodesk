@@ -47,36 +47,65 @@
     font-size: 13px;
     font-weight: 700;
   }
+  /* Category index: a boxed list as in the design, the chosen row filled with ink. The radio inputs stay real (they cover their row,
+     transparent, so a click or a keyboard choice reaches the input itself) and the focus ring is drawn on the row. */
   .nm-catgrid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 14px 22px;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 4px 22px;
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-lg);
+    padding: 8px 12px 12px;
   }
   .nm-grp {
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.04em;
     color: var(--color-ink-2);
-    border-bottom: 1px solid var(--color-rule);
-    padding-bottom: 3px;
-    margin-bottom: 4px;
+    margin: 8px 0 2px 9px;
   }
-  .nm-ropt,
-  .nm-tpl {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
-    padding: 6px 4px;
+  .nm-ropt {
+    display: block;
+    position: relative;
     cursor: pointer;
-    min-height: 32px;
   }
-  .nm-ropt input,
-  .nm-tpl input {
-    margin-top: 3px;
-    flex: none;
-    width: 18px;
-    height: 18px;
-    accent-color: var(--color-ox);
+  .nm-ropt input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 1;
+  }
+  .nm-ropt .nm-lab {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    align-items: baseline;
+    justify-content: space-between;
+    width: 100%;
+    padding: 6px 9px;
+    min-height: 32px;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-serif);
+    font-size: 15px;
+  }
+  .nm-ropt:hover .nm-lab {
+    background: var(--color-tint);
+  }
+  .nm-ropt:has(input:checked) .nm-lab {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+  .nm-ropt:has(input:checked) small {
+    color: var(--color-on-ink-2);
+  }
+  .nm-ropt:has(input:focus-visible) .nm-lab {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
   }
   .nm-lab {
     display: flex;
@@ -84,34 +113,42 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  .nm-ropt .nm-lab {
-    flex-direction: row;
-    gap: 8px;
-    align-items: baseline;
-    justify-content: space-between;
-    width: 100%;
-  }
   .nm-ropt small,
   .nm-tpl small {
+    font-family: var(--font-sans);
     font-size: 12.5px;
     color: var(--color-ink-2);
+    white-space: nowrap;
   }
   .nm-tplgrid {
     display: grid;
     gap: 6px;
   }
   .nm-tpl {
-    border: 1px solid var(--color-rule);
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    cursor: pointer;
+    border: 1px solid var(--color-rule-strong);
+    border-left: 4px solid var(--color-rule-strong);
+    border-radius: var(--radius-md);
     padding: 10px 12px;
     background: var(--color-sheet);
   }
-  .nm-tpl:has(input:checked),
-  .nm-ropt:has(input:checked) {
-    border-color: var(--color-ox);
-    background: var(--color-ox-soft);
+  .nm-tpl input {
+    margin-top: 3px;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--color-ox);
   }
-  .nm-ropt:has(input:checked) {
-    border: 1px solid var(--color-ox);
+  .nm-tpl:hover {
+    border-color: var(--color-ink-2);
+  }
+  .nm-tpl:has(input:checked) {
+    border-color: var(--color-ink);
+    border-left-color: var(--color-ox);
+    box-shadow: var(--shadow-1);
   }
   .nm-tpl .nm-lab {
     font-weight: 700;
@@ -119,6 +156,7 @@
   .nm-tpl small {
     display: block;
     font-weight: 400;
+    white-space: normal;
   }
   .nm-pair {
     display: grid;
@@ -127,15 +165,20 @@
   }
 
   /* Preview */
+  /* No inner scroll: the aside grows with its content so the submit button at its foot is reached by scrolling the page.
+     It sticks only on viewports tall enough to show all of it (a sticky panel taller than the viewport hides its foot). */
   .nm-preview {
-    position: sticky;
-    top: 72px;
+    position: static;
     border: 1px solid var(--color-rule-strong);
     border-top: 3px solid var(--color-ox);
     background: var(--color-sheet);
     padding: 16px 18px;
-    max-height: calc(100dvh - 90px);
-    overflow: auto;
+  }
+  @media (min-width: 820px) and (min-height: 1300px) {
+    .nm-preview {
+      position: sticky;
+      top: 72px;
+    }
   }
   .nm-pvlabel {
     font-family: var(--font-sans);
@@ -182,8 +225,14 @@
     }
     .nm-preview {
       position: static;
-      max-height: none;
-      overflow: visible;
     }
-  }
+    .nm-catgrid {
+      grid-template-columns: 1fr 1fr;
+      gap: 2px 8px;
+      padding: 6px 6px 10px;
+    }
+    .nm-ropt .nm-lab {
+      font-size: 14.5px;
+      padding: 6px 7px;
+    }  }
 }

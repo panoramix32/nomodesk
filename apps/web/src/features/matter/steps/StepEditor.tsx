@@ -12,6 +12,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useToast } from "@/components/shell/Toast";
 import { Button, Checkbox, Notice } from "@/components/ui";
+import { AutoTextarea } from "./AutoTextarea";
 import { usePeopleList } from "@/lib/people";
 import { matterQueryKey } from "../queries";
 import {
@@ -68,7 +69,10 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
   const [removed, setRemoved] = useState<RemovedStep[]>([]);
   const [announcement, setAnnouncement] = useState("");
   const [confirming, setConfirming] = useState(false);
-  const [report, setReport] = useState<Pick<Merged, "conflicts" | "retained" | "nowDone" | "gone" | "orderNotApplied"> | null>(null);
+  const [report, setReport] = useState<Pick<
+    Merged,
+    "conflicts" | "retained" | "nowDone" | "gone" | "orderNotApplied"
+  > | null>(null);
   const [undoFailed, setUndoFailed] = useState<string | null>(null);
   const [newText, setNewText] = useState("");
   const [newError, setNewError] = useState(false);
@@ -221,7 +225,13 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
     setRemoved([]);
     setUndoFailed(null);
     setBlank(new Set());
-    setReport({ conflicts: merged.conflicts, retained: merged.retained, nowDone: merged.nowDone, gone: merged.gone, orderNotApplied: merged.orderNotApplied });
+    setReport({
+      conflicts: merged.conflicts,
+      retained: merged.retained,
+      nowDone: merged.nowDone,
+      gone: merged.gone,
+      orderNotApplied: merged.orderNotApplied,
+    });
     replace.reset();
   }
 
@@ -250,7 +260,9 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
 
   // Done rows come from the chain as it was when editing began, open rows from the draft; both in position order.
   const rows = useMemo(() => {
-    const done = baseChain.steps.filter((step) => step.status === "done").map((step) => ({ position: step.position ?? 0, done: step }));
+    const done = baseChain.steps
+      .filter((step) => step.status === "done")
+      .map((step) => ({ position: step.position ?? 0, done: step }));
     const open = draft.steps.map((step) => ({ position: step.position, open: step }));
     return [...done, ...open].sort((a, b) => a.position - b.position);
   }, [baseChain, draft.steps]);
@@ -262,7 +274,9 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
 
   const ownerOptions = (row: DraftStep) => {
     const listed = owners.some((owner) => owner.id === row.ownerPersonId);
-    return listed ? owners : [...owners, { id: row.ownerPersonId, name: ownerName(row.ownerPersonId) ?? t("otherOwner") }];
+    return listed
+      ? owners
+      : [...owners, { id: row.ownerPersonId, name: ownerName(row.ownerPersonId) ?? t("otherOwner") }];
   };
 
   const rowErrors = (index: number): string[] =>
@@ -287,9 +301,7 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
       {confirming && diff ? (
         <StaleConfirm diff={diff} ownerName={ownerName} onConfirm={sendAsIs} onCancel={() => setConfirming(false)} />
       ) : null}
-      {report && !stale ? (
-        <MergedReport {...report} ownerName={ownerName} onDismiss={() => setReport(null)} />
-      ) : null}
+      {report && !stale ? <MergedReport {...report} ownerName={ownerName} onDismiss={() => setReport(null)} /> : null}
       {undoFailed ? (
         <Notice small role="status">
           {undoFailed}
@@ -348,7 +360,7 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
             <li key={step.key} className="mt-step st-row" data-step-key={step.key}>
               <StepMarker done={false} position={step.position} chainLength={length} />
               <div className="mt-stepbody">
-                <textarea
+                <AutoTextarea
                   className="input st-text"
                   rows={2}
                   data-ctl="text"
@@ -363,58 +375,64 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
                   </div>
                 ) : null}
                 <div className="st-ctl">
-                  <select
-                    className="input st-owner"
-                    aria-label={t("ownerLabel", { title: step.label })}
-                    value={step.ownerPersonId}
-                    onChange={(event) => change(updateInDraft(draft, step.key, { ownerPersonId: event.target.value }))}
-                  >
-                    {ownerOptions(step).map((owner) => (
-                      <option key={owner.id} value={owner.id}>
-                        {owner.name}
-                      </option>
-                    ))}
-                  </select>
-                  <StepDateField
-                    value={step.dueOn}
-                    label={t("dateLabel", { title: step.label })}
-                    invalidMessage={t("dateFormat")}
-                    onCommit={(iso) => change(updateInDraft(draft, step.key, { dueOn: iso }))}
-                  />
-                  <Checkbox
-                    label={t("deadline")}
-                    aria-label={t("deadlineLabel", { title: step.label })}
-                    checked={step.isDeadline}
-                    onChange={(event) => change(updateInDraft(draft, step.key, { isDeadline: event.target.checked }))}
-                  />
-                  <span className="st-buttons">
-                    <Button
-                      size="sm"
-                      data-ctl="up"
-                      aria-label={t("moveUp", { title: step.label })}
-                      disabled={index === firstIndex}
-                      onClick={() => move(step.key, -1)}
+                  <div className="st-r1">
+                    <select
+                      className="input st-owner"
+                      aria-label={t("ownerLabel", { title: step.label })}
+                      value={step.ownerPersonId}
+                      onChange={(event) =>
+                        change(updateInDraft(draft, step.key, { ownerPersonId: event.target.value }))
+                      }
                     >
-                      <span aria-hidden="true">{t("arrowUp")}</span>
-                    </Button>
-                    <Button
-                      size="sm"
-                      data-ctl="down"
-                      aria-label={t("moveDown", { title: step.label })}
-                      disabled={index === lastIndex}
-                      onClick={() => move(step.key, 1)}
-                    >
-                      <span aria-hidden="true">{t("arrowDown")}</span>
-                    </Button>
-                    <Button
-                      size="sm"
-                      data-ctl="remove"
-                      aria-label={t("remove", { title: step.label })}
-                      onClick={() => remove(step.key)}
-                    >
-                      {t("removeText")}
-                    </Button>
-                  </span>
+                      {ownerOptions(step).map((owner) => (
+                        <option key={owner.id} value={owner.id}>
+                          {owner.name}
+                        </option>
+                      ))}
+                    </select>
+                    <StepDateField
+                      value={step.dueOn}
+                      label={t("dateLabel", { title: step.label })}
+                      invalidMessage={t("dateFormat")}
+                      onCommit={(iso) => change(updateInDraft(draft, step.key, { dueOn: iso }))}
+                    />
+                  </div>
+                  <div className="st-r2">
+                    <Checkbox
+                      label={t("deadline")}
+                      aria-label={t("deadlineLabel", { title: step.label })}
+                      checked={step.isDeadline}
+                      onChange={(event) => change(updateInDraft(draft, step.key, { isDeadline: event.target.checked }))}
+                    />
+                    <span className="st-buttons">
+                      <Button
+                        size="sm"
+                        data-ctl="up"
+                        aria-label={t("moveUp", { title: step.label })}
+                        disabled={index === firstIndex}
+                        onClick={() => move(step.key, -1)}
+                      >
+                        <span aria-hidden="true">{t("arrowUp")}</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        data-ctl="down"
+                        aria-label={t("moveDown", { title: step.label })}
+                        disabled={index === lastIndex}
+                        onClick={() => move(step.key, 1)}
+                      >
+                        <span aria-hidden="true">{t("arrowDown")}</span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        data-ctl="remove"
+                        aria-label={t("remove", { title: step.label })}
+                        onClick={() => remove(step.key)}
+                      >
+                        {t("removeText")}
+                      </Button>
+                    </span>
+                  </div>
                 </div>
                 {errors.map((message, at) => (
                   <div key={at} className="field-error" role="alert">
@@ -453,7 +471,13 @@ export function StepEditor({ page, chain, ownerName, today, onFinished }: StepEd
         </div>
       ) : null}
 
-      <Button variant="primary" size="sm" className="st-finish" aria-busy={replace.isPending || undefined} onClick={finish}>
+      <Button
+        variant="primary"
+        size="sm"
+        className="st-finish"
+        aria-busy={replace.isPending || undefined}
+        onClick={finish}
+      >
         {t("finish")}
       </Button>
 

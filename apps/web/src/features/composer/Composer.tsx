@@ -589,7 +589,6 @@ export function Composer({
           ))}
         </ul>
       ) : null}
-      {files.length > 0 ? <p className="small muted">{t("files.keep")}</p> : null}
       {fileNotes.length > 0 ? (
         <div role="alert" className="cf-fail">
           <div>

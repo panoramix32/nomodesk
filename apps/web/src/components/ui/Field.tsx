@@ -30,7 +30,7 @@ export function useFieldControl(own: { id?: string | undefined; describedBy?: st
 
 export interface FieldProps {
   label: ReactNode;
-  /** Short help below the label. */
+  /** Short help below the control. */
   hint?: ReactNode;
   /** Validation message, already in Greek (from the catalogue). Marks the control invalid. */
   error?: ReactNode;
@@ -56,15 +56,16 @@ export function Field({ label, hint, error, required = false, optional = false, 
           {label}
           {optional ? <span className="opt"> ({t("optional")})</span> : null}
         </label>
-        {hint ? (
-          <div className="field-hint" id={hintId}>
-            {hint}
-          </div>
-        ) : null}
         {children}
         {error ? (
           <div className="field-error" id={errorId} role="alert">
             {error}
+          </div>
+        ) : null}
+        {/* The hint sits below the control (as in the design), so two fields side by side keep their inputs level. */}
+        {hint ? (
+          <div className="field-hint" id={hintId}>
+            {hint}
           </div>
         ) : null}
       </div>

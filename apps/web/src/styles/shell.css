@@ -140,10 +140,15 @@
       gap: 8px 12px;
     }
     /* The name stays beside the mark on a narrow screen: the mark takes what the menu button and the account part leave
-       (basis 0, so it never wraps the row) and is no wider than its own text. */
+       (basis 0, so it never wraps the row) and is no wider than its own text. Its grow factor is far above the spacer's, so
+       the spacer only gets what the mark cannot use and the name is not squeezed to nothing; the name keeps a floor of a few
+       characters and is cut with an ellipsis beyond what is left. */
     .mark {
-      flex: 1 1 0;
+      flex: 1000 1 0;
       max-width: max-content;
+    }
+    .mark-office {
+      min-width: 5ch;
     }
     .menu-btn {
       display: inline-flex;
