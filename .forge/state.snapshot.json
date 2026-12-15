@@ -1240,6 +1240,14 @@
         "openedAt": "2026-12-15T17:27:52.274Z",
         "verifiedAt": null,
         "blob": null
+      },
+      "e2e/tests/wave3-screens.spec.ts": {
+        "class": "label",
+        "reason": "the invoice form's submit button is labelled 'Καταγραφή' (finance.json, and the frozen unit test finance.test.tsx:69 uses that name); the e2e locator said 'Αποθήκευση'",
+        "openedAt": "2026-12-15T23:38:09.315Z",
+        "verifiedAt": "2026-12-15T23:38:09.418Z",
+        "blob": "7410973d4b2db542b4e92435b12a8e844f198d6b",
+        "changed": 2
       }
     },
     "worktreeCleanup": [],
@@ -1275,5 +1283,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T23:21:54.900Z"
+  "updatedAt": "2026-12-15T23:38:09.419Z"
 }
