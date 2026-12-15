@@ -24,7 +24,7 @@ describe("GET /health with a reachable database", () => {
   it("answers 200 with status ok, db ok and the version", async () => {
     const res = await app.inject({ method: "GET", url: "/health" });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ status: "ok", db: "ok", version: "9.9.9" });
+    expect(res.json()).toEqual({ status: "ok", db: "ok", storage: "off", version: "9.9.9" });
   });
 });
 

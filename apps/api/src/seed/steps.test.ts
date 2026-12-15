@@ -12,6 +12,7 @@ describe("seed steps", () => {
       "04-chains-and-steps.ts",
       "05-timeline.ts",
       "06-finance.ts",
+      "60-attachments.ts",
     ]);
     for (const step of steps) expect(typeof step.run).toBe("function");
   });

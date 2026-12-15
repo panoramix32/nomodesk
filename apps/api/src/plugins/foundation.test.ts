@@ -359,12 +359,11 @@ describe("system routes", () => {
     app = await createTestApp({ config: { APP_VERSION: "1.2.3" } });
     const res = await app.inject({ method: "GET", url: "/health" });
     expect(res.statusCode).toBe(503);
-    expect(res.json()).toEqual({ status: "degraded", db: "error", version: "1.2.3" });
+    expect(res.json()).toEqual({ status: "degraded", db: "error", storage: "off", version: "1.2.3" });
   });
 
-  it("includes a registered storage check", async () => {
+  it("includes the storage check", async () => {
     app = await createTestApp();
-    app.health.register("storage", async () => "off");
     const res = await app.inject({ method: "GET", url: "/health" });
     expect(res.json().storage).toBe("off");
   });
