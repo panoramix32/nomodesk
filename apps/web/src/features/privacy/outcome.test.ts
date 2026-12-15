@@ -32,6 +32,10 @@ describe("classifyClientCheck", () => {
     expect(classifyClientCheck({ ok: false, error: ApiError.network(null) })).toBe("unknown");
     expect(classifyClientCheck({ ok: false, error: apiError(403, "auth.forbidden") })).toBe("unknown");
   });
+
+  it("never reads a 400 as gone: the request was invalid, which says nothing about the client", () => {
+    expect(classifyClientCheck({ ok: false, error: apiError(400, "validation") })).toBe("unknown");
+  });
 });
 
 describe("classifyExportFailure", () => {

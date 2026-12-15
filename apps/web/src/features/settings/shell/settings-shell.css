@@ -44,6 +44,7 @@
 @media (forced-colors: active) {
   .set-nav-list a[aria-current="page"] {
     border-bottom: 3px solid CanvasText;
+    color: CanvasText;
   }
 }
 @media (max-width: 819.98px) {

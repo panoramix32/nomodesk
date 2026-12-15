@@ -79,13 +79,14 @@ export function MonthGrid({ model, selected, businessDate, days, busy, onSelect,
                       onClick={() => onSelect(date)}
                     >
                       <span className="cal-num">{Number(date.slice(8, 10))}</span>
-                      <span className="cal-dots" aria-hidden="true">
+                      <span
+                        className="cal-dots"
+                        aria-hidden="true"
+                        data-more={day && day.steps.length > MAX_DOTS ? t("grid.more", { count: day.steps.length - MAX_DOTS }) : undefined}
+                      >
                         {dots.map((step) => (
                           <i key={step.id} className={step.isDeadline ? "cal-dl" : undefined} />
                         ))}
-                        {day && day.steps.length > MAX_DOTS ? (
-                          <span className="cal-more">{t("grid.more", { count: day.steps.length - MAX_DOTS })}</span>
-                        ) : null}
                       </span>
                     </button>
                   </td>

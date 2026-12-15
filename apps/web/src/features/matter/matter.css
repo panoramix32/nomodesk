@@ -221,6 +221,13 @@
   .mt-cur .mt-t {
     font-weight: 700;
   }
+  /* Forced colours replace the filled circles by the canvas: their light number needs a system text colour. */
+  @media (forced-colors: active) {
+    .mt-done .mt-n,
+    .mt-cur .mt-n {
+      color: CanvasText;
+    }
+  }
   .mt-t {
     font-size: 14.5px;
     overflow-wrap: anywhere;

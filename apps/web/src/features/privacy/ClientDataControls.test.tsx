@@ -223,4 +223,62 @@ describe("client deletion dialog", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByRole("button", { name: t("delete.open") })).toHaveFocus();
   });
+
+  it("remembers an unknown outcome across closing and reopening: a 404 on the next request means the client is gone", async () => {
+    const { api } = await openCard("c4");
+    const first = await openDialog();
+    await userEvent.type(first.field, nameOf("c4"));
+    server.use(http.delete(`${API}/clients/:clientId`, () => HttpResponse.error()));
+    await userEvent.click(first.confirm);
+    expect(await within(first.dialog).findByText(t("delete.notDeleted"))).toBeInTheDocument();
+    await userEvent.click(within(first.dialog).getByRole("button", { name: t("delete.cancel") }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const second = await openDialog();
+    await userEvent.type(second.field, nameOf("c4"));
+    server.use(http.delete(`${API}/clients/:clientId`, () => problem(404, "not-found")));
+    await userEvent.click(second.confirm);
+    await waitFor(() => expect(nav.history).toEqual(["/register"]));
+    expect(deletes(api.requests)).toHaveLength(2);
+  });
+
+  it("shows a 404 on a first request as a refusal, not as done", async () => {
+    await openCard("c4");
+    const { dialog, field, confirm } = await openDialog();
+    await userEvent.type(field, nameOf("c4"));
+    server.use(http.delete(`${API}/clients/:clientId`, () => problem(404, "not-found")));
+    await userEvent.click(confirm);
+    expect(await within(dialog).findByText(codes("not_found"))).toBeInTheDocument();
+    expect(nav.history).toEqual([]);
+  });
+
+  it("does not start the export from inside the dialog while the deletion request runs", async () => {
+    const { api } = await openCard("c4");
+    const { dialog, field, confirm } = await openDialog();
+    await userEvent.type(field, nameOf("c4"));
+    let release: () => void = () => {};
+    server.use(
+      http.delete(`${API}/clients/:clientId`, async () => {
+        await new Promise<void>((resolve) => (release = resolve));
+        return problem(403, "auth.forbidden");
+      }),
+    );
+    await userEvent.click(confirm);
+    await within(dialog).findByRole("button", { name: t("delete.deleting") });
+    await userEvent.click(within(dialog).getByRole("button", { name: t("export.action") }));
+    expect(api.requests.filter((request) => request.endsWith("/export"))).toEqual([]);
+    release();
+    expect(await within(dialog).findByText(codes("auth_forbidden"))).toBeInTheDocument();
+  });
+
+  it("reports a finished deletion once: the toast speaks it, the extra announcement is gone", async () => {
+    await openCard("c4");
+    const { field, confirm } = await openDialog();
+    await userEvent.type(field, nameOf("c4"));
+    await userEvent.click(confirm);
+    await waitFor(() => expect(nav.history).toEqual(["/register"]));
+    expect(await screen.findAllByText(t("delete.done"))).toHaveLength(1);
+    const live = screen.getByTestId("live-region");
+    await expect(waitFor(() => expect(live).toHaveTextContent(t("delete.done")), { timeout: 200 })).rejects.toThrow();
+  });
 });

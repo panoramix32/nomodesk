@@ -7,8 +7,8 @@
 import type { Client, ClientCardResponse } from "@nomodesk/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { useId, useRef, useState, type FormEvent } from "react";
-import { useAnnounce, useToast } from "@/components/shell/Toast";
+import { useId, useRef, useState, type FormEvent, type MutableRefObject } from "react";
+import { useToast } from "@/components/shell/Toast";
 import { Button, Dialog, Field, TextInput } from "@/components/ui";
 import { clientCardKey } from "@/features/client/queries";
 import { api } from "@/lib/api";
@@ -34,17 +34,21 @@ export interface DeleteClientDialogProps {
   exporter: FileDownload;
   /** The signed-in person (drafts on the client's matters belong to a person). */
   ownerId: string | undefined;
+  /**
+   * Set to this client's id once an attempt to delete it ended without a definite answer. It lives in the owner of the
+   * dialog, so it survives closing and reopening: a 404 on a later request then means that attempt deleted the client.
+   */
+  unknownOutcomeRef: MutableRefObject<string | null>;
   onClose: () => void;
   /** The client is gone; the caches have been purged. */
   onDeleted: (matterIds: string[]) => void;
 }
 
-export function DeleteClientDialog({ client, card, exporter, ownerId, onClose, onDeleted }: DeleteClientDialogProps) {
+export function DeleteClientDialog({ client, card, exporter, ownerId, unknownOutcomeRef, onClose, onDeleted }: DeleteClientDialogProps) {
   const t = useTranslations("privacy");
   const codes = useTranslations("errors.codes") as unknown as CodeTexts;
   const errorsNs = useTranslations("errors");
   const toast = useToast();
-  const announce = useAnnounce();
   const queryClient = useQueryClient();
   const formId = useId();
 
@@ -54,7 +58,7 @@ export function DeleteClientDialog({ client, card, exporter, ownerId, onClose, o
   const [refusal, setRefusal] = useState<{ codeKey: string; requestId: string } | null>(null);
   const inFlight = useRef(false);
   /** An earlier attempt ended without a definite answer: a 404 now means that attempt deleted the client. */
-  const hadUnknown = useRef(false);
+  const hadUnknown = () => unknownOutcomeRef.current === client.id;
 
   const matterIds = card ? [...card.activeMatters, ...card.archivedMatters].map((matter) => matter.id) : [];
   const matches = matchesClientName(typed, client.name);
@@ -63,8 +67,8 @@ export function DeleteClientDialog({ client, card, exporter, ownerId, onClose, o
 
   function succeed() {
     purgeAfterClientDeletion(queryClient, { clientId: client.id, matterIds, ownerId });
+    // The toast region is a polite live region: the sentence is spoken from there, so it is not announced a second time.
     toast.show(t("delete.done"));
-    announce(t("delete.done"));
     onDeleted(matterIds);
   }
 
@@ -95,9 +99,9 @@ export function DeleteClientDialog({ client, card, exporter, ownerId, onClose, o
     } catch (error) {
       const failure = classifyDeleteFailure(error);
       if (failure.kind === "unknown") {
-        hadUnknown.current = true;
+        unknownOutcomeRef.current = client.id;
         await check();
-      } else if (failure.kind === "refused" && failure.codeKey === "not_found" && hadUnknown.current) {
+      } else if (failure.kind === "refused" && failure.codeKey === "not_found" && hadUnknown()) {
         succeed();
       } else if (failure.kind === "mismatch") {
         setFieldError(codes("client_confirm_name_mismatch"));
@@ -135,7 +139,7 @@ export function DeleteClientDialog({ client, card, exporter, ownerId, onClose, o
   function close() {
     if (inFlight.current || busy) return;
     // After an outcome that stayed unknown the card on the page is read again, so it shows what really exists.
-    if (hadUnknown.current) void queryClient.invalidateQueries({ queryKey: clientCardKey(client.id), exact: true });
+    if (hadUnknown()) void queryClient.invalidateQueries({ queryKey: clientCardKey(client.id), exact: true });
     onClose();
   }
 
@@ -196,7 +200,15 @@ export function DeleteClientDialog({ client, card, exporter, ownerId, onClose, o
       <div className={styles.exportFirst}>
         <p>{t("delete.exportFirst")}</p>
         <p className={styles.warning}>{t("export.warning")}</p>
-        <Button size="sm" onClick={() => void exporter.start()} aria-disabled={exporting || busy || undefined}>
+        <Button
+          size="sm"
+          onClick={() => {
+            // aria-disabled does not stop a click: nothing is started while a deletion request runs.
+            if (busy) return;
+            void exporter.start();
+          }}
+          aria-disabled={exporting || busy || undefined}
+        >
           {t("export.action")}
         </Button>
         <DownloadStatus state={exporter.state} texts="export" />

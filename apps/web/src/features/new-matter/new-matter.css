@@ -47,6 +47,12 @@
     font-size: 13px;
     font-weight: 700;
   }
+  @media (forced-colors: active) {
+    .nm-fs > legend::before {
+      color: CanvasText;
+      border: 1px solid CanvasText;
+    }
+  }
   /* Category index: a boxed list as in the design, the chosen row filled with ink. The radio inputs stay real (they cover their row,
      transparent, so a click or a keyboard choice reaches the input itself) and the focus ring is drawn on the row. */
   .nm-catgrid {
@@ -165,12 +171,17 @@
   }
 
   /* Forced colours: the chosen row loses its ink fill (background and text colour are replaced by the system), so the choice is
-     drawn as a 2px border in a system colour. The padding gives back what the border takes, so no row moves when it is chosen.
+     drawn as a 2px border in a system colour, and its text is set to CanvasText (the declared light text would sit on the
+     system canvas). The padding gives back what the border takes, so no row moves when it is chosen.
      Only rows that are chosen carry the border; focus keeps its own outline outside it. */
   @media (forced-colors: active) {
     .nm-ropt:has(input:checked) .nm-lab {
       border: 2px solid Highlight;
       padding: 4px 7px;
+      color: CanvasText;
+    }
+    .nm-ropt:has(input:checked) small {
+      color: CanvasText;
     }
     .nm-tpl:has(input:checked) {
       border-width: 2px 2px 2px 4px;
@@ -253,6 +264,10 @@
     @media (forced-colors: active) {
       .nm-ropt:has(input:checked) .nm-lab {
         padding: 4px 5px;
+        color: CanvasText;
+      }
+      .nm-ropt:has(input:checked) small {
+        color: CanvasText;
       }
     }
   }
