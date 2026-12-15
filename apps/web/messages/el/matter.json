@@ -1,1 +1,22 @@
-{}
+{
+  "documentTitle": "Φάκελος",
+  "breadcrumb": {
+    "label": "Διαδρομή"
+  },
+  "category": "§ {name}",
+  "archivedOn": "Αρχειοθετήθηκε {date}",
+  "notFound": "Ο φάκελος δεν βρέθηκε.",
+  "sidebar": {
+    "label": "Στοιχεία φακέλου",
+    "client": "Πελάτης",
+    "counterparty": "Αντισυμβαλλόμενος",
+    "people": "Πρόσωπα",
+    "leadRole": "Υπεύθυνος φακέλου",
+    "time": "Χρόνος",
+    "billable": "{minutes} χρεώσιμα",
+    "fromEntries": "από {count, plural, one {# εγγραφή} other {# εγγραφές}}",
+    "documents": "Έγγραφα",
+    "dropbox": "Φάκελος Dropbox",
+    "noDropbox": "Δεν έχει οριστεί σύνδεσμος Dropbox."
+  }
+}

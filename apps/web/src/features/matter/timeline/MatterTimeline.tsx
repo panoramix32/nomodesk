@@ -1,0 +1,83 @@
+"use client";
+import { formatDate } from "@nomodesk/shared";
+import { useTranslations } from "next-intl";
+import { Fragment, useMemo } from "react";
+import { Button, EmptyState, ErrorState, Skeleton } from "@/components/ui";
+import type { UseInfiniteQueryResult } from "@tanstack/react-query";
+import { flattenTimeline, type TimelinePages } from "../queries";
+import { groupByYear } from "./grouping";
+import { TimelineEntry } from "./TimelineEntry";
+
+export interface MatterTimelineProps {
+  /** The timeline read (`useTimeline`), started by the screen together with the matter page so both appear at once. */
+  query: UseInfiniteQueryResult<TimelinePages>;
+  /** The day the matter was opened: closes the list once every page is loaded. */
+  openedOn: string;
+}
+
+/**
+ * The spine of the page: entries newest first, year separators as headings, the "older entries" button for the next cursor
+ * page. The button stays where it is while the new entries are added above it, so the page does not jump.
+ */
+export function MatterTimeline({ query, openedOn }: MatterTimelineProps) {
+  const t = useTranslations("timeline");
+  const common = useTranslations("common");
+  const events = useMemo(() => flattenTimeline(query.data), [query.data]);
+  const groups = useMemo(() => groupByYear(events), [events]);
+
+  let body;
+  if (query.isPending) {
+    body = <Skeleton />;
+  } else if (query.isError && !query.data) {
+    body = <ErrorState error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />;
+  } else if (events.length === 0) {
+    body = <EmptyState>{t("empty")}</EmptyState>;
+  } else {
+    body = (
+      <>
+        {groups.map((group, index) => (
+          <Fragment key={group.year}>
+            {index > 0 ? <h3 className="mt-year">{group.year}</h3> : null}
+            <ol className="mt-entries">
+              {group.events.map((event) => (
+                <li key={event.id}>
+                  <TimelineEntry event={event} />
+                </li>
+              ))}
+            </ol>
+          </Fragment>
+        ))}
+        {query.isFetchNextPageError ? (
+          <div role="alert" className="mt-fail">
+            <span>{t("loadMoreFailed")}</span>
+            <Button variant="link" size="sm" onClick={() => void query.fetchNextPage()}>
+              {common("retry")}
+            </Button>
+          </div>
+        ) : null}
+        {query.hasNextPage ? (
+          <div className="mt-more">
+            {/* aria-disabled keeps keyboard focus on the button while the page loads */}
+            <Button
+              aria-disabled={query.isFetchingNextPage}
+              onClick={() => {
+                if (!query.isFetchingNextPage) void query.fetchNextPage();
+              }}
+            >
+              {query.isFetchingNextPage ? t("loadingMore") : t("loadMore")}
+            </Button>
+          </div>
+        ) : (
+          <p className="small muted mt-opened">{t("opened", { date: formatDate(openedOn) })}</p>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <section className="mt-spine" aria-labelledby="mt-timeline-title">
+      <h2 id="mt-timeline-title">{t("title")}</h2>
+      {body}
+    </section>
+  );
+}
