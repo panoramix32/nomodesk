@@ -753,6 +753,21 @@
           "at": "2026-12-15T10:52:47.398Z",
           "files": 39
         }
+      },
+      "T-20": {
+        "fails": 0,
+        "status": "done",
+        "attempts": [],
+        "review": {
+          "result": "pass",
+          "at": "2026-12-15T11:32:01.174Z"
+        },
+        "merge": {
+          "branch": "worktree-agent-a8825f584e5a3fbfd",
+          "sha": "1cf76646666a22d2c914044cac7d29924b92141c",
+          "at": "2026-12-15T11:32:04.300Z",
+          "files": 35
+        }
       }
     },
     "testRepairs": {
@@ -837,5 +852,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T10:54:34.525Z"
+  "updatedAt": "2026-12-15T11:32:04.300Z"
 }
