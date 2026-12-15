@@ -2567,14 +2567,12 @@
   },
   {
     "id": "T-41",
-    "title": "Web: business date from its own request, lookup client step, office name title, selection in forced colours",
+    "title": "Web: lookup client step, office name title, selection in forced colours",
     "wave": 3,
     "agent": "web-builder",
     "size": "M",
     "risk": "normal",
     "scope": [
-      "apps/web/src/features/matter/queries*",
-      "apps/web/src/features/matter/MatterScreen.test.ts",
       "apps/web/src/features/new-matter/**",
       "apps/web/src/features/lookup/**",
       "apps/web/src/components/shell/AppShell*",
@@ -2584,8 +2582,6 @@
       "apps/web/messages/el/errors.json"
     ],
     "acs": [
-      "AC-UX-7",
-      "AC-NEWM-12",
       "AC-LOOKUP-11",
       "AC-NAV-5",
       "AC-A11Y-6"
@@ -2594,24 +2590,17 @@
     "dependsOn": [
       "T-33",
       "T-20",
-      "T-21",
-      "T-32"
+      "T-21"
     ],
     "interfaces": {
-      "produces": [
-        "the business-date hook of apps/web/src/features/matter/queries.ts reads `GET /business-date` under the key `[\"business-date\"]`; its name, signature and 3 s rule are unchanged"
-      ],
+      "produces": [],
       "consumes": [
-        "`routes.businessDate` from T-33",
-        "`BusinessDateResponse` from T-33",
         "`LookupClient.nextStep` from T-33",
-        "`useBusinessDate` from T-32",
         "`LookupPalette` from T-20",
         "`AppShell` from T-4"
       ]
     },
     "reviewFocus": [
-      "`GET /business-date` answers 401 (the session expired) or 500: the matter page shows plain dates and the notice, the retry works, and no date from the browser clock or from a cached Σήμερα answer is used",
       "a client row whose next step has a long title stays on its lines at 390 px, the active-option highlight and `aria-activedescendant` are unchanged, and a client without a step has no empty line",
       "the `title` of the practice name is absent while `GET /me` is pending and never holds the text \"undefined\"; a short name that is not cut still carries it"
     ]
