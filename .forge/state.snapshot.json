@@ -1056,6 +1056,81 @@
           "at": "2026-12-15T17:54:03.927Z",
           "files": 12
         }
+      },
+      "T-38": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T18:09:25.233Z",
+            "hypothesis": "reproduced by reviewer with scratch tests: (1) self-demotion refetches GET /users (now 403) in parallel with GET /me, QueryBoundary shows the error page before the read-only view; cause: both invalidations fire together; fix: on a self change await the me refetch and skip/cancel the users refetch. (2) access log cache never refreshes (staleTime Infinity, refetchOnMount false, no refresh control) so 'all' can lack rows a filtered view just showed; fix: refetchOnMount always or explicit refresh, apply filters explicitly"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T18:09:25.143Z",
+          "summary": "VERDICT: FAIL"
+        }
+      },
+      "T-39": {
+        "fails": 0,
+        "status": "done",
+        "attempts": [],
+        "review": {
+          "result": "pass",
+          "at": "2026-12-15T18:18:59.695Z"
+        },
+        "merge": {
+          "branch": "worktree-agent-ad96f1e45f72e32eb",
+          "sha": "fac51e7b494f29b7c8b4107199e2a064ae9cd27d",
+          "at": "2026-12-15T18:19:04.158Z",
+          "files": 18
+        }
+      },
+      "T-41": {
+        "fails": 0,
+        "status": "done",
+        "attempts": [],
+        "review": {
+          "result": "pass",
+          "at": "2026-12-15T18:21:26.987Z"
+        },
+        "merge": {
+          "branch": "worktree-agent-a81fda68de9b323ff",
+          "sha": "586526a17c398a8b57f674b6dd7d196e2ebe1eac",
+          "at": "2026-12-15T18:21:34.233Z",
+          "files": 9
+        }
+      },
+      "T-36": {
+        "fails": 0,
+        "status": "done",
+        "attempts": [],
+        "review": {
+          "result": "pass",
+          "at": "2026-12-15T18:25:16.074Z"
+        },
+        "merge": {
+          "branch": "worktree-agent-a1a597faf27bfe83b",
+          "sha": "878a1abb62848deec18d4692ddc7c8d597d4a629",
+          "at": "2026-12-15T18:25:30.584Z",
+          "files": 12
+        }
+      },
+      "T-29": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T18:29:22.057Z",
+            "hypothesis": "found by reviewer reading Caddy 2.11.7 source: handler errors (e.g. 502 while the api restarts) are logged by http.log.error with the raw request URI to the default logger, which the access-log filter does not cover, so /ical/<token> reaches docker logs; fix: filter the default logger too and add a smoke step with the api stopped"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T18:29:21.928Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {
@@ -1123,5 +1198,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T17:54:03.927Z"
+  "updatedAt": "2026-12-15T18:29:22.057Z"
 }

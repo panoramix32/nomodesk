@@ -164,6 +164,21 @@
     gap: 0 16px;
   }
 
+  /* Forced colours: the chosen row loses its ink fill (background and text colour are replaced by the system), so the choice is
+     drawn as a 2px border in a system colour. The padding gives back what the border takes, so no row moves when it is chosen.
+     Only rows that are chosen carry the border; focus keeps its own outline outside it. */
+  @media (forced-colors: active) {
+    .nm-ropt:has(input:checked) .nm-lab {
+      border: 2px solid Highlight;
+      padding: 4px 7px;
+    }
+    .nm-tpl:has(input:checked) {
+      border-width: 2px 2px 2px 4px;
+      border-color: Highlight;
+      padding: 9px 11px 9px 12px;
+    }
+  }
+
   /* Preview */
   /* No inner scroll: the aside grows with its content so the submit button at its foot is reached by scrolling the page.
      It sticks only on viewports tall enough to show all of it (a sticky panel taller than the viewport hides its foot). */
@@ -234,5 +249,11 @@
     .nm-ropt .nm-lab {
       font-size: 14.5px;
       padding: 6px 7px;
-    }  }
+    }
+    @media (forced-colors: active) {
+      .nm-ropt:has(input:checked) .nm-lab {
+        padding: 4px 5px;
+      }
+    }
+  }
 }

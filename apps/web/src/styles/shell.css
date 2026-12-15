@@ -188,4 +188,27 @@
       padding: 56px 16px;
     }
   }
+
+  /* Forced colours: a transparent border is drawn in the text colour, so every link would carry the underline of the open one.
+     The links get a border in the canvas colour (the same size, so nothing moves) and the open one a system highlight. */
+  @media (forced-colors: active) {
+    .topnav a {
+      border-bottom-color: Canvas;
+    }
+    .topnav a[aria-current="page"] {
+      border-bottom-color: Highlight;
+    }
+    @media (max-width: 819.98px) {
+      .topnav a,
+      .topnav a[aria-current="page"] {
+        border-bottom-color: CanvasText;
+      }
+      .topnav a {
+        border-left-color: Canvas;
+      }
+      .topnav a[aria-current="page"] {
+        border-left-color: Highlight;
+      }
+    }
+  }
 }

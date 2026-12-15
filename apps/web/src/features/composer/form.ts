@@ -8,8 +8,10 @@ import {
   minutesBetween,
   type CreateEventRequest,
   type EventKind,
+  type TimelineEvent,
   type UpdateEventRequest,
 } from "@nomodesk/shared";
+import { sameLinkList, toRequestLinks } from "./links";
 
 export interface EntryDraft {
   note: string;
@@ -171,9 +173,13 @@ export function buildCreateRequest(entry: ValidEntry, extras: CreateExtras): Cre
   return body;
 }
 
-/** The body of `PATCH /events/:id`: the form's fields. The author, the rate and the links are not touched. */
-export function buildUpdateRequest(entry: ValidEntry): UpdateEventRequest {
-  return {
+/**
+ * The body of `PATCH /events/:id`: the form's fields. The author and the rate are not touched. `links` is the whole ordered
+ * list and is sent only when the caller passes one (the form passes it only for a changed list); without it the server
+ * leaves the links as they are.
+ */
+export function buildUpdateRequest(entry: ValidEntry, links?: readonly { url: string; label?: string | null }[]): UpdateEventRequest {
+  const body: UpdateEventRequest = {
     occurredOn: entry.occurredOn,
     kind: entry.kind,
     note: entry.note,
@@ -181,6 +187,23 @@ export function buildUpdateRequest(entry: ValidEntry): UpdateEventRequest {
     startTime: entry.startTime,
     endTime: entry.endTime,
   };
+  if (links) body.links = toRequestLinks(links);
+  return body;
+}
+
+/** Whether the stored entry already holds everything `request` asked for (the check after a save whose answer was lost). */
+export function entryMatchesRequest(event: TimelineEvent, request: UpdateEventRequest): boolean {
+  if (request.occurredOn !== undefined && request.occurredOn !== event.occurredOn) return false;
+  if (request.kind !== undefined && request.kind !== event.kind) return false;
+  if (request.note !== undefined && request.note !== event.note) return false;
+  if (request.billable !== undefined && request.billable !== event.billable) return false;
+  if (request.startTime !== undefined && request.startTime !== event.startTime) return false;
+  if (request.endTime !== undefined && request.endTime !== event.endTime) return false;
+  if (request.links !== undefined) {
+    const wanted = request.links.map((link) => (typeof link === "string" ? { url: link, label: null } : link));
+    if (!sameLinkList(wanted, event.links)) return false;
+  }
+  return true;
 }
 
 /** Something was written that leaving would lose (a changed date, kind or tick alone is not worth asking about). */
