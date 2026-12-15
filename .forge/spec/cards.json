@@ -2456,6 +2456,7 @@
     "scope": [
       "apps/web/src/features/privacy/**",
       "apps/web/src/features/client/ClientDangerZone*",
+      "apps/web/src/features/client/ClientCard.test.tsx",
       "apps/web/src/features/account/**",
       "apps/web/src/app/(app)/account/**",
       "apps/web/messages/el/privacy.json",

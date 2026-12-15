@@ -641,7 +641,8 @@ Notes for the scopes: AC-AUDIT-11, AC-PERM-2 and AC-PERM-4 are table-driven over
 ### T-28 Web: client data controls and my data   · size M · wave 3 · agent forge:web-builder · risk high
 - **Goal:** S-WEB-22 and the rest of S-WEB-17: "Διαχείριση δεδομένων" on the client card for admins (export download, deletion dialog with typed name and counts), and on the account page "Λήψη των δεδομένων μου" and the links to the three legal pages. The legal pages themselves are T-40.
 - **ACs covered:** AC-GDPR-7, AC-GDPR-8, AC-LEGAL-1, AC-A11Y-4
-- **File scope (allowed):** `apps/web/src/features/privacy/**`, `apps/web/src/features/client/ClientDangerZone*`, `apps/web/src/features/account/**`, `apps/web/src/app/(app)/account/**`, `apps/web/messages/el/privacy.json`, `apps/web/messages/el/account.json`
+- **File scope (allowed):** `apps/web/src/features/privacy/**`, `apps/web/src/features/client/ClientDangerZone*`, `apps/web/src/features/client/ClientCard.test.tsx`, `apps/web/src/features/account/**`, `apps/web/src/app/(app)/account/**`, `apps/web/messages/el/privacy.json`, `apps/web/messages/el/account.json`
+- **Note:** `ClientCard.test.tsx` (the wave 2 builder test of the card, not a frozen acceptance test) — scope extension of 16 Dec 2026: this card fills the danger zone with admin-only data controls, so the "danger zone empty" case runs as a non-admin and one admin case is added; test expectations only, `ClientCard.tsx` itself stays outside the scope
 - **Integration files owned this wave:** none
 - **New dependencies:** none
 - **Inputs to read:** SPEC §5.1 (5 exports per hour), §11.2, §13 (S-WEB-22); DEFINE.md "Compliance"
@@ -649,7 +650,7 @@ Notes for the scopes: AC-AUDIT-11, AC-PERM-2 and AC-PERM-4 are table-driven over
 - **Interfaces:**
   - produces: `ClientDangerZone` content on the client card
   - consumes: `ClientCard` composition from T-13 · `clientExportUrl(id: string): string` from T-3 · `Dialog` from T-4 · `useMe(): UseQueryResult<MeResponse>` from T-4 · `routes.clientDelete` from T-3 · `routes.meExport` from T-3
-- **Card notes (the reviewer checks them):** added on 15 Dec 2026 at the spec touch before wave 3: (a) this card only links to `/legal/terms`, `/legal/privacy` and `/legal/cookies` from `/account` (the last clause of AC-LEGAL-1); the pages are T-40 (b) the counts in the deletion dialog come from the client card the page already holds (route key `clientCard`); no new request (c) text goes to `privacy.json` and `account.json`; `client.json` has no owner in wave 3 and is not edited; of `features/client` only `ClientDangerZone` belongs to this card
+- **Card notes (the reviewer checks them):** added on 15 Dec 2026 at the spec touch before wave 3: (a) this card only links to `/legal/terms`, `/legal/privacy` and `/legal/cookies` from `/account` (the last clause of AC-LEGAL-1); the pages are T-40 (b) the counts in the deletion dialog come from the client card the page already holds (route key `clientCard`); no new request (c) text goes to `privacy.json` and `account.json`; `client.json` has no owner in wave 3 and is not edited; of `features/client` only `ClientDangerZone` and the builder test `ClientCard.test.tsx` belong to this card
 - **Review focus:** (1) the name comparison is exact, including dots and case ("Ι.Κ.Ε."), and pasting with a trailing space is trimmed (2) after deletion the user lands on Φάκελοι and cached queries of that client are dropped (3) the export downloads through the browser with the session cookie; a 429 (5 exports per hour) or a 403 is shown as a Greek message on the card, not as a broken download
 - **Depends on:** T-11, T-13
 
