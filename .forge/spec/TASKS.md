@@ -492,7 +492,8 @@ Notes for the scopes: AC-AUDIT-11, AC-PERM-2 and AC-PERM-4 are table-driven over
 ### T-30 iCal feed API: token, feed, revocation   · size M · wave 3 · agent forge:api-builder · risk high
 - **Goal:** The per-user calendar feed of SPEC §4.10: create or regenerate a feed (token shown once, SHA-256 hash stored), status, revocation, and the public `GET /ical/:token/nomodesk.ics` that answers 404 for anything unknown, revoked or belonging to an inactive person; RFC 5545 output with the owner's dated open steps and the office's open deadline steps and nothing else; limits of 60 fetches per hour per token and 30 unknown-token requests per hour per IP; the `:token` parameter typed as a plain string so that a malformed token gets the same 404; an audit row for every creation, revocation and fetch.
 - **ACs covered:** AC-ICAL-1, AC-ICAL-2, AC-ICAL-3, AC-ICAL-4, AC-ICAL-5, AC-ICAL-6, AC-PERM-4
-- **File scope (allowed):** `apps/api/src/modules/ical/**`
+- **File scope (allowed):** `apps/api/src/modules/ical/**`, `apps/api/src/app.ts`
+- **Note:** app.ts: routerOptions.maxParamLength and frameworkErrors only — scope extension by ruling of 15 Dec 2026
 - **Integration files owned this wave:** none
 - **New dependencies:** none
 - **Inputs to read:** SPEC §3 (`calendar_feeds`), §4.10, §5 (routes, limits), §7, ADR-21; RFC 5545 sections 3.1 (folding), 3.3.11 (text escaping), 3.6.1 (VEVENT)
