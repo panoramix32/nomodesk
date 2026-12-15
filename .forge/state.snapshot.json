@@ -916,6 +916,21 @@
           "at": "2026-12-15T16:06:26.590Z",
           "files": 12
         }
+      },
+      "T-30": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T16:15:21.193Z",
+            "hypothesis": "reproduced by reviewer: GET /ical/%E0<1100 a>/nomodesk.ics answers 414 without security headers or IP accounting; cause: BAD_URL rewrite leaves an over-long segment and the second framework error falls to the bare fallback; fix: in the BAD_URL branch also replace over-long segments, and make the fallback answer the same 404 with accounting on the feed prefix"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T16:15:21.108Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {
@@ -969,5 +984,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T16:06:26.590Z"
+  "updatedAt": "2026-12-15T16:15:21.193Z"
 }
