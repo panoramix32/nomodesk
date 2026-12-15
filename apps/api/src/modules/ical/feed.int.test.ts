@@ -291,3 +291,44 @@ describe("limits and logs", () => {
     expect(JSON.stringify(audit.entries)).not.toContain(feed.token);
   });
 });
+
+describe("URLs the router cannot take by itself", () => {
+  it("answers a badly encoded and an over-long feed token exactly like an unknown token, and counts them against the IP budget", async () => {
+    const a = await start();
+    const reference = await fetchFeed(a, `/ical/${"Qk3-".repeat(11)}/nomodesk.ics`, "198.51.100.30");
+    expect(reference.statusCode).toBe(404);
+    const odd = [
+      await fetchFeed(a, "/ical/%E0%A4/nomodesk.ics", "198.51.100.30"),
+      await fetchFeed(a, "/ical/fake%ZZtoken/nomodesk.ics", "198.51.100.30"),
+      await fetchFeed(a, `/ical/${"b".repeat(1025)}/nomodesk.ics`, "198.51.100.30"),
+      await fetchFeed(a, `/ical/${"c".repeat(5000)}/nomodesk.ics`, "198.51.100.30"),
+    ];
+    for (const res of odd) {
+      expect(res.statusCode).toBe(404);
+      expect(bodyWithoutRequestId(res)).toEqual(bodyWithoutRequestId(reference));
+      expect(stableHeaders(res)).toEqual(stableHeaders(reference));
+    }
+    for (let i = 0; i < 25; i += 1) await fetchFeed(a, "/ical/%E0/nomodesk.ics", "198.51.100.30");
+    expect((await fetchFeed(a, "/ical/%E0/nomodesk.ics", "198.51.100.30")).statusCode).toBe(429);
+  });
+
+  it("answers a bad encoding or an over-long id elsewhere with a house problem, never the raw URL, and logs no URL", async () => {
+    const a = await start();
+    const secretish = "fake-token-in-a-bad-url-not-a-secret";
+    const cases = [
+      [`/clients/${secretish}%E0%A4`, 400],
+      [`/nowhere/${secretish}%E0`, 404],
+      [`/clients/${secretish}${"d".repeat(2000)}`, 400],
+    ] as const;
+    for (const [url, status] of cases) {
+      const res = await a.inject({ method: "GET", url, headers: as("mt") });
+      expect(res.statusCode).toBe(status);
+      expect(res.headers["content-type"]).toContain("application/problem+json");
+      expect(res.headers["x-request-id"]).toBe((res.json() as { requestId: string }).requestId);
+      expect(res.headers["x-content-type-options"]).toBe("nosniff");
+      expect(res.body).not.toContain(secretish);
+      expect(res.body).not.toContain("FST_ERR");
+    }
+    expect(logText).not.toContain(secretish);
+  });
+});
