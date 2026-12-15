@@ -1,8 +1,8 @@
 // People: the contract shape of a person and of a user, the order of every people list (SPEC §3, §5), the rules of the
 // admin writes (patch, audit action, initials) and the last-admin guard (SPEC §6.1). Everything except
-// `peopleService.assertNotLastAdmin` is pure; that one runs inside the caller's transaction.
+// `peopleService` is pure: `assertNotLastAdmin` runs inside the caller's transaction, `sendInviteIfActive` in its own.
 import { PROBLEM_CODES, type AuditAction, type Person, type PersonKind, type User } from "@nomodesk/shared";
-import type { Tx } from "../../db/client.js";
+import { withTransaction, type Db, type Tx } from "../../db/client.js";
 import { problem } from "../../lib/problem.js";
 import { normalizeEmail } from "../auth/admin.js";
 import { peopleRepo } from "./repo.js";
@@ -151,7 +151,23 @@ export function leavesAnAdmin(activeAdminIds: readonly string[], personId: strin
   return activeAdminIds.some((id) => id !== personId);
 }
 
+/** Mails an invitation link to a person's login (`app.authAdmin.sendInvite`). */
+export type InviteSender = (personId: string) => Promise<{ sent: boolean }>;
+
 export const peopleService = {
+  /**
+   * The invitation mail, sent after the invitation's (or the resend's) commit, only while the person is still an active
+   * user: false, and nothing sent, when a deactivation won the race. The person row stays share-locked while the link
+   * is stored and mailed, so a deactivation that starts meanwhile waits and then voids that link with the others. A
+   * mail failure is the caller's to handle (it propagates).
+   */
+  async sendInviteIfActive(db: Db, practiceId: string, personId: string, sendInvite: InviteSender): Promise<boolean> {
+    return withTransaction(db, async (tx) => {
+      if (!(await peopleRepo.lockActiveUserShared(tx, practiceId, personId))) return false;
+      return (await sendInvite(personId)).sent;
+    });
+  },
+
   /**
    * The last-admin guard (SPEC §6.1), one place for every path that can take an admin away (`PATCH /users/:personId`
    * here, `DELETE /users/:personId` in the privacy module). Locks every active admin row of the practice `for update`

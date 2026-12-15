@@ -21,9 +21,9 @@ import { auditEntryFor } from "../../lib/audit.js";
 import { problem } from "../../lib/problem.js";
 import { defineRoute } from "../../lib/route.js";
 import { normalizeEmail } from "../auth/admin.js";
+import { revokeForPerson } from "../ical/service.js";
 import { requireAuth } from "../practice/auth.js";
 import { fieldConflict, isUniqueViolation, requireAdmin } from "./guard.js";
-import { acceptEmptyJsonBody } from "./json-body.js";
 import { invitePendingOf, peopleRepo, type PersonRow } from "./repo.js";
 import {
   buildExternalPatch,
@@ -37,12 +37,7 @@ import {
   toUser,
 } from "./service.js";
 
-/** Field code of an invitation whose e-mail is already taken (one answer, whoever holds it). */
-const EMAIL_TAKEN = "person.duplicate-email";
-
 export default async function peopleRoutes(app: FastifyInstance): Promise<void> {
-  acceptEmptyJsonBody(app);
-
   /** The user shape of a row, with its invitation state read from the login tables. */
   const userOf = async (row: PersonRow) => {
     const withPassword = await peopleRepo.loginsWithPassword(app.db, row.authUserId ? [row.authUserId] : []);
@@ -88,7 +83,8 @@ export default async function peopleRoutes(app: FastifyInstance): Promise<void> 
     const body = request.body;
     const email = normalizeEmail(body.email);
     const created = await withTransaction(app.db, async (tx) => {
-      if (await peopleRepo.emailTaken(tx, auth.practiceId, email)) throw fieldConflict("email", EMAIL_TAKEN);
+      if (await peopleRepo.emailTaken(tx, auth.practiceId, email))
+        throw fieldConflict("email", PROBLEM_CODES.personDuplicateEmail);
       try {
         const { authUserId } = await app.authAdmin.createInvitedUser(tx, { email, name: body.fullName });
         const row = await peopleRepo.insert(tx, auth.practiceId, {
@@ -115,19 +111,22 @@ export default async function peopleRoutes(app: FastifyInstance): Promise<void> 
         return row;
       } catch (error) {
         // Two invitations of one address at once: the login table's unique e-mail decides, with the same answer.
-        if (isUniqueViolation(error)) throw fieldConflict("email", EMAIL_TAKEN);
+        if (isUniqueViolation(error)) throw fieldConflict("email", PROBLEM_CODES.personDuplicateEmail);
         throw error;
       }
     });
-    const inviteSent = await sendInvitation(request, created.id);
+    const inviteSent = await sendInvitation(request, auth.practiceId, created.id);
     return { user: toUser(created, true), inviteSent };
   });
 
-  /** Mails the invitation; false when mail is disabled (nothing attempted) or the mail server refused it. */
-  async function sendInvitation(request: FastifyRequest, personId: string): Promise<boolean> {
+  /**
+   * Mails the invitation after the commit; false when mail is disabled (nothing attempted), when a deactivation won the
+   * race (nothing sent, see `peopleService.sendInviteIfActive`) or when the mail server refused it.
+   */
+  async function sendInvitation(request: FastifyRequest, practiceId: string, personId: string): Promise<boolean> {
     if (!app.mailer.enabled) return false;
     try {
-      return (await app.authAdmin.sendInvite(personId)).sent;
+      return await peopleService.sendInviteIfActive(app.db, practiceId, personId, (id) => app.authAdmin.sendInvite(id));
     } catch (err) {
       // The user exists and the admin can resend; the error is logged by class and code only (plugins/logging.ts).
       request.log.warn({ err }, "invitation mail not sent");
@@ -137,9 +136,10 @@ export default async function peopleRoutes(app: FastifyInstance): Promise<void> 
 
   // PATCH /users/:personId: one audit row, `deactivate` > `rate_change` > `update` (SPEC §7). A change that clears the
   // admin or the active flag passes the last-admin guard first, which locks the admin rows before the target row (the
-  // lock order every caller of the guard follows). Deactivation ends the user's sessions and voids open invitation and
-  // reset links in the same transaction; the
-  // session resolver and the calendar feed already refuse an inactive person.
+  // lock order every caller of the guard follows). Deactivation ends the user's sessions, voids open invitation and
+  // reset links and removes the user's calendar feed in the same transaction (ruling W3-INT-3: a reactivated user makes
+  // a new link; the old URL stays dead). The feed removal writes its own `feed_revoke` row, before the person's row and
+  // only when a feed existed; the session resolver and the feed lookup also refuse an inactive person.
   defineRoute(app, routes.userUpdate, async (request) => {
     const auth = requireAdmin(request);
     const { personId } = request.params;
@@ -153,9 +153,13 @@ export default async function peopleRoutes(app: FastifyInstance): Promise<void> 
       const { set, fields } = buildUserPatch(current, body);
       if (fields.length === 0) return current;
       const updated = await peopleRepo.update(tx, auth.practiceId, personId, set);
-      if (set.active === false && current.authUserId) {
-        await peopleRepo.deleteSessions(tx, current.authUserId);
-        await peopleRepo.deleteVerifications(tx, current.authUserId);
+      if (set.active === false) {
+        if (current.authUserId) {
+          await peopleRepo.deleteSessions(tx, current.authUserId);
+          await peopleRepo.deleteVerifications(tx, current.authUserId);
+        }
+        const feedRevoked = await revokeForPerson(tx, auth.practiceId, personId);
+        if (feedRevoked) await app.audit.record(tx, auditEntryFor(request, feedRevoked));
       }
       await app.audit.record(
         tx,
@@ -173,7 +177,8 @@ export default async function peopleRoutes(app: FastifyInstance): Promise<void> 
 
   // POST /users/:personId/resend-invite: 409 `mail.disabled` without mail (nothing attempted); 404 for a person who is
   // not an active user with an open invitation (no login, or a password already set). Earlier links of the login are
-  // voided, so only the newest one works.
+  // voided, so only the newest one works. The mail goes out after the commit and only while the person is still active
+  // (a deactivation that won the race leaves nothing sent).
   defineRoute(app, routes.userResendInvite, async (request) => {
     const auth = requireAdmin(request);
     const { personId } = request.params;
@@ -192,7 +197,7 @@ export default async function peopleRoutes(app: FastifyInstance): Promise<void> 
         auditEntryFor(request, { action: "resend_invite", entityType: "person", entityId: personId }),
       );
     });
-    await app.authAdmin.sendInvite(personId);
+    await peopleService.sendInviteIfActive(app.db, auth.practiceId, personId, (id) => app.authAdmin.sendInvite(id));
   });
 
   // POST /externals: a person of kind `external`, never a login, never an admin, rate 0 (SPEC §4.3).

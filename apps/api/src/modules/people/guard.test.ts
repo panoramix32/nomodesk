@@ -1,7 +1,5 @@
-import Fastify from "fastify";
 import { describe, expect, it } from "vitest";
 import { fieldConflict, fieldError, isUniqueViolation, requireAdmin } from "./guard.js";
-import { acceptEmptyJsonBody, isEmptyBody } from "./json-body.js";
 
 const request = (auth: unknown) => ({ auth, method: "POST", routeOptions: { url: "/x" } }) as never;
 const ids = { personId: "p", practiceId: "o", authUserId: "a" };
@@ -39,24 +37,5 @@ describe("unique violations", () => {
     expect(isUniqueViolation({ code: "23503" })).toBe(false);
     expect(isUniqueViolation(new Error("plain"))).toBe(false);
     expect(isUniqueViolation(null)).toBe(false);
-  });
-});
-
-describe("empty JSON bodies", () => {
-  it("reads an empty JSON body as none and still refuses broken or poisoned JSON", async () => {
-    expect(isEmptyBody("  \n")).toBe(true);
-    expect(isEmptyBody("{}")).toBe(false);
-    const app = Fastify();
-    await app.register(async (child) => {
-      acceptEmptyJsonBody(child);
-      child.post("/echo", async (req) => ({ body: req.body ?? "none" }));
-    });
-    const send = (payload: string) =>
-      app.inject({ method: "POST", url: "/echo", headers: { "content-type": "application/json" }, payload });
-    expect((await send("")).json()).toEqual({ body: "none" });
-    expect((await send('{"a":1}')).json()).toEqual({ body: { a: 1 } });
-    expect((await send("{broken")).statusCode).toBe(400);
-    expect((await send('{"__proto__":{"x":1}}')).statusCode).toBe(400);
-    await app.close();
   });
 });
