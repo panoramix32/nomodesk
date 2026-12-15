@@ -1,0 +1,189 @@
+/* Νέος φάκελος (S-WEB-11). Layout token `layout.newMatter`: fluid form, 390px sticky preview, stacked below 820px. Prefix nm-.
+   The preview reuses the step classes of the matter page (mt-*, loaded through matter.css). */
+@layer components {
+  .nm-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 390px;
+    gap: 32px;
+    align-items: start;
+    counter-reset: nm-step;
+  }
+  .nm-grid > * {
+    min-width: 0;
+  }
+  .nm-client {
+    max-width: 460px;
+    margin-bottom: 4px;
+  }
+  .nm-newclient {
+    margin: 0 0 18px;
+  }
+  .nm-fs {
+    border: 0;
+    border-top: 1px solid var(--color-ink);
+    padding: 14px 0 6px;
+    margin: 0 0 18px;
+    min-width: 0;
+    counter-increment: nm-step;
+  }
+  .nm-fs > legend {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    font-family: var(--font-serif);
+    font-size: 19px;
+    padding: 0 8px 0 0;
+  }
+  .nm-fs > legend::before {
+    content: counter(nm-step);
+    display: inline-grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--color-ink);
+    color: var(--color-on-ox);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .nm-catgrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px 22px;
+  }
+  .nm-grp {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: var(--color-ink-2);
+    border-bottom: 1px solid var(--color-rule);
+    padding-bottom: 3px;
+    margin-bottom: 4px;
+  }
+  .nm-ropt,
+  .nm-tpl {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 6px 4px;
+    cursor: pointer;
+    min-height: 32px;
+  }
+  .nm-ropt input,
+  .nm-tpl input {
+    margin-top: 3px;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    accent-color: var(--color-ox);
+  }
+  .nm-lab {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .nm-ropt .nm-lab {
+    flex-direction: row;
+    gap: 8px;
+    align-items: baseline;
+    justify-content: space-between;
+    width: 100%;
+  }
+  .nm-ropt small,
+  .nm-tpl small {
+    font-size: 12.5px;
+    color: var(--color-ink-2);
+  }
+  .nm-tplgrid {
+    display: grid;
+    gap: 6px;
+  }
+  .nm-tpl {
+    border: 1px solid var(--color-rule);
+    padding: 10px 12px;
+    background: var(--color-sheet);
+  }
+  .nm-tpl:has(input:checked),
+  .nm-ropt:has(input:checked) {
+    border-color: var(--color-ox);
+    background: var(--color-ox-soft);
+  }
+  .nm-ropt:has(input:checked) {
+    border: 1px solid var(--color-ox);
+  }
+  .nm-tpl .nm-lab {
+    font-weight: 700;
+  }
+  .nm-tpl small {
+    display: block;
+    font-weight: 400;
+  }
+  .nm-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0 16px;
+  }
+
+  /* Preview */
+  .nm-preview {
+    position: sticky;
+    top: 72px;
+    border: 1px solid var(--color-rule-strong);
+    border-top: 3px solid var(--color-ox);
+    background: var(--color-sheet);
+    padding: 16px 18px;
+    max-height: calc(100dvh - 90px);
+    overflow: auto;
+  }
+  .nm-pvlabel {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--color-ink-2);
+    margin: 0;
+  }
+  .nm-pvhead {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
+  .nm-pvcode {
+    font-weight: 700;
+  }
+  .nm-pvtitle {
+    font-family: var(--font-serif);
+    font-size: 20px;
+    font-weight: 400;
+    margin: 6px 0 4px;
+    overflow-wrap: anywhere;
+  }
+  .nm-pvsteps {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    margin: 16px 0 2px;
+  }
+  .nm-pvnone {
+    margin-top: 14px;
+  }
+  .nm-open {
+    width: 100%;
+    margin-top: 12px;
+  }
+
+  @media (max-width: 819.98px) {
+    .nm-grid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+    }
+    .nm-preview {
+      position: static;
+      max-height: none;
+      overflow: visible;
+    }
+  }
+}

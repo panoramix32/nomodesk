@@ -1,0 +1,23 @@
+/* "Ημερομηνίες αναφοράς" in the left column of the matter page. */
+@layer components {
+  .mt-anchors {
+    margin: 0;
+  }
+  .mt-anchors dd {
+    margin: 0 0 6px;
+  }
+  .mt-anchorresult {
+    margin-top: 10px;
+    padding: 8px 10px;
+    background: var(--color-ochre-soft);
+    border-left: 3px solid var(--color-ochre);
+  }
+  .mt-anchorresult p {
+    margin: 0 0 4px;
+  }
+  .mt-anchorresult ul {
+    margin: 0 0 6px;
+    padding-left: 18px;
+    overflow-wrap: anywhere;
+  }
+}
