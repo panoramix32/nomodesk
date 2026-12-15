@@ -1,9 +1,11 @@
 // Data access of timeline entries (SPEC §3, §4.2, §4.3, §5). Every query is scoped by practice_id and every join
 // repeats it. The timeline reads a page in three queries (entries, links, files) whatever the page holds.
-import type { EventKind, EventSource, TimelineEvent } from "@nomodesk/shared";
+import { randomBytes } from "node:crypto";
+import { PROBLEM_CODES, type EventKind, type EventSource, type LinkKind, type TimelineEvent } from "@nomodesk/shared";
 import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Db, Tx } from "../../db/client.js";
-import { attachments, eventLinks, events, matters, people } from "../../db/schema/index.js";
+import { attachments, eventLinks, events, matterPeople, matters, people } from "../../db/schema/index.js";
+import { problem } from "../../lib/problem.js";
 import type { TimelineCursor } from "./cursor.js";
 import {
   hhmm,
@@ -82,8 +84,64 @@ function after(cursor: TimelineCursor): SQL {
   return sql`(${events.occurredOn} < ${cursor.on}::date or (${events.occurredOn} = ${cursor.on}::date and ${sameDay}))`;
 }
 
-/** The rate snapshot of a new entry (SPEC §4.3): the matter's rate when set, else the author's default; 0 for an external. */
-export async function resolveRateCents(tx: Db | Tx, matterId: string, authorPersonId: string): Promise<number> {
+/**
+ * Ids of the links of one entry, in the order they were given. `event_links` has no position column and the timeline
+ * lists links by id, so the first four bytes of each id are the index and the rest is random (a valid version 4 uuid).
+ */
+export function orderedLinkIds(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => {
+    const bytes = randomBytes(16);
+    bytes.writeUInt32BE(index, 0);
+    bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+    bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+    const hex = bytes.toString("hex");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  });
+}
+
+/** The columns of an entry that a write rule reads. */
+export interface EventWriteRow {
+  id: string;
+  matterId: string;
+  occurredOn: string;
+  startTime: string | null;
+  endTime: string | null;
+  minutes: number;
+  authorPersonId: string;
+  createdBy: string;
+  source: EventSource;
+}
+
+/** The fields an edit may change; an absent key is left alone. */
+export interface EventPatch {
+  occurredOn?: string;
+  startTime?: string | null;
+  endTime?: string | null;
+  minutes?: number;
+  kind?: EventKind;
+  note?: string;
+  billable?: boolean;
+  rateCents?: number;
+}
+
+export interface NewLink {
+  url: string;
+  label: string | null;
+  kind: LinkKind;
+}
+
+/**
+ * The rate snapshot of a new entry (SPEC §4.3): the matter's rate when set, else the author's default; 0 for an external.
+ * Pass `practiceId` to scope the matter itself to the caller's practice (the author is always joined to the matter's
+ * practice). A matter or an author that is not found (or an author of another practice than the matter) throws 404: a missing
+ * source of the rate is never priced at 0.
+ */
+export async function resolveRateCents(
+  tx: Db | Tx,
+  matterId: string,
+  authorPersonId: string,
+  practiceId?: string,
+): Promise<number> {
   const rows = await (tx as Db)
     .select({
       matterRate: matters.rateCents,
@@ -92,15 +150,107 @@ export async function resolveRateCents(tx: Db | Tx, matterId: string, authorPers
     })
     .from(matters)
     .innerJoin(people, and(eq(people.id, authorPersonId), eq(people.practiceId, matters.practiceId)))
-    .where(eq(matters.id, matterId))
+    .where(practiceId === undefined ? eq(matters.id, matterId) : and(eq(matters.id, matterId), eq(matters.practiceId, practiceId)))
     .limit(1);
   const row = rows[0];
-  if (!row) return 0;
+  if (!row) throw problem(404, PROBLEM_CODES.notFound);
   if (row.kind === "external") return 0;
   return row.matterRate ?? row.defaultRate;
 }
 
 export const eventsRepo = {
+  /**
+   * The entry for a write, its row locked until the transaction ends: concurrent edits, link replacements and deletes
+   * of one entry run one after the other. Null when it is not in the practice.
+   */
+  async lockForWrite(tx: Db | Tx, practiceId: string, eventId: string): Promise<EventWriteRow | null> {
+    const rows = await (tx as Db)
+      .select({
+        id: events.id,
+        matterId: events.matterId,
+        occurredOn: events.occurredOn,
+        startTime: sql<string | null>`${events.startTime}::text`,
+        endTime: sql<string | null>`${events.endTime}::text`,
+        minutes: events.minutes,
+        authorPersonId: events.authorPersonId,
+        createdBy: events.createdBy,
+        source: events.source,
+      })
+      .from(events)
+      .where(and(eq(events.practiceId, practiceId), eq(events.id, eventId)))
+      .limit(1)
+      .for("update");
+    const row = rows[0];
+    if (!row) return null;
+    return { ...row, startTime: hhmm(row.startTime), endTime: hhmm(row.endTime) };
+  },
+
+  /** Share-locks the matter row, so archiving it (an UPDATE of that row) waits for this transaction and vice versa. */
+  async lockMatterShared(tx: Db | Tx, practiceId: string, matterId: string): Promise<void> {
+    await (tx as Db)
+      .select({ id: matters.id })
+      .from(matters)
+      .where(and(eq(matters.practiceId, practiceId), eq(matters.id, matterId)))
+      .for("share");
+  },
+
+  /** True when the person is one of the matter's external associates (matter_people). */
+  async isOnMatter(db: Db | Tx, practiceId: string, matterId: string, personId: string): Promise<boolean> {
+    const rows = await (db as Db)
+      .select({ personId: matterPeople.personId })
+      .from(matterPeople)
+      .where(
+        and(
+          eq(matterPeople.practiceId, practiceId),
+          eq(matterPeople.matterId, matterId),
+          eq(matterPeople.personId, personId),
+        ),
+      )
+      .limit(1);
+    return rows.length > 0;
+  },
+
+  async insertLinks(tx: Db | Tx, practiceId: string, eventId: string, links: readonly NewLink[]): Promise<void> {
+    if (links.length === 0) return;
+    await (tx as Db)
+      .insert(eventLinks)
+      .values(
+        orderedLinkIds(links.length).map((id, i) => ({
+          id,
+          practiceId,
+          eventId,
+          url: (links[i] as NewLink).url,
+          label: (links[i] as NewLink).label,
+          kind: (links[i] as NewLink).kind,
+        })),
+      );
+  },
+
+  /** Replaces the list of links of an entry (call it with the entry row locked). */
+  async replaceLinks(tx: Db | Tx, practiceId: string, eventId: string, links: readonly NewLink[]): Promise<void> {
+    await (tx as Db).delete(eventLinks).where(and(eq(eventLinks.practiceId, practiceId), eq(eventLinks.eventId, eventId)));
+    await eventsRepo.insertLinks(tx, practiceId, eventId, links);
+  },
+
+  /** Changes the given fields of an entry (an absent key is left alone). */
+  async update(tx: Db | Tx, practiceId: string, eventId: string, patch: EventPatch): Promise<boolean> {
+    const rows = await (tx as Db)
+      .update(events)
+      .set({ ...patch, updatedAt: sql`now()` })
+      .where(and(eq(events.practiceId, practiceId), eq(events.id, eventId)))
+      .returning({ id: events.id });
+    return rows.length > 0;
+  },
+
+  /** Deletes the entry; its links and attachment rows go with it (cascade). */
+  async delete(tx: Db | Tx, practiceId: string, eventId: string): Promise<boolean> {
+    const rows = await (tx as Db)
+      .delete(events)
+      .where(and(eq(events.practiceId, practiceId), eq(events.id, eventId)))
+      .returning({ id: events.id });
+    return rows.length > 0;
+  },
+
   /** One entry of the practice with its author, links and files, or null. */
   async getById(db: Db | Tx, practiceId: string, eventId: string): Promise<TimelineEvent | null> {
     const rows = await (db as Db)
