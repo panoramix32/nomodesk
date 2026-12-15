@@ -18,7 +18,7 @@ const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g;
  * Invisible characters: the soft hyphen, the Mongolian vowel separator, bidi embeddings, overrides, isolates and marks,
  * zero-width characters, the BOM and the tag characters (U+E0000 to U+E007F).
  */
-const FORMATTING = /[­؜᠎​-‏‪-‮⁠-⁩﻿\u{e0000}-\u{e007f}]/gu;
+const FORMATTING = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
 const SEPARATORS = /[/\\:*?"<>|]/g;
 /** A Windows device name as the stem, before an extension or before spaces and dots (`CON`, `nul.txt`, `CON .txt`). */
 const RESERVED = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(?:[ .].*)?$/i;

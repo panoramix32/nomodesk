@@ -510,7 +510,7 @@ describe("client export: archive, names and failures", () => {
     const logs = new Logs();
     const { app, audit } = await start(w, { logs });
     const [first, second] = [...w.keys.entries()] as Array<[string, string]>;
-    await q(`update attachments set file_name = $2 where id = $1`, [first?.[0], "../../evil‮fdp.exe"]);
+    await q(`update attachments set file_name = $2 where id = $1`, [first?.[0], "../../evil\u202efdp.exe"]);
     w.store.objects.delete(second?.[1] as string);
 
     const res = await call(app, "mt", "GET", `/clients/${w.client}/export`);
@@ -525,7 +525,7 @@ describe("client export: archive, names and failures", () => {
     for (const name of names) {
       expect(name).toMatch(/^(client\.json|access-log\.json|manifest\.json|INCOMPLETE\.txt|files\/[^/\\]+\/[^/\\]+)$/);
       expect(name.split("/").some((part) => part === ".." || part.startsWith("."))).toBe(false);
-      expect(name).not.toMatch(/[\u0000-\u001f‪-‮]/);
+      expect(name).not.toMatch(/[\u0000-\u001f\u202a-\u202e]/);
     }
     expect(names.filter((n) => n.startsWith("files/")).sort()).toEqual(
       ["files/Φ-2026-041/-..-evilfdp.exe", "files/Φ-2026-042/Αίτηση (2).pdf", "files/Φ-2026-042/Αίτηση.pdf"].sort(),
