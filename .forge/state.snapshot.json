@@ -969,6 +969,13 @@
         "verifiedAt": "2026-12-15T16:32:59.371Z",
         "blob": "2ec1f333f55b004be64b3d60987c5ac85cc296f3",
         "changed": 6
+      },
+      "apps/api/test/ac/links-w3.int.test.ts": {
+        "class": "await",
+        "reason": "AC-LINK-3 counted audit rows after an audited timeline read (SPEC §7 audits GET /matters/:id/events): the three audit expectations move before the timeline read; no assertion, title or test count changed",
+        "openedAt": "2026-12-15T16:55:59.861Z",
+        "verifiedAt": null,
+        "blob": null
       }
     },
     "worktreeCleanup": [],
@@ -1004,5 +1011,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T16:32:59.372Z"
+  "updatedAt": "2026-12-15T16:56:00.121Z"
 }
