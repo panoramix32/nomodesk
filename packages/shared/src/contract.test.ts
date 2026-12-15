@@ -323,6 +323,11 @@ describe("wave 3 additions", () => {
     const values = Object.values(PROBLEM_CODES);
     expect(new Set(values).size).toBe(values.length);
   });
+
+  it("names the admin conflict codes that people and templates answer as field errors", () => {
+    expect(PROBLEM_CODES.personDuplicateEmail).toBe("person.duplicate-email");
+    expect(PROBLEM_CODES.templateDuplicateName).toBe("template.duplicate-name");
+  });
 });
 
 describe("problem details", () => {

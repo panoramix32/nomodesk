@@ -12,6 +12,7 @@ import type { AuditEntry, AuditRecorder } from "../../lib/audit.js";
 import { createClock } from "../../lib/clock.js";
 import type { AuthContext } from "../../lib/types.js";
 import type { MailMessage } from "../mail/mailer.js";
+import { peopleService } from "./service.js";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
 afterAll(async () => {
@@ -53,7 +54,7 @@ async function person(practiceId: string, name: string, initials: string, isAdmi
 }
 
 async function buildWorld(): Promise<World> {
-  await q(`truncate table practices, auth_user restart identity cascade`);
+  await q(`truncate table practices, auth_user, auth_verification restart identity cascade`);
   const practiceId = await one(`insert into practices (name) values ('Γραφείο Α') returning id`);
   const otherPracticeId = await one(`insert into practices (name) values ('Γραφείο Β') returning id`);
   return {
@@ -72,7 +73,7 @@ let audit: Recorder;
 let logText = "";
 let mails: MailMessage[] = [];
 
-async function start(options: { mail?: boolean } = {}): Promise<FastifyInstance> {
+async function start(options: { mail?: boolean; failMail?: boolean } = {}): Promise<FastifyInstance> {
   audit = new Recorder();
   logText = "";
   mails = [];
@@ -95,6 +96,7 @@ async function start(options: { mail?: boolean } = {}): Promise<FastifyInstance>
     mailer: {
       enabled: options.mail === true,
       send: async (message: MailMessage) => {
+        if (options.failMail === true) throw Object.assign(new Error("mail server refused"), { code: "EENVELOPE" });
         mails.push(message);
       },
     },
@@ -183,17 +185,156 @@ describe("deactivation", () => {
       [authUserId],
     );
 
+    const feedId = await one(`select id from calendar_feeds where person_id = $1`, [world.np]);
+    audit.entries = [];
     const res = await send(a, "a", "PATCH", `/users/${world.np}`, { active: false });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ active: false });
-    expect(audit.entries.at(-1)).toMatchObject({
-      action: "deactivate",
-      entityType: "person",
-      entityId: world.np,
-      meta: { fields: ["active"] },
-    });
+    expect(audit.entries, "the feed revocation, then the one row of the person change").toEqual([
+      expect.objectContaining({
+        practiceId: world.practiceId,
+        actorPersonId: world.a,
+        action: "feed_revoke",
+        entityType: "calendar_feed",
+        entityId: feedId,
+        meta: { count: 1 },
+      }),
+      expect.objectContaining({
+        actorPersonId: world.a,
+        action: "deactivate",
+        entityType: "person",
+        entityId: world.np,
+        meta: { fields: ["active"] },
+      }),
+    ]);
     expect((await a.inject({ method: "GET", url: path })).statusCode, "the feed of an inactive person").toBe(404);
     expect(await q(`select id from auth_session where user_id = $1`, [authUserId])).toEqual([]);
+    expect(await q(`select id from calendar_feeds where person_id = $1`, [world.np]), "the feed row is gone").toEqual(
+      [],
+    );
+
+    expect((await send(a, "a", "PATCH", `/users/${world.np}`, { active: true })).statusCode).toBe(200);
+    expect((await a.inject({ method: "GET", url: path })).statusCode, "the old URL after reactivation").toBe(404);
+    const status = await send(a, "np", "GET", "/me/calendar-feed");
+    expect(status.json(), "the reactivated user has no feed").toMatchObject({ active: false, createdAt: null });
+  });
+
+  it("writes only the person's row when the deactivated user had no feed, and leaves other feeds alone", async () => {
+    const a = await start();
+    expect((await send(a, "b", "POST", "/me/calendar-feed")).statusCode).toBe(201);
+    audit.entries = [];
+    expect((await send(a, "a", "PATCH", `/users/${world.np}`, { active: false })).statusCode).toBe(200);
+    expect(audit.entries).toEqual([expect.objectContaining({ action: "deactivate", entityId: world.np })]);
+    expect(await q(`select person_id from calendar_feeds`)).toEqual([{ person_id: world.b }]);
+  });
+
+  it("removes nothing and writes nothing when a refused deactivation rolls back", async () => {
+    const a = await start();
+    await q(`update people set is_admin = false where id = $1`, [world.b]);
+    expect((await send(a, "a", "POST", "/me/calendar-feed")).statusCode).toBe(201);
+    audit.entries = [];
+    const last = await send(a, "a", "PATCH", `/users/${world.a}`, { active: false });
+    expect(last.statusCode).toBe(409);
+    expect(audit.entries).toEqual([]);
+    expect(await q(`select person_id from calendar_feeds`)).toEqual([{ person_id: world.a }]);
+  });
+});
+
+describe("the invitation mail after the commit", () => {
+  /** An invited user with an open invitation (a login without a password), as POST /users leaves one. */
+  async function invitedUser(a: FastifyInstance): Promise<string> {
+    const res = await send(a, "a", "POST", "/users", {
+      fullName: "Γιώργος Δήμου",
+      email: "g.dimou@office.example.test",
+    });
+    expect(res.statusCode).toBe(201);
+    return (res.json() as { user: { id: string } }).user.id;
+  }
+  const counting = () => {
+    const calls: string[] = [];
+    const sender = async (personId: string) => {
+      calls.push(personId);
+      return { sent: true };
+    };
+    return { calls, sender };
+  };
+
+  it("sends nothing when a deactivation committed after the invitation", async () => {
+    const a = await start({ mail: true });
+    const userId = await invitedUser(a);
+    expect((await send(a, "a", "PATCH", `/users/${userId}`, { active: false })).statusCode).toBe(200);
+    const { calls, sender } = counting();
+    expect(await peopleService.sendInviteIfActive(a.db, world.practiceId, userId, sender)).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("waits for a deactivation in progress and then sends nothing", async () => {
+    const a = await start({ mail: true });
+    const userId = await invitedUser(a);
+    const deactivation = await pool.connect();
+    try {
+      await deactivation.query("begin");
+      await deactivation.query(`select id from people where id = $1 for update`, [userId]);
+      await deactivation.query(`update people set active = false where id = $1`, [userId]);
+      const { calls, sender } = counting();
+      const pid = (await deactivation.query<{ pid: number }>("select pg_backend_pid() as pid")).rows[0]?.pid;
+      const pending = peopleService.sendInviteIfActive(a.db, world.practiceId, userId, sender);
+      // The mail's re-check is blocked on the deactivation's row lock before the deactivation commits.
+      const blockedBy = async () =>
+        Number(
+          (
+            await q<{ n: number }>(
+              `select count(*)::int as n from pg_stat_activity where $1 = any(pg_blocking_pids(pid))`,
+              [pid],
+            )
+          )[0]?.n,
+        );
+      for (let i = 0; i < 500 && (await blockedBy()) === 0; i += 1);
+      expect(await blockedBy(), "the re-check waits for the deactivation").toBe(1);
+      expect(calls).toEqual([]);
+      await deactivation.query("commit");
+      expect(await pending).toBe(false);
+      expect(calls).toEqual([]);
+    } finally {
+      deactivation.release();
+    }
+  });
+
+  it("holds the person row while the link is mailed, so a deactivation starting then waits for it", async () => {
+    const a = await start({ mail: true });
+    const userId = await invitedUser(a);
+    const lockErrors: string[] = [];
+    const sender = async () => {
+      const probe = await pool.connect();
+      try {
+        await probe.query("begin");
+        await probe.query(`select id from people where id = $1 for update nowait`, [userId]);
+      } catch (error) {
+        lockErrors.push((error as { code?: string }).code ?? "unknown");
+      } finally {
+        await probe.query("rollback");
+        probe.release();
+      }
+      return { sent: true };
+    };
+    expect(await peopleService.sendInviteIfActive(a.db, world.practiceId, userId, sender)).toBe(true);
+    expect(lockErrors, "lock_not_available while the mail goes out").toEqual(["55P03"]);
+  });
+
+  it("answers the resend of a user deactivated before its transaction with 404 and mails nothing", async () => {
+    const a = await start({ mail: true });
+    const userId = await invitedUser(a);
+    expect(mails).toHaveLength(1);
+    expect((await send(a, "a", "PATCH", `/users/${userId}`, { active: false })).statusCode).toBe(200);
+    expect((await send(a, "a", "POST", `/users/${userId}/resend-invite`)).statusCode).toBe(404);
+    expect(mails).toHaveLength(1);
+  });
+
+  it("answers the invitation with inviteSent false when the mail server refuses it, the user kept", async () => {
+    const a = await start({ mail: true, failMail: true });
+    const res = await send(a, "a", "POST", "/users", { fullName: "Άννα Δήμου", email: "a.dimou@office.example.test" });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ inviteSent: false, user: { invitePending: true } });
   });
 });
 

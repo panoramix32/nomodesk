@@ -49,6 +49,28 @@ export const peopleRepo = {
   },
 
   /**
+   * The person when still an active user of the practice, its row locked `for share` until the transaction ends (the
+   * invitation mail after the commit). A deactivation holds `for update` on the same row: one that committed first
+   * makes this null (the condition is re-checked after the wait); one that starts later waits for this transaction.
+   */
+  async lockActiveUserShared(tx: Tx, practiceId: string, personId: string): Promise<PersonRow | null> {
+    const rows = await tx
+      .select()
+      .from(people)
+      .where(
+        and(
+          eq(people.practiceId, practiceId),
+          eq(people.id, personId),
+          eq(people.kind, "user"),
+          eq(people.active, true),
+        ),
+      )
+      .limit(1)
+      .for("share");
+    return rows[0] ?? null;
+  },
+
+  /**
    * Ids of the active admins of the practice, their rows locked `for update` in id order (the last-admin guard). A row
    * changed by a transaction this one waited for is re-checked against the condition after the wait.
    */

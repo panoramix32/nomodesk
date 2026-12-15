@@ -80,5 +80,9 @@ export const PROBLEM_CODES = {
   eventQuickConflict: "event.quick-conflict",
   /** The entry moved to another matter between the upload's pre-check and its transaction. */
   uploadConflict: "upload.conflict",
+  /** An invitation whose e-mail already belongs to a user of the practice or to any login (409 field error). */
+  personDuplicateEmail: "person.duplicate-email",
+  /** A template name already used in the same category (409 field error). */
+  templateDuplicateName: "template.duplicate-name",
 } as const;
 export type ProblemCode = (typeof PROBLEM_CODES)[keyof typeof PROBLEM_CODES];

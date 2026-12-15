@@ -20,6 +20,7 @@ import authPlugin from "./plugins/auth.js";
 import errorsPlugin from "./plugins/errors.js";
 import healthPlugin from "./plugins/health.js";
 import jobsPlugin, { type BossFactory } from "./plugins/jobs.js";
+import jsonBodyPlugin from "./plugins/json-body.js";
 import loggingPlugin, { ApiLogController, createLogger } from "./plugins/logging.js";
 import { loadModules } from "./plugins/modules.js";
 import rateLimitPlugin from "./plugins/rate-limit.js";
@@ -86,6 +87,8 @@ export async function buildApp(overrides: AppOverrides = {}): Promise<FastifyIns
   });
 
   await app.register(errorsPlugin);
+  // Before every other plugin and the modules: each encapsulated context copies the root's parsers when it is created.
+  await app.register(jsonBodyPlugin);
   await app.register(loggingPlugin);
   await app.register(securityPlugin);
   await app.register(authPlugin, { sessionResolver: overrides.sessionResolver });

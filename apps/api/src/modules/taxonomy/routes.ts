@@ -20,7 +20,6 @@ import { auditEntryFor } from "../../lib/audit.js";
 import { problem } from "../../lib/problem.js";
 import { defineRoute } from "../../lib/route.js";
 import { fieldConflict, fieldError, isUniqueViolation, requireAdmin } from "../people/guard.js";
-import { acceptEmptyJsonBody } from "../people/json-body.js";
 import { peopleRepo } from "../people/repo.js";
 import { requireAuth } from "../practice/auth.js";
 import { taxonomyRepo } from "./repo.js";
@@ -36,14 +35,10 @@ import {
   type TemplateContent,
 } from "./service.js";
 
-/** Field code of a template name already used in the same category. */
-const TEMPLATE_NAME_TAKEN = "template.duplicate-name";
 const CATEGORY_NAME_KEY = "categories_practice_name_key";
 const TEMPLATE_NAME_KEY = "templates_practice_category_name_key";
 
 export default async function taxonomyRoutes(app: FastifyInstance): Promise<void> {
-  acceptEmptyJsonBody(app);
-
   defineRoute(app, routes.categoriesList, async (request) => {
     const auth = requireAuth(request);
     const rows = await taxonomyRepo.listCategories(app.db, auth.practiceId);
@@ -268,7 +263,7 @@ async function templateNameFree<T>(write: () => Promise<T>): Promise<T> {
   try {
     return await write();
   } catch (error) {
-    if (isUniqueViolation(error, [TEMPLATE_NAME_KEY])) throw fieldConflict("name", TEMPLATE_NAME_TAKEN);
+    if (isUniqueViolation(error, [TEMPLATE_NAME_KEY])) throw fieldConflict("name", PROBLEM_CODES.templateDuplicateName);
     throw error;
   }
 }
