@@ -324,6 +324,19 @@ export function installDemoApiW2(options: DemoApiW2Options = {}): DemoApiW2 {
   });
 
   const recorded: Recorded[] = [];
+  // Under jsdom the FormData and File are jsdom's own and undici writes every file part as filename="blob", so the name
+  // the client gave (form.append(field, file, file.name), as the API contract carries it) is lost on the wire. The fixture
+  // notes the names as they are appended and falls back to the latest one when the part says "blob".
+  const appendedNames: string[] = [];
+  const realAppend = FormData.prototype.append;
+  FormData.prototype.append = function (this: FormData, ...args: unknown[]): void {
+    const [, value, fileName] = args;
+    if (typeof value === "object" && value !== null) appendedNames.push(typeof fileName === "string" ? fileName : ((value as { name?: string }).name ?? ""));
+    Reflect.apply(realAppend, this, args);
+  } as typeof FormData.prototype.append;
+  onTestFinished(() => {
+    FormData.prototype.append = realAppend;
+  });
   let current = options.user === undefined ? "MT" : options.user;
   const links = new Map<string, EventLink[]>();
   const chainVersions = new Map<string, number>();
@@ -931,7 +944,8 @@ export function installDemoApiW2(options: DemoApiW2Options = {}): DemoApiW2 {
         if (!row) return problem(404, PROBLEM_CODES.notFound);
         if (api.uploadFails) return problem(500, PROBLEM_CODES.internal);
         const text = new TextDecoder().decode(await request.clone().arrayBuffer().catch(() => new ArrayBuffer(0)));
-        const fileName = /filename="([^"]+)"/.exec(text)?.[1] ?? "αρχείο.pdf";
+        const sentName = /filename="([^"]+)"/.exec(text)?.[1];
+        const fileName = (sentName && sentName !== "blob" ? sentName : appendedNames.at(-1)) || "αρχείο.pdf";
         row.files.push(fileName);
         const index = row.files.length - 1;
         return HttpResponse.json(

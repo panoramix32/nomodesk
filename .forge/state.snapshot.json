@@ -739,6 +739,14 @@
         "verifiedAt": "2026-12-15T06:35:08.592Z",
         "blob": "e623de0597527d125f07548707985db74429a2a2",
         "changed": 2
+      },
+      "apps/web/test/fixtures/demo-api-w2.ts": {
+        "class": "stub",
+        "reason": "under vitest/jsdom, undici writes every file part of a jsdom FormData as filename=blob, so the fixture API could never learn the uploaded file name that AC-FILE-9 asserts; the fixture now notes the name passed to FormData.append and uses it when the part says blob; no assertion changed; verified against the T-19 worktree",
+        "openedAt": "2026-12-15T07:10:23.825Z",
+        "verifiedAt": "2026-12-15T07:10:23.825Z",
+        "blob": "3479e2d436bce958f724a21749202bba007944c0",
+        "changed": 16
       }
     },
     "worktreeCleanup": [],
@@ -773,5 +781,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T06:55:29.831Z"
+  "updatedAt": "2026-12-15T07:10:23.826Z"
 }
