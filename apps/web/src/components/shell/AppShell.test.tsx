@@ -1,7 +1,9 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { configHandler, meHandler } from "@/features/auth/testing";
+import { http, HttpResponse } from "msw";
+import { configHandler, meFixture, meHandler, problemResponse } from "@/features/auth/testing";
+import { API_URL } from "@/lib/api";
 import { messages } from "@/i18n/messages";
 import { renderWithProviders } from "../../../test/setup/render";
 import { server } from "../../../test/setup/server";
@@ -62,5 +64,41 @@ describe("AppShell", () => {
     expect(document.getElementById(button.getAttribute("aria-controls") ?? "")).toHaveAttribute("data-open", "true");
     await userEvent.click(button);
     expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  describe("practice name beside the mark", () => {
+    const markLink = () => screen.getByRole("link", { name: new RegExp(`^${messages.common.appName}`) });
+    const aloneRe = new RegExp(`^${messages.common.appName}$`);
+
+    it("puts the name from GET /me inside the link to the Today screen, in one line that the stylesheet cuts", async () => {
+      navigation.pathname = "/today";
+      renderWithProviders(<AppShell enabled={[]}>content</AppShell>);
+      const name = meFixture().practice.name;
+      await waitFor(() => expect(markLink()).toHaveTextContent(name));
+      expect(markLink()).toHaveAttribute("href", "/today");
+      expect(within(markLink()).getByText(name)).toHaveClass("mark-office");
+    });
+
+    it("lets the mark stand alone while GET /me is pending and when it failed, and asks for nothing else", async () => {
+      navigation.pathname = "/today";
+      const requested: string[] = [];
+      server.use(
+        configHandler(),
+        http.get(`${API_URL}/me`, () => new Promise<never>(() => {})),
+        http.get(`${API_URL}/practice/summary`, () => {
+          requested.push("summary");
+          return HttpResponse.json({});
+        }),
+      );
+      const pending = renderWithProviders(<AppShell enabled={[]}>content</AppShell>);
+      expect(markLink()).toHaveTextContent(aloneRe);
+      pending.unmount();
+
+      server.use(http.get(`${API_URL}/me`, () => problemResponse(500, "internal")));
+      renderWithProviders(<AppShell enabled={[]}>content</AppShell>);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(markLink()).toHaveTextContent(aloneRe);
+      expect(requested).toEqual([]);
+    });
   });
 });

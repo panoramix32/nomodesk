@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui";
+import { useMe } from "@/lib/me";
 import { ENABLED_NAV, NAV_ITEMS, type NavKey } from "@/nav";
 import { HeaderEnd } from "./HeaderEnd";
 import { Main } from "./Main";
@@ -27,6 +28,8 @@ export function AppShell({ children, enabled = ENABLED_NAV }: AppShellProps) {
   const t = useTranslations("common");
   const pathname = usePathname();
   const menuId = useId();
+  // The practice name from GET /me; while it is pending (or if it failed) the mark stands alone.
+  const practiceName = useMe().data?.practice.name;
   const [openFor, setOpenFor] = useState<string | null>(null);
   const items = NAV_ITEMS.filter((item) => enabled.includes(item.key));
   // The menu closes by itself when the path changes: it is open only for the path it was opened on.
@@ -38,6 +41,12 @@ export function AppShell({ children, enabled = ENABLED_NAV }: AppShellProps) {
         <div className="hdr-in">
           <Link className="mark" href="/today">
             {t("appName")}
+            {practiceName ? (
+              <>
+                {" "}
+                <small className="mark-office">{practiceName}</small>
+              </>
+            ) : null}
           </Link>
           {/* Before the navigation it controls, so on a narrow screen the tab order is button, links, account items. */}
           {items.length > 0 ? (

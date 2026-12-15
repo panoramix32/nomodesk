@@ -118,7 +118,9 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
               {" · "}
             </>
           ) : null}
-          {action.position !== null ? <>{t("chainStep", { position: action.position })} · </> : null}
+          {action.position !== null && action.chainLength !== null ? (
+            <>{t("chainStep", { position: action.position, length: action.chainLength })} · </>
+          ) : null}
           {dueText()}
           {action.loggedTodayMinutes > 0 ? (
             <>

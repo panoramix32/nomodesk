@@ -151,3 +151,20 @@ describe("focus after completing a step", () => {
     expect((document.activeElement as HTMLElement).getAttribute("type")).toBe("checkbox");
   });
 });
+
+describe("step row place in a chain", () => {
+  it("writes the place in the chain only for a step whose answer carries a chain length", async () => {
+    installDemoApi();
+    type Row = { title: string; position: number | null; chainLength: number | null };
+    const base = (await (await fetch(`${API}/today?scope=office`)).json()) as { overdue: Row[]; today: Row[]; upcoming: Row[] };
+    const chained = [...base.overdue, ...base.today, ...base.upcoming].find((a) => a.position !== null && a.chainLength !== null)!;
+    const strip = (rows: Row[]) => rows.map((a) => (a.title === chained.title ? { ...a, chainLength: null } : a));
+    const patched = { ...base, overdue: strip(base.overdue), today: strip(base.today), upcoming: strip(base.upcoming) };
+    server.use(http.get(`${API}/today`, () => HttpResponse.json(patched)));
+    await renderRoute("/today");
+    const checkbox = await screen.findByRole("checkbox", { name: `Ολοκληρώθηκε: ${chained.title}` });
+    const row = checkbox.closest(".td-row") as HTMLElement;
+    expect(row.textContent).not.toMatch(/βήμα \d+ από/);
+    expect(row.textContent).not.toMatch(/βήμα \d/);
+  });
+});

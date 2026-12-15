@@ -9,6 +9,14 @@
   min-height: 1.4em;
 }
 
+/* The grouping toggle and the buttons passed in as `actions`. */
+.tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
 .index {
   position: sticky;
   top: 86px;
@@ -136,6 +144,11 @@
 .ln b {
   color: var(--color-ink);
   font-weight: 600;
+}
+/* Initials on the lines are plain text; the full name shows as the tooltip. */
+.ini {
+  text-decoration: none;
+  cursor: default;
 }
 .late {
   color: var(--color-ox);

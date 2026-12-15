@@ -1,12 +1,14 @@
 // Client card and matter page share one QueryClient, as they do in the app when the user opens a card and then a matter.
-// Both read the people list; the cache must hold one shape under that key whichever screen filled it first.
+// The people list has one reader module (lib/people.ts) and one cached shape under its key; the client card no longer
+// reads it (the lead's name is in its own answer), so the matter page is the one that fills and reuses it.
 import type { QueryClient } from "@tanstack/react-query";
 import { renderHook, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { ClientCard } from "../client/ClientCard";
 import { MatterScreen } from "./MatterScreen";
-import { PEOPLE_LIST_KEY as MATTER_PEOPLE_KEY, usePeopleDirectory } from "./queries";
+import { PEOPLE_LIST_KEY } from "@/lib/people";
+import { usePeopleDirectory } from "./queries";
 import {
   API,
   clientCardResponse,
@@ -51,14 +53,15 @@ function openClient(client: QueryClient) {
 }
 
 describe("people list shared between the client card and the matter page", () => {
-  it("opens the matter page after a client card without a crash when no step owner needs the directory", async () => {
+  it("opens the matter page after a client card without a crash and without asking for the directory", async () => {
     installDemoApi();
     servePage(ownersListed);
     const client = makeTestQueryClient();
     const card = openClient(client);
-    // The card has put the lead's name on the folder card: the people list is in the cache.
+    // The lead's name on the folder card comes from the card's own answer: the people list is not requested.
     await screen.findByText(new RegExp(leadOfFirstActiveMatter("c1").name));
     card.unmount();
+    expect(client.getQueryData(PEOPLE_LIST_KEY)).toBeUndefined();
 
     openMatter(client);
     expect(await screen.findByRole("heading", { level: 1, name: OPEN.title })).toBeInTheDocument();
@@ -66,7 +69,7 @@ describe("people list shared between the client card and the matter page", () =>
     expect(screen.getAllByText(personName(OPEN.lead), { selector: ".mt-wrap" }).length).toBeGreaterThan(0);
   });
 
-  it("names the leads on the client card after a matter page that had to load the directory", async () => {
+  it("keeps the client card complete after a matter page that had to load the directory", async () => {
     installDemoApi();
     // One step owner is not among the matter's people: the matter page asks for the directory.
     let ownerKey = "";
@@ -93,22 +96,22 @@ describe("people list shared between the client card and the matter page", () =>
     servePage((page) => mapSteps({ ...page, people: page.people.slice(1) }, (step) => ({ ...step, ownerPersonId: page.people[0]!.id })));
     const client = makeTestQueryClient();
     // The old shape: the bare array. Fresh for a minute, so no refetch replaces it before the page renders.
-    client.setQueryData(MATTER_PEOPLE_KEY, [{ id: "x" }]);
+    client.setQueryData(PEOPLE_LIST_KEY, [{ id: "x" }]);
     openMatter(client);
     expect(await screen.findByRole("heading", { level: 1, name: OPEN.title })).toBeInTheDocument();
   });
 });
 
 describe("people list cache contract (pin)", () => {
-  it("matter reader uses the shared key and leaves the raw answer of GET /people in the cache", async () => {
+  it("the matter page reader uses the shared key and leaves the raw answer of GET /people in the cache", async () => {
     installDemoApi();
-    expect(MATTER_PEOPLE_KEY).toEqual(["people", "list"]);
+    expect(PEOPLE_LIST_KEY).toEqual(["people", "list"]);
     const client = makeTestQueryClient();
     const { result } = renderHook(() => usePeopleDirectory(true), {
       wrapper: ({ children }) => <TestProviders client={client}>{children}</TestProviders>,
     });
     await waitFor(() => expect(result.current.data?.length).toBeGreaterThan(0));
-    const cached = client.getQueryData<{ people: { id: string }[] }>(MATTER_PEOPLE_KEY);
+    const cached = client.getQueryData<{ people: { id: string }[] }>(PEOPLE_LIST_KEY);
     expect(Array.isArray(cached)).toBe(false);
     expect(cached?.people.map((p) => p.id)).toEqual(result.current.data?.map((p) => p.id));
   });

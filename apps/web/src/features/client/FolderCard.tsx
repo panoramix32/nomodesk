@@ -8,16 +8,14 @@ import styles from "./client.module.css";
 
 export interface FolderCardProps {
   matter: ClientMatterSummary;
-  /** The business date from the API; undefined while it is unknown. */
-  today: string | undefined;
-  /** Name of the matter's lead, when known. */
-  leadName: string | undefined;
+  /** The business date of the client card's own answer. */
+  today: string;
 }
 
 const NOTE_MAX = 170;
 
 /** An active matter on the client card: code tab, title, a quote of the last note and the next step. */
-export function FolderCard({ matter, today, leadName }: FolderCardProps) {
+export function FolderCard({ matter, today }: FolderCardProps) {
   const t = useTranslations("client.folder");
   const { lastEvent, nextStep } = matter;
   const note = lastEvent && lastEvent.note.length > NOTE_MAX ? `${lastEvent.note.slice(0, NOTE_MAX - 2)}…` : lastEvent?.note;
@@ -26,7 +24,7 @@ export function FolderCard({ matter, today, leadName }: FolderCardProps) {
       <div className={styles.tab}>
         <div className={styles.code}>{matter.code}</div>
         <span className={styles.cat}>{matter.categoryName}</span>
-        {leadName ? <div className={`small muted ${styles.lead}`}>{t("lead", { name: leadName })}</div> : null}
+        <div className={`small muted ${styles.lead}`}>{t("lead", { name: matter.leadName })}</div>
       </div>
       <div className={styles.bd}>
         <div className={styles.ttl}>{matter.title}</div>
@@ -39,7 +37,15 @@ export function FolderCard({ matter, today, leadName }: FolderCardProps) {
           <span className={styles.lbl}>{t("next")}</span> ·{" "}
           {nextStep ? (
             <>
-              {nextStep.title} · <DueText dueOn={nextStep.dueOn} today={today} /> · {nextStep.ownerName}
+              {nextStep.title} · <DueText dueOn={nextStep.dueOn} today={today} dateElement /> · {nextStep.ownerName}
+              {nextStep.chainPosition !== null && nextStep.chainLength !== null ? (
+                <>
+                  {" "}
+                  <span className="small muted">
+                    {t("chainStep", { position: nextStep.chainPosition, length: nextStep.chainLength })}
+                  </span>
+                </>
+              ) : null}
             </>
           ) : (
             t("noNext")
