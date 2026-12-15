@@ -4,12 +4,14 @@ import { formatDateLong, formatMinutes } from "@nomodesk/shared";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
-import { QueryBoundary, SectionHead, ToggleGroup } from "@/components/ui";
+import { ErrorState, SectionHead, Skeleton, ToggleGroup } from "@/components/ui";
 import { useMe } from "@/lib/me";
 import { FreshEntryContext } from "./fresh";
 import { groupSteps, type GroupMode } from "./grouping";
 import { LOGGED_PANEL_ID, LoggedPanel } from "./LoggedPanel";
 import { useToday, type TodayScope } from "./queries";
+import { LogBar, TodayLogProvider, useTodayLogState } from "./log/TodayLog";
+import { PenButton } from "./log/PenButton";
 import { StepRow } from "./StepRow";
 import "./today.css";
 
@@ -38,7 +40,9 @@ function Section({ title, late = false, actions, empty, mode, myPersonId, today 
             <h3 className="td-subh">{group.head.name}</h3>
           ) : group.head?.type === "matter" ? (
             <h3 className="td-subh">
-              <Link href={`/clients/${group.head.clientId}`}>{group.head.clientShortName ?? group.head.clientName}</Link>{" "}
+              <Link href={`/clients/${group.head.clientId}`}>
+                {group.head.clientShortName ?? group.head.clientName}
+              </Link>{" "}
               <Link className="num small" href={`/matters/${group.head.matterId}`}>
                 {group.head.code}
               </Link>
@@ -51,6 +55,7 @@ function Section({ title, late = false, actions, empty, mode, myPersonId, today 
               today={today}
               showOwner={mode !== "owner"}
               showMatter={mode !== "matter"}
+              extraActions={<PenButton action={action} />}
             />
           ))}
         </div>
@@ -66,6 +71,7 @@ function TodayContent({
   mode,
   onMode,
   freshEventId,
+  failure,
 }: {
   data: TodayResponse;
   scope: TodayScope;
@@ -73,12 +79,17 @@ function TodayContent({
   mode: GroupMode;
   onMode: (mode: GroupMode) => void;
   freshEventId: string | null;
+  /** The last read failed while an earlier answer is on screen: the answer stays, the failure is said above it. */
+  failure: { error: unknown; onRetry: () => void; retrying: boolean } | null;
 }) {
   const t = useTranslations("today");
+  const composer = useTranslations("composer");
   const me = useMe();
   const myPersonId = me.data?.person.id;
   // The answer decides what the page says: while another scope is loading the previous rows stay, with their own scope.
   const answered = data.scope;
+  // The read of the chosen scope failed: the rows of the other scope are not shown under this scope's toggle.
+  const hideRows = failure !== null && answered !== scope;
 
   return (
     <div className="td">
@@ -99,6 +110,13 @@ function TodayContent({
           {t("log.jump", { minutes: formatMinutes(data.logged.myMinutes) })}
         </a>
       </div>
+      {failure ? (
+        <>
+          <ErrorState error={failure.error} onRetry={failure.onRetry} retrying={failure.retrying} />
+          <p className="small muted">{composer("todayStale")}</p>
+        </>
+      ) : null}
+      <LogBar date={data.date} />
       <div className="td-grid">
         <section aria-label={t("stepsRegion")}>
           <div className="td-bar">
@@ -122,62 +140,85 @@ function TodayContent({
               ]}
             />
           </div>
-          <Section
-            title={t("sections.overdue")}
-            late
-            actions={data.overdue}
-            empty={t(answered === "me" ? "empty.overdueMe" : "empty.overdueOffice")}
-            mode={mode}
-            myPersonId={myPersonId}
-            today={data.date}
-          />
-          <Section
-            title={t("sections.today")}
-            actions={data.today}
-            empty={t("empty.today")}
-            mode={mode}
-            myPersonId={myPersonId}
-            today={data.date}
-          />
-          <Section
-            title={t("sections.upcoming")}
-            actions={data.upcoming}
-            empty={t("empty.upcoming")}
-            mode="list"
-            myPersonId={myPersonId}
-            today={data.date}
-          />
+          {hideRows ? null : (
+            <>
+              <Section
+                title={t("sections.overdue")}
+                late
+                actions={data.overdue}
+                empty={t(answered === "me" ? "empty.overdueMe" : "empty.overdueOffice")}
+                mode={mode}
+                myPersonId={myPersonId}
+                today={data.date}
+              />
+              <Section
+                title={t("sections.today")}
+                actions={data.today}
+                empty={t("empty.today")}
+                mode={mode}
+                myPersonId={myPersonId}
+                today={data.date}
+              />
+              <Section
+                title={t("sections.upcoming")}
+                actions={data.upcoming}
+                empty={t("empty.upcoming")}
+                mode="list"
+                myPersonId={myPersonId}
+                today={data.date}
+              />
+            </>
+          )}
         </section>
-        <LoggedPanel logged={data.logged} scope={answered} freshEventId={freshEventId} />
+        {hideRows ? null : <LoggedPanel logged={data.logged} scope={answered} freshEventId={freshEventId} />}
       </div>
     </div>
   );
 }
 
-/** The Today screen: the first screen after sign-in. Steps by owner, matter or as a list, one-click time, and what was logged today. */
-export function TodayScreen() {
+/**
+ * The Today screen: the first screen after sign-in. Steps by owner, matter or as a list, one-click time, writing an entry
+ * (the bar and the pen buttons), and what was logged today. `openLog` opens the matter picker (`/today?log=1`).
+ */
+export function TodayScreen({ openLog = false }: { openLog?: boolean }) {
   const [scope, setScope] = useState<TodayScope>("office");
   const [mode, setMode] = useState<GroupMode>("owner");
   const [freshEventId, setFreshEventId] = useState<string | null>(null);
   const query = useToday(scope);
+  // The last answer stays on screen when a later read fails: the composer (and what is typed in it) lives inside it and
+  // must not be torn down by a failed refetch. Only a screen that never had an answer shows the error state alone.
+  const [lastData, setLastData] = useState<TodayResponse | undefined>(query.data);
+  if (query.data && query.data !== lastData) setLastData(query.data);
+  const shown = query.data ?? lastData;
   const fresh = useMemo(() => ({ freshEventId, markFresh: setFreshEventId }), [freshEventId]);
+  // The writing state sits here, not in the content: switching scope keeps an open form (and what is typed in it).
+  const log = useTodayLogState(openLog);
 
   return (
     <FreshEntryContext.Provider value={fresh}>
-      <div aria-busy={query.isPlaceholderData}>
-        <QueryBoundary query={query}>
-          {(data) => (
+      <TodayLogProvider value={log}>
+        <div aria-busy={query.isPlaceholderData}>
+          {shown ? (
             <TodayContent
-              data={data}
+              data={shown}
               scope={scope}
               onScope={setScope}
               mode={mode}
               onMode={setMode}
               freshEventId={freshEventId}
+              failure={
+                query.isError
+                  ? { error: query.error, onRetry: () => void query.refetch(), retrying: query.isFetching }
+                  : null
+              }
             />
+          ) : query.isError ? (
+            <ErrorState error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
+          ) : (
+            <Skeleton />
           )}
-        </QueryBoundary>
-      </div>
+        </div>
+      </TodayLogProvider>
     </FreshEntryContext.Provider>
   );
 }

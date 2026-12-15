@@ -1,0 +1,232 @@
+/* The composer and the matter picker (S-WEB-4 and S-WEB-8 of the selected design). Class names are prefixed cf- (and
+   "composer" for the box itself) so no other screen picks them up. */
+@layer components {
+  .composer {
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule-strong);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    margin-bottom: 16px;
+  }
+  .cf {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .cf:focus {
+    outline: none;
+  }
+  .cf .field {
+    margin-bottom: 0;
+  }
+
+  /* The closed bar: one line that opens the form. */
+  .cbar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px dashed var(--color-rule-strong);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--color-ink-2);
+    text-align: left;
+    cursor: pointer;
+  }
+  .cbar:hover {
+    border-color: var(--color-ink-2);
+    color: var(--color-ink);
+  }
+  .composer-closed {
+    padding: 8px;
+  }
+
+  .cf-ctx {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: baseline;
+  }
+  .cf-note {
+    height: auto;
+    min-height: 88px;
+    padding: 8px 10px;
+    resize: vertical;
+    line-height: 1.5;
+    font-family: var(--font-serif);
+    font-size: var(--text-reading);
+  }
+  .cf-opts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 16px;
+    align-items: flex-end;
+  }
+  .cf-opt {
+    min-width: 0;
+  }
+  .cf-opt .input {
+    height: 36px;
+  }
+  .cf-time {
+    max-width: 90px;
+  }
+  .cf-billable {
+    align-self: center;
+  }
+  .cf-file {
+    position: relative;
+    cursor: pointer;
+    gap: 6px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .cf-file:focus-within {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  .cf-link {
+    flex: 1;
+    min-width: 220px;
+  }
+  .cf-linkrow {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .cf-files {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+  }
+  .cf-files li {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    padding: 2px 0;
+  }
+  .cf-next {
+    border: 0;
+    border-top: 1px solid var(--color-rule);
+    padding: 8px 0 0;
+    margin: 0;
+    min-width: 0;
+  }
+  .cf-next legend {
+    font-weight: 700;
+    padding: 0 8px 0 0;
+    font-size: var(--text-sm);
+  }
+  .cf-nextrow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    align-items: flex-end;
+  }
+  .cf-nexttitle {
+    flex: 1;
+    min-width: 200px;
+  }
+  .cf-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .cf-footbtns {
+    display: flex;
+    gap: 8px;
+  }
+
+  /* Something that did not go through stays here until it is retried or dismissed. */
+  .cf-fail,
+  .cf-uploads .cf-fail {
+    display: flex;
+    gap: 4px 10px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    font-size: 13px;
+    color: var(--color-ox);
+    background: var(--color-ox-soft);
+    border-left: 3px solid var(--color-ox);
+  }
+  /* A note about the form itself (a draft that came back), not a failure. */
+  .cf-draftnote {
+    display: flex;
+    gap: 4px 10px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    font-size: 13px;
+    background: var(--color-ochre-soft);
+    border-left: 3px solid var(--color-ochre);
+  }
+  .cf-outcome > div {
+    flex: 1;
+    min-width: 240px;
+  }
+  .cf-uploads {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .cf-uploads:focus {
+    outline: none;
+  }
+  .cf-upload {
+    margin: 0;
+  }
+
+  /* The matter picker */
+  .cf-pickh {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .cf-pickh .lbl {
+    white-space: nowrap;
+  }
+  .cf-pickh .input {
+    flex: 1;
+    height: 38px;
+  }
+  .cf-list {
+    max-height: 340px;
+    overflow: auto;
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-md);
+  }
+  .cf-group {
+    font-size: var(--text-xs);
+    font-weight: 700;
+    color: var(--color-ink-2);
+    padding: 8px 12px 4px;
+    margin: 0;
+  }
+  .cf-option {
+    padding: 8px 12px;
+    border-top: 1px solid var(--color-rule);
+    cursor: pointer;
+  }
+  .cf-option[aria-selected="true"] {
+    background: var(--color-ochre-soft);
+  }
+  .cf-optitle {
+    font-family: var(--font-serif);
+    font-size: var(--text-base);
+    overflow-wrap: anywhere;
+  }
+
+  /* An entry being corrected, inside the timeline */
+  .cf-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+}
