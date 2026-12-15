@@ -6,7 +6,7 @@
 }
 .aud-filters {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr) auto;
   gap: 0 16px;
   align-items: start;
 }
@@ -18,7 +18,7 @@
   outline-offset: 2px;
 }
 .aud-table {
-  min-width: 860px;
+  min-width: 960px;
 }
 .aud-nowrap {
   white-space: nowrap;
@@ -32,6 +32,24 @@
   display: block;
   font-size: 13px;
   overflow-wrap: anywhere;
+}
+.aud-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+  align-self: end;
+  margin-bottom: 14px;
+}
+.aud-fresh {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 6px 0 0;
+}
+.aud-fresh p {
+  margin: 0;
 }
 .aud-fail {
   background: var(--color-ochre-soft);

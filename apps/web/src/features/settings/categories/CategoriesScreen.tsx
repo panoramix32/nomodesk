@@ -91,7 +91,9 @@ export function CategoriesScreen() {
           )}
         </QueryBoundary>
       </div>
-      {canEdit && dialog?.kind === "rename" ? <RenameDialog category={dialog.category} onClose={() => setDialog(null)} /> : null}
+      {canEdit && dialog?.kind === "rename" ? (
+        <RenameDialog category={dialog.category} onClose={() => setDialog(null)} />
+      ) : null}
       {canEdit && dialog?.kind === "archive" ? (
         <ArchiveDialog
           category={dialog.category}

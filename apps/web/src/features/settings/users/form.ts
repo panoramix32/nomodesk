@@ -146,17 +146,25 @@ export function hasUserWithEmail(users: readonly User[], email: string): boolean
   return users.some((user) => (user.email ?? "").toLowerCase() === wanted);
 }
 
-/** After an unanswered create: is an associate with this name (and role) on the list now? */
-export function hasExternal(externals: readonly Person[], body: SaveExternalRequest): boolean {
+/**
+ * Associates with this name and role. An unanswered create compares the count before the request with the count after it:
+ * a namesake who was already on the list is not taken for the new entry.
+ */
+export function countExternals(externals: readonly Person[], body: SaveExternalRequest): number {
   const name = normalizeGreek(body.fullName);
   const role = normalizeGreek(body.roleTitle ?? "");
-  return externals.some(
+  return externals.filter(
     (person) => normalizeGreek(person.fullName) === name && normalizeGreek(person.roleTitle ?? "") === role,
-  );
+  ).length;
 }
 
 /** True when the person is the only active administrator: taking the flag or the account away would leave none. */
 export function isLastActiveAdmin(users: readonly Person[], person: Person): boolean {
   if (!person.isAdmin || !person.active) return false;
   return users.filter((user) => user.kind === "user" && user.isAdmin && user.active).length < 2;
+}
+
+/** A value as one POSIX shell word: single quotes, an inner `'` written as `'\''` (an e-mail address may contain one). */
+export function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
 }

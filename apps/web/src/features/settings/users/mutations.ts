@@ -58,9 +58,11 @@ export function useUpdateUser(
   return useMutation<User, ApiError, UpdateUserRequest>({
     mutationKey: [...SETTINGS_ROOT, "user-update", personId],
     mutationFn: (body) => api.request("userUpdate", { params: { personId }, body }),
-    onSuccess: (user) => {
+    onSuccess: (user, body) => {
       storeUser(queryClient, user);
-      return refreshAfterPersonWrite(queryClient, { self: personId === selfId });
+      const self = personId === selfId;
+      const ownRole = self && (body.isAdmin !== undefined || body.active !== undefined);
+      return refreshAfterPersonWrite(queryClient, { self, ownRole });
     },
     onError: (error) => refreshRoleOnForbidden(queryClient, error),
   });

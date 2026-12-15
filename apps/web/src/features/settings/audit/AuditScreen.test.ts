@@ -6,6 +6,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
 import { API, ids, problem } from "../../../../test/fixtures/demo-api";
 import { installAdminApi, seededAuditRows } from "../../../../test/fixtures/demo-api-w3-admin";
+import { USERS } from "../../../../test/fixtures/demo-data";
 import { renderRouteW3 } from "../../../../test/fixtures/route-w3-admin";
 import { server } from "../../../../test/setup/server";
 
@@ -109,5 +110,98 @@ describe("the access log", () => {
     await waitFor(() => expect(dataRows()).toHaveLength(2));
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(api.calls.filter((call) => call.path === "/audit")).toHaveLength(2);
+  });
+
+  const auditCalls = (api: { calls: { path: string; search: string }[] }) =>
+    api.calls.filter((call) => call.path === "/audit");
+
+  it("never shows an older answer as current: clearing the filters and coming back both ask again", async () => {
+    const api = await open();
+    await waitFor(() => expect(dataRows()).toHaveLength(5));
+    const [template] = seededAuditRows();
+    api.auditRows.push({
+      ...(template as AuditEntry),
+      id: "0000000d-0000-4000-8000-000000000099",
+      at: "2026-12-14T09:00:00.000Z",
+      clientId: ids.client("c1"),
+      requestId: "req-new",
+    });
+    const client = screen.getByLabelText(/^Πελάτης/) as HTMLSelectElement;
+    const option = Array.from(client.options).find((o) => o.textContent?.includes("ΒΟΡΤΥΠ")) as HTMLOptionElement;
+    await userEvent.selectOptions(client, option);
+    await waitFor(() => expect(dataRows()).toHaveLength(3));
+    await userEvent.click(screen.getByRole("button", { name: /^Καθαρισμός/ }));
+    await waitFor(() => expect(dataRows()).toHaveLength(6));
+    expect(dataRows()[0]?.textContent).toContain("11:00");
+    expect(auditCalls(api)).toHaveLength(3);
+    expect(screen.getByText(/^Ενημερώθηκε \d{2}:\d{2}$/)).toBeInTheDocument();
+
+    api.auditRows.push({
+      ...(template as AuditEntry),
+      id: "0000000d-0000-4000-8000-000000000098",
+      at: "2026-12-14T09:30:00.000Z",
+      requestId: "req-newer",
+    });
+    await userEvent.click(screen.getByRole("button", { name: /^Ανανέωση/ }));
+    await waitFor(() => expect(dataRows()).toHaveLength(7));
+    expect(auditCalls(api)).toHaveLength(4);
+  });
+
+  it("asks again when the page is opened again, instead of showing the earlier answer", async () => {
+    const api = installAdminApi();
+    const first = await renderRouteW3("/settings/audit");
+    await waitFor(() => expect(dataRows()).toHaveLength(5));
+    if (first.found) first.unmount();
+    const [template] = seededAuditRows();
+    api.auditRows.push({
+      ...(template as AuditEntry),
+      id: "0000000d-0000-4000-8000-000000000097",
+      at: "2026-12-14T09:45:00.000Z",
+    });
+    await renderRouteW3("/settings/audit");
+    await waitFor(() => expect(dataRows()).toHaveLength(6));
+    expect(auditCalls(api)).toHaveLength(2);
+  });
+
+  it("sends exactly one request for a person and two dates applied together", async () => {
+    const api = await open();
+    await waitFor(() => expect(dataRows()).toHaveLength(5));
+    await userEvent.selectOptions(screen.getByLabelText(/^Πρόσωπο/), ids.person("NP"));
+    await userEvent.type(screen.getByLabelText(/^Από/), "01/12/2026");
+    await userEvent.type(screen.getByLabelText(/^Έως/), "14/12/2026");
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(auditCalls(api)).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: /^Εφαρμογή/ }));
+    await waitFor(() => expect(auditCalls(api)).toHaveLength(2));
+    const sent = auditCalls(api).at(-1)?.search ?? "";
+    expect(sent).toContain(`actorId=${ids.person("NP")}`);
+    expect(sent).toContain("from=2026-12-01");
+    expect(sent).toContain("to=2026-12-14");
+    await waitFor(() => expect(dataRows()).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(auditCalls(api)).toHaveLength(2);
+  });
+
+  it("sends one request carrying the dates already chosen when a client is then picked", async () => {
+    const api = await open();
+    await waitFor(() => expect(dataRows()).toHaveLength(5));
+    await userEvent.type(screen.getByLabelText(/^Από/), "13/12/2026");
+    await userEvent.type(screen.getByLabelText(/^Έως/), "14/12/2026");
+    const client = screen.getByLabelText(/^Πελάτης/) as HTMLSelectElement;
+    await userEvent.selectOptions(client, ids.client("c1"));
+    await waitFor(() => expect(auditCalls(api)).toHaveLength(2));
+    expect(auditCalls(api).at(-1)?.search).toMatch(/clientId=.*from=2026-12-13.*to=2026-12-14/);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(auditCalls(api)).toHaveLength(2);
+  });
+
+  it("reads the role again after a refusal, so a demoted administrator lands on the not-available state", async () => {
+    await open();
+    await waitFor(() => expect(dataRows()).toHaveLength(5));
+    const maria = USERS.find((u) => u.id === "MT");
+    if (maria) maria.admin = false;
+    await userEvent.click(screen.getByRole("button", { name: /^Ανανέωση/ }));
+    expect(await screen.findByRole("heading", { name: /δεν βρέθηκε/ })).toBeInTheDocument();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 });

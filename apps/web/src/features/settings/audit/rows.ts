@@ -32,9 +32,3 @@ export function metaParts(meta: AuditEntry["meta"]): MetaPart[] {
 export function catalogueKey(word: string): string | null {
   return /^[a-z][a-z0-9_]*$/.test(word) ? word : null;
 }
-
-/** Ids are long; the table shows their first block and keeps the full value in the cell's `title`. */
-export function shortId(id: string | null): string {
-  if (!id) return "";
-  return id.length > 8 ? id.slice(0, 8) : id;
-}

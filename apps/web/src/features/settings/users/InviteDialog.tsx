@@ -11,7 +11,7 @@ import { Button, Checkbox, Dialog, Notice } from "@/components/ui";
 import { WriteFailure } from "@/features/settings/categories/WriteFailure";
 import { usePublicConfig } from "@/lib/config";
 import { CreateCheck } from "./CreateCheck";
-import { buildInvite, EMPTY_DRAFT, hasUserWithEmail } from "./form";
+import { buildInvite, EMPTY_DRAFT, hasUserWithEmail, shellQuote } from "./form";
 import { useInviteUser } from "./mutations";
 import { fieldsOf, PersonFields } from "./PersonFields";
 import { reloadUsers } from "./queries";
@@ -62,7 +62,7 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
             <>
               <p>{t("mailOff")}</p>
               <pre className="usr-code">
-                <code>{`node dist/cli/set-password.js ${created.email}`}</code>
+                <code>{`node dist/cli/set-password.js ${shellQuote(created.email)}`}</code>
               </pre>
             </>
           ) : (

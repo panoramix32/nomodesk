@@ -2,9 +2,9 @@
 import { PROBLEM_CODES, UserSchema } from "@nomodesk/shared";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { API, ids, person, problem } from "../../../../test/fixtures/demo-api";
+import { API, ids, meResponse, person, problem } from "../../../../test/fixtures/demo-api";
 import { installAdminApi } from "../../../../test/fixtures/demo-api-w3-admin";
 import { renderRouteW3 } from "../../../../test/fixtures/route-w3-admin";
 import { server } from "../../../../test/setup/server";
@@ -125,9 +125,25 @@ describe("the users section", () => {
     await userEvent.click(within(self).getByRole("button", { name: /^Αφαίρεση δικαιωμάτων διαχειριστή/ }));
     const confirm = await screen.findByRole("dialog");
     expect(confirm.textContent).toMatch(/Αφορά εσάς/);
+    // The role answer is slow: until it arrives the section must not show an error (GET /users would now answer 403).
+    server.use(
+      http.get(`${API}/me`, async () => {
+        await delay(150);
+        return HttpResponse.json(meResponse("MT"));
+      }),
+    );
+    const alerts: string[] = [];
+    const watch = new MutationObserver(() => {
+      for (const alert of document.querySelectorAll('[role="alert"], .errstate')) alerts.push(alert.textContent ?? "");
+    });
+    watch.observe(document.body, { subtree: true, childList: true, characterData: true });
     await userEvent.click(within(confirm).getByRole("button", { name: /^Αφαίρεση δικαιωμάτων$/ }));
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Πρόσκληση χρήστη/ })).toBeNull());
     expect(await screen.findByText(/οι διαχειριστές του γραφείου/)).toBeInTheDocument();
+    await screen.findAllByText("Νίκος Παπαδάκης");
+    watch.disconnect();
+    expect(alerts, "no error is shown during the switch").toEqual([]);
+    expect(api.refused(), "GET /users is not asked again once she is no longer an administrator").toBe(0);
     expect(api.bodies("PATCH", /^\/users\//)).toEqual([{ isAdmin: true }, { isAdmin: false }]);
   });
 
@@ -145,7 +161,7 @@ describe("the users section", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: /^Δημιουργία λογαριασμού/ }));
     const result = await screen.findByRole("dialog", { name: /δημιουργήθηκε/ });
     expect(result.textContent).toMatch(/δεν στάλθηκε email/);
-    expect(result.textContent).toContain("set-password.js g.neos@theodoridou-law.example");
+    expect(result.textContent).toContain("set-password.js 'g.neos@theodoridou-law.example'");
     expect(within(result).queryByRole("button", { name: /^Επαναποστολή/ })).toBeNull();
   });
 
@@ -227,6 +243,45 @@ describe("the users section", () => {
     expect(posts).toBe(1);
     expect(api.calls.filter((call) => call.path === "/users" && call.method === "GET").length).toBe(listReads + 1);
     expect(within(dialog).queryByRole("button", { name: /^Νέα αποστολή/ })).toBeNull();
+  });
+
+  it("blocks a flag change while the form holds unsaved edits and says to save or cancel first", async () => {
+    await open();
+    const dialog = await openEdit("Νίκος Παπαδάκης");
+    expect(within(dialog).getByRole("button", { name: /^Απενεργοποίηση λογαριασμού/ })).toBeInTheDocument();
+    const rate = within(dialog).getByLabelText(/^Αμοιβή/);
+    await userEvent.clear(rate);
+    await userEvent.type(rate, "130");
+    expect(within(dialog).queryByRole("button", { name: /^(Απενεργοποίηση|Ορισμός)/ })).toBeNull();
+    expect(within(dialog).getByText(/δεν αποθηκεύτηκαν/)).toBeInTheDocument();
+  });
+
+  it("returns from the confirmation to the user on Escape, with the dialog still open", async () => {
+    await open();
+    const dialog = await openEdit("Νίκος Παπαδάκης");
+    await userEvent.click(within(dialog).getByRole("button", { name: /^Απενεργοποίηση λογαριασμού/ }));
+    await screen.findByText(/συνδέσεις του τερματίζονται/);
+    await userEvent.keyboard("{Escape}");
+    expect(await screen.findByRole("dialog", { name: /^Χρήστης:/ })).toBeInTheDocument();
+  });
+
+  it("does not take an existing namesake for the associate an unanswered create may have added", async () => {
+    await open();
+    let posts = 0;
+    server.use(
+      http.post(`${API}/externals`, () => {
+        posts += 1;
+        return problem(503, PROBLEM_CODES.internal);
+      }),
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^Προσθήκη εξωτερικού συνεργάτη/ }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByLabelText(/^Ονοματεπώνυμο/), "Σοφία Καραγιάννη");
+    await userEvent.type(within(dialog).getByLabelText(/^Ιδιότητα/), "Δικαστική επιμελήτρια, Ιωάννινα");
+    await userEvent.click(within(dialog).getByRole("button", { name: /^Προσθήκη συνεργάτη/ }));
+    expect(await within(dialog).findByRole("button", { name: /^Νέα προσθήκη/ })).toBeInTheDocument();
+    expect(within(dialog).queryByText(/πιθανότατα προστέθηκε/)).toBeNull();
+    expect(posts).toBe(1);
   });
 
   it("offers an explicit second attempt for an associate only after the list shows it is absent", async () => {

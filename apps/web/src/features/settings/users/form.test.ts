@@ -9,8 +9,9 @@ import {
   checkDraft,
   draftOf,
   EMPTY_DRAFT,
-  hasExternal,
+  countExternals,
   hasUserWithEmail,
+  shellQuote,
   isLastActiveAdmin,
 } from "./form";
 import { classifyUserWrite } from "./problem";
@@ -76,8 +77,13 @@ describe("the person forms", () => {
     expect(hasUserWithEmail([user()], " N@EXAMPLE.test")).toBe(true);
     expect(hasUserWithEmail([user()], "other@example.test")).toBe(false);
     const external: Person = { ...base, kind: "external", fullName: "Μαρίνα Κώστα", roleTitle: "Συμβολαιογράφος" };
-    expect(hasExternal([external], { fullName: "ΜΑΡΙΝΑ ΚΩΣΤΑ", roleTitle: "συμβολαιογραφος" })).toBe(true);
-    expect(hasExternal([external], { fullName: "Μαρίνα Κώστα", roleTitle: null })).toBe(false);
+    expect(countExternals([external, external], { fullName: "ΜΑΡΙΝΑ ΚΩΣΤΑ", roleTitle: "συμβολαιογραφος" })).toBe(2);
+    expect(countExternals([external], { fullName: "Μαρίνα Κώστα", roleTitle: null })).toBe(0);
+  });
+
+  it("quotes an address as one shell word, an apostrophe included", () => {
+    expect(shellQuote("g@example.test")).toBe("'g@example.test'");
+    expect(shellQuote("o'neil@example.test")).toBe("'o'\\''neil@example.test'");
   });
 
   it("knows the last active administrator", () => {

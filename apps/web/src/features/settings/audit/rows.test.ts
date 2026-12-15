@@ -1,6 +1,6 @@
 // Builder tests of how an access-log row is shown: Athens time, meta as names and counts only, safe catalogue keys.
 import { describe, expect, it } from "vitest";
-import { catalogueKey, auditTime, metaParts, shortId } from "./rows";
+import { auditTime, catalogueKey, metaParts } from "./rows";
 import { filterQuery } from "./queries";
 
 describe("an access-log row", () => {
@@ -24,11 +24,6 @@ describe("an access-log row", () => {
     expect(catalogueKey("calendar_feed")).toBe("calendar_feed");
     expect(catalogueKey("a.b")).toBeNull();
     expect(catalogueKey("Read")).toBeNull();
-  });
-
-  it("shortens ids to their first block", () => {
-    expect(shortId("0000000d-0000-4000-8000-000000000004")).toBe("0000000d");
-    expect(shortId(null)).toBe("");
   });
 });
 

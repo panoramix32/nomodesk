@@ -47,6 +47,17 @@ export function EditUserDialog({ user, users, selfId, onClose }: EditUserDialogP
   const sending = useRef(false);
   const self = user.id === selfId;
   const last = isLastActiveAdmin(users, user);
+  // Unsaved edits block a flag change: the change is its own request and closes the dialog, so typed values would be lost.
+  const dirty = JSON.stringify(form.draft) !== JSON.stringify(draftOf(user));
+  // An invitee who never set a password lost the invitation on deactivation: reactivating needs a new one.
+  const confirmKey = (change: FlagChange): FlagChange | "reactivateInvited" =>
+    change === "reactivate" && user.invitePending ? "reactivateInvited" : change;
+
+  function back() {
+    setConfirming(null);
+    setFailure(null);
+    setLastAdmin(false);
+  }
 
   function save() {
     if (sending.current) return;
@@ -80,6 +91,12 @@ export function EditUserDialog({ user, users, selfId, onClose }: EditUserDialogP
     update.mutate(CHANGE_BODY[change], {
       onSuccess: (saved) => {
         toast.show(t(`done.${change}`, { name: saved.fullName }));
+        if (change === "reactivate" && saved.invitePending) {
+          // Back to the user, where the new invitation is offered.
+          sending.current = false;
+          back();
+          return;
+        }
         onClose();
       },
       onError: (error) => {
@@ -93,10 +110,16 @@ export function EditUserDialog({ user, users, selfId, onClose }: EditUserDialogP
 
   if (confirming) {
     return (
-      <Dialog open onClose={onClose} title={t(`confirm.${confirming}.title`, { name: user.fullName })}>
+      // Escape (and the close control) on this step go back to the user, not out of the whole dialog.
+      <Dialog
+        key="confirm"
+        open
+        onClose={back}
+        title={t(`confirm.${confirmKey(confirming)}.title`, { name: user.fullName })}
+      >
         <div className="usr-confirm">
           <ul className="usr-consequences">
-            {(t.raw(`confirm.${confirming}.points`) as string[]).map((point) => (
+            {(t.raw(`confirm.${confirmKey(confirming)}.points`) as string[]).map((point) => (
               <li key={point}>{point}</li>
             ))}
             {self && (confirming === "demote" || confirming === "deactivate") ? (
@@ -126,15 +149,7 @@ export function EditUserDialog({ user, users, selfId, onClose }: EditUserDialogP
                 {t(`confirm.${confirming}.button`)}
               </Button>
             )}
-            <Button
-              onClick={() => {
-                setConfirming(null);
-                setFailure(null);
-                setLastAdmin(false);
-              }}
-            >
-              {t("confirm.back")}
-            </Button>
+            <Button onClick={back}>{t("confirm.back")}</Button>
           </div>
         </div>
       </Dialog>
@@ -142,7 +157,7 @@ export function EditUserDialog({ user, users, selfId, onClose }: EditUserDialogP
   }
 
   return (
-    <Dialog open onClose={onClose} title={t("title", { name: user.fullName })}>
+    <Dialog key="edit" open onClose={onClose} title={t("title", { name: user.fullName })}>
       {user.email ? (
         <p className="small muted">
           {t("email")} <span className="usr-email">{user.email}</span>
@@ -180,6 +195,8 @@ export function EditUserDialog({ user, users, selfId, onClose }: EditUserDialogP
         </p>
         {last ? (
           <p className="small usr-note">{t("lastAdminNotOffered")}</p>
+        ) : dirty ? (
+          <p className="small usr-note">{t("flags.saveFirst")}</p>
         ) : (
           <div className="usr-actions">
             {user.active ? (
