@@ -1,0 +1,309 @@
+// Integration tests of the user administration on the worker schema: the last-admin guard under two admins acting on
+// each other at the same moment, deactivation silencing the calendar feed, the one answer for an invitation to a taken
+// e-mail, invitation tokens stored only as hashes and voided by a resend, nothing of an address or token in the logs,
+// and the practice and kind scoping of the admin routes. Self-contained (src/ cannot import test/): its own pool on
+// DATABASE_URL, which the integration setup points at the worker schema.
+import { Writable } from "node:stream";
+import type { FastifyInstance, FastifyRequest, LightMyRequestResponse } from "fastify";
+import pg from "pg";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { buildApp } from "../../app.js";
+import type { AuditEntry, AuditRecorder } from "../../lib/audit.js";
+import { createClock } from "../../lib/clock.js";
+import type { AuthContext } from "../../lib/types.js";
+import type { MailMessage } from "../mail/mailer.js";
+
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+afterAll(async () => {
+  await pool.end();
+});
+
+async function q<T = Record<string, unknown>>(text: string, params: unknown[] = []): Promise<T[]> {
+  const { rows } = await pool.query(text, params);
+  return rows as T[];
+}
+async function one(text: string, params: unknown[] = []): Promise<string> {
+  return ((await q<{ id: string }>(text, params))[0] as { id: string }).id;
+}
+
+class Recorder implements AuditRecorder {
+  entries: AuditEntry[] = [];
+  async record(_db: unknown, entry: AuditEntry): Promise<void> {
+    this.entries.push(structuredClone(entry));
+  }
+}
+
+const HEADER = "x-test-person";
+const WEB = "https://web.example.test";
+
+interface World {
+  practiceId: string;
+  a: string;
+  b: string;
+  np: string;
+  otherPracticeId: string;
+  otherPerson: string;
+}
+
+async function person(practiceId: string, name: string, initials: string, isAdmin: boolean, slug: string) {
+  return one(
+    `insert into people (practice_id, kind, full_name, initials, email, is_admin) values ($1, 'user', $2, $3, $4, $5) returning id`,
+    [practiceId, name, initials, `${slug}@office.example.test`, isAdmin],
+  );
+}
+
+async function buildWorld(): Promise<World> {
+  await q(`truncate table practices, auth_user restart identity cascade`);
+  const practiceId = await one(`insert into practices (name) values ('Γραφείο Α') returning id`);
+  const otherPracticeId = await one(`insert into practices (name) values ('Γραφείο Β') returning id`);
+  return {
+    practiceId,
+    a: await person(practiceId, "Άλφα Διαχειρίστρια", "ΑΔ", true, "alfa"),
+    b: await person(practiceId, "Βήτα Διαχειριστής", "ΒΔ", true, "vita"),
+    np: await person(practiceId, "Νίκος Παπαδάκης", "ΝΠ", false, "np"),
+    otherPracticeId,
+    otherPerson: await person(otherPracticeId, "Ξένος Χρήστης", "ΞΧ", true, "xenos"),
+  };
+}
+
+let app: FastifyInstance | null = null;
+let world: World;
+let audit: Recorder;
+let logText = "";
+let mails: MailMessage[] = [];
+
+async function start(options: { mail?: boolean } = {}): Promise<FastifyInstance> {
+  audit = new Recorder();
+  logText = "";
+  mails = [];
+  const callers: Record<string, AuthContext> = {
+    a: { personId: world.a, practiceId: world.practiceId, isAdmin: true, authUserId: "auth-a" },
+    b: { personId: world.b, practiceId: world.practiceId, isAdmin: true, authUserId: "auth-b" },
+    np: { personId: world.np, practiceId: world.practiceId, isAdmin: false, authUserId: "auth-np" },
+  };
+  const logStream = new Writable({
+    write(chunk: Buffer, _enc, done) {
+      logText += chunk.toString("utf8");
+      done();
+    },
+  });
+  app = await buildApp({
+    audit,
+    clock: createClock("2026-12-14T09:00:00+02:00"),
+    config: { LOG_LEVEL: "debug", PUBLIC_WEB_URL: WEB, PUBLIC_API_URL: "https://api.example.test" },
+    logStream,
+    mailer: {
+      enabled: options.mail === true,
+      send: async (message: MailMessage) => {
+        mails.push(message);
+      },
+    },
+    sessionResolver: async (request: FastifyRequest) => {
+      const name = request.headers[HEADER];
+      return typeof name === "string" ? (callers[name] ?? null) : null;
+    },
+  });
+  return app;
+}
+
+const as = (who: string) => ({ [HEADER]: who });
+const send = (a: FastifyInstance, who: string, method: "GET" | "POST" | "PATCH", url: string, payload?: object) =>
+  a.inject({ method, url, headers: as(who), ...(payload ? { payload } : {}) });
+
+const withoutRequestId = (res: LightMyRequestResponse) => {
+  const { requestId: _requestId, ...rest } = res.json() as Record<string, unknown>;
+  return rest;
+};
+
+const activeAdmins = async () =>
+  Number(
+    (
+      await q<{ n: string }>(`select count(*)::text as n from people where practice_id = $1 and is_admin and active`, [
+        world.practiceId,
+      ])
+    )[0]?.n,
+  );
+
+beforeEach(async () => {
+  world = await buildWorld();
+});
+afterEach(async () => {
+  await app?.close();
+  app = null;
+});
+
+describe("the last-admin guard under concurrency", () => {
+  for (const [label, change] of [
+    ["deactivate", { active: false }],
+    ["demote", { isAdmin: false }],
+  ] as const) {
+    it(`two admins who ${label} each other at the same moment leave exactly one active admin`, async () => {
+      const a = await start();
+      for (let round = 0; round < 5; round += 1) {
+        await q(`update people set is_admin = true, active = true where id = any($1)`, [[world.a, world.b]]);
+        const [first, second] = await Promise.all([
+          send(a, "a", "PATCH", `/users/${world.b}`, change),
+          send(a, "b", "PATCH", `/users/${world.a}`, change),
+        ]);
+        expect([first.statusCode, second.statusCode].sort(), `round ${round}`).toEqual([200, 409]);
+        const refused = first.statusCode === 409 ? first : second;
+        expect(refused.json()).toMatchObject({ code: "people.last-admin" });
+        expect(await activeAdmins(), `round ${round}`).toBe(1);
+      }
+    });
+  }
+
+  it("lets an admin step down while another active admin remains, and refuses the last one", async () => {
+    const a = await start();
+    expect((await send(a, "a", "PATCH", `/users/${world.a}`, { isAdmin: false })).statusCode).toBe(200);
+    const last = await send(a, "b", "PATCH", `/users/${world.b}`, { active: false });
+    expect(last.statusCode).toBe(409);
+    expect(await activeAdmins()).toBe(1);
+    // An inactive admin does not count: B stays the last active one.
+    await q(`update people set is_admin = true, active = false where id = $1`, [world.a]);
+    expect((await send(a, "b", "PATCH", `/users/${world.b}`, { isAdmin: false })).statusCode).toBe(409);
+  });
+});
+
+describe("deactivation", () => {
+  it("silences the user's calendar feed and ends the user's sessions", async () => {
+    const a = await start();
+    const created = await send(a, "np", "POST", "/me/calendar-feed");
+    expect(created.statusCode).toBe(201);
+    const path = new URL((created.json() as { url: string }).url).pathname;
+    expect((await a.inject({ method: "GET", url: path })).statusCode).toBe(200);
+
+    const authUserId = "auth-np-real";
+    await q(`insert into auth_user (id, name, email) values ($1, 'Νίκος', 'np-login@office.example.test')`, [
+      authUserId,
+    ]);
+    await q(`update people set auth_user_id = $1 where id = $2`, [authUserId, world.np]);
+    await q(
+      `insert into auth_session (id, token, user_id, expires_at) values ('s1', 'fake-session-token-test', $1, now() + interval '1 hour')`,
+      [authUserId],
+    );
+
+    const res = await send(a, "a", "PATCH", `/users/${world.np}`, { active: false });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ active: false });
+    expect(audit.entries.at(-1)).toMatchObject({
+      action: "deactivate",
+      entityType: "person",
+      entityId: world.np,
+      meta: { fields: ["active"] },
+    });
+    expect((await a.inject({ method: "GET", url: path })).statusCode, "the feed of an inactive person").toBe(404);
+    expect(await q(`select id from auth_session where user_id = $1`, [authUserId])).toEqual([]);
+  });
+});
+
+describe("invitations", () => {
+  it("answers one identical 409 for an e-mail held by an active user, an inactive user or a login, whatever its case", async () => {
+    const a = await start();
+    await q(`update people set active = false where id = $1`, [world.b]);
+    await q(`insert into auth_user (id, name, email) values ('auth-x', 'Χ', 'login.only@office.example.test')`);
+    const invite = (email: string) => send(a, "a", "POST", "/users", { fullName: "Νέος Χρήστης", email });
+    const answers = await Promise.all(
+      ["np@office.example.test", "Vita@Office.example.test", "Login.Only@office.example.test"].map((email) =>
+        invite(email),
+      ),
+    );
+    for (const res of answers) expect(res.statusCode).toBe(409);
+    const bodies = answers.map(withoutRequestId);
+    expect(bodies[1]).toEqual(bodies[0]);
+    expect(bodies[2]).toEqual(bodies[0]);
+    expect(audit.entries).toEqual([]);
+    expect(await q(`select id from people where full_name = 'Νέος Χρήστης'`)).toEqual([]);
+  });
+
+  it("stores only a hash of the token, voids the old link on resend, and logs no address, link or token", async () => {
+    const a = await start({ mail: true });
+    const email = "giorgos.dimou@office.example.test";
+    const res = await send(a, "a", "POST", "/users", { fullName: "Γιώργος Δήμου", email, defaultRateCents: 9000 });
+    expect(res.statusCode).toBe(201);
+    const body = res.json() as { user: { id: string; invitePending: boolean; initials: string }; inviteSent: boolean };
+    expect(body).toMatchObject({ inviteSent: true, user: { invitePending: true, initials: "ΓΔ" } });
+    expect(audit.entries).toHaveLength(1);
+    expect(JSON.stringify(audit.entries)).not.toContain(email);
+    expect(mails).toHaveLength(1);
+    const firstToken = new URL((mails[0]?.data as { url: string }).url).searchParams.get("token") as string;
+    expect(firstToken.length).toBeGreaterThanOrEqual(32);
+
+    const rows = await q<{ identifier: string; value: string }>(`select identifier, value from auth_verification`);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.identifier).not.toContain(firstToken);
+
+    expect((await send(a, "a", "POST", `/users/${body.user.id}/resend-invite`)).statusCode).toBe(204);
+    expect(mails).toHaveLength(2);
+    const secondToken = new URL((mails[1]?.data as { url: string }).url).searchParams.get("token") as string;
+    expect(secondToken).not.toBe(firstToken);
+    const after = await q<{ identifier: string }>(`select identifier from auth_verification`);
+    expect(after, "only the newest link is valid").toHaveLength(1);
+    expect(after[0]?.identifier).not.toBe(rows[0]?.identifier);
+    expect(audit.entries.at(-1)).toMatchObject({
+      action: "resend_invite",
+      entityType: "person",
+      entityId: body.user.id,
+    });
+
+    for (const secret of [email, firstToken, secondToken, "reset-password?"]) expect(logText).not.toContain(secret);
+  });
+
+  it("refuses a resend for a user who already set a password or is not a user of the practice", async () => {
+    const a = await start({ mail: true });
+    await q(`insert into auth_user (id, name, email) values ('auth-np', 'Νίκος', 'np.login@office.example.test')`);
+    await q(
+      `insert into auth_account (id, account_id, provider_id, user_id, password) values ('acc', 'auth-np', 'credential', 'auth-np', 'fake-hash-test')`,
+    );
+    await q(`update people set auth_user_id = 'auth-np' where id = $1`, [world.np]);
+    for (const target of [world.np, world.otherPerson]) {
+      expect((await send(a, "a", "POST", `/users/${target}/resend-invite`)).statusCode).toBe(404);
+    }
+    expect(mails).toEqual([]);
+  });
+});
+
+describe("scope of the admin routes", () => {
+  it("answers 403 to a non-admin on GET /users and 404 for a person of another practice or of the other kind", async () => {
+    const a = await start();
+    expect((await send(a, "np", "GET", "/users")).statusCode).toBe(403);
+    const list = await send(a, "a", "GET", "/users");
+    expect(list.statusCode).toBe(200);
+    const listed = list.json() as { users: { id: string; invitePending: boolean }[]; externals: unknown[] };
+    expect(listed.users.map((u) => u.id)).not.toContain(world.otherPerson);
+    expect(listed.users.every((u) => u.invitePending === false)).toBe(true);
+    expect(audit.entries.at(-1)).toMatchObject({ action: "view", entityType: "users", meta: { count: 3 } });
+
+    expect((await send(a, "a", "PATCH", `/users/${world.otherPerson}`, { defaultRateCents: 1 })).statusCode).toBe(404);
+    expect((await send(a, "a", "PATCH", `/externals/${world.np}`, { fullName: "Χ" })).statusCode).toBe(404);
+    const external = await send(a, "a", "POST", "/externals", {
+      fullName: "Μαρίνα Κώστα",
+      roleTitle: "Συμβολαιογράφος",
+    });
+    expect(external.statusCode).toBe(201);
+    const externalId = (external.json() as { id: string }).id;
+    expect(external.json()).toMatchObject({ kind: "external", isAdmin: false, defaultRateCents: 0, initials: "ΜΚ" });
+    expect(await q(`select auth_user_id from people where id = $1`, [externalId])).toEqual([{ auth_user_id: null }]);
+    expect((await send(a, "a", "PATCH", `/users/${externalId}`, { isAdmin: true })).statusCode).toBe(404);
+  });
+
+  it("writes no row for an edit that changes nothing and a rate_change row for a new rate", async () => {
+    const a = await start();
+    audit.entries = [];
+    expect((await send(a, "a", "PATCH", `/users/${world.np}`, { fullName: "Νίκος Παπαδάκης" })).statusCode).toBe(200);
+    expect(audit.entries).toEqual([]);
+    const res = await send(a, "a", "PATCH", `/users/${world.np}`, {
+      defaultRateCents: 12_500,
+      roleTitle: "Συνεργάτης",
+    });
+    expect(res.json()).toMatchObject({ defaultRateCents: 12_500, roleTitle: "Συνεργάτης", invitePending: false });
+    expect(audit.entries).toEqual([
+      expect.objectContaining({
+        action: "rate_change",
+        entityType: "person",
+        entityId: world.np,
+        meta: { fields: ["roleTitle", "defaultRateCents"] },
+      }),
+    ]);
+  });
+});
