@@ -190,7 +190,16 @@ export function configResponse(flags: { demoMode: boolean; mailEnabled: boolean 
 export function practiceSummary() {
   return PracticeSummaryResponse.parse({
     practice,
-    counts: { categories: CATEGORIES.length, templates: TEMPLATES.length, matters: MATTERS.length, clients: CLIENTS.length },
+    categoryNames: CATEGORIES.map((c) => c.name),
+    templateNames: TEMPLATES.map((t) => t.name),
+    counts: {
+      categories: CATEGORIES.length,
+      templates: TEMPLATES.length,
+      matters: MATTERS.length,
+      clients: CLIENTS.length,
+      activeMatters: activeMatters().length,
+      archivedMatters: MATTERS.length - activeMatters().length,
+    },
   });
 }
 
@@ -221,9 +230,17 @@ export function step(a: DemoAction, done?: boolean) {
   return StepSchema.parse(stepFields(a, done));
 }
 
+/** Chain length of SPEC section 4.11: the greater of the steps in the chain (done and open) and the highest position. */
+function chainLengthOf(a: DemoAction): number | null {
+  if (!a.chain) return null;
+  const chain = ACTIONS.filter((x) => x.m === a.m && x.chain === a.chain);
+  return Math.max(chain.length, ...chain.map((x) => x.step ?? 0));
+}
+
 function stepSummary(a: DemoAction): StepSummary {
   const matter = matterByKey(a.m);
-  return {
+  // Built apart so the wave 2 fields (not in the shared type until the contract card lands) are not an excess property.
+  const summary = {
     id: ids.action(a.id),
     matterId: ids.matter(a.m),
     matterCode: matter.code,
@@ -234,7 +251,10 @@ function stepSummary(a: DemoAction): StepSummary {
     ownerPersonId: ids.person(a.who),
     ownerName: personName(a.who),
     ownerInitials: personInitials(a.who),
+    chainPosition: a.chain ? (a.step ?? null) : null,
+    chainLength: chainLengthOf(a),
   };
+  return summary;
 }
 
 const openSteps = (matterKey: string): DemoAction[] =>
@@ -335,6 +355,7 @@ export function todayResponse(state: TodayState, scope: "office" | "me", meKey =
       ownerName: personName(a.who),
       ownerInitials: personInitials(a.who),
       loggedTodayMinutes: state.quick.get(a.id) ?? 0,
+      chainLength: chainLengthOf(a),
     });
   };
   const end = new Date(`${TODAY}T00:00:00Z`);
@@ -400,6 +421,9 @@ export function registerResponse(query: { groupBy?: "client" | "category"; categ
       leadPersonId: ids.person(m.lead),
       openedOn: m.opened,
       lastEventOn: last ? last.d : null,
+      lastEventKind: last ? (KIND_BY_LABEL[last.kind] ?? "note") : null,
+      lastEventAuthorName: last ? personName(last.by) : null,
+      lastEventAuthorInitials: last ? personInitials(last.by) : null,
       nextStep: nextStepOf(m.id),
     };
   };
@@ -424,7 +448,13 @@ export function registerResponse(query: { groupBy?: "client" | "category"; categ
           matters: matters.filter((m) => m.cat === catKey).map(line),
         }));
   const withActive = new Set(activeMatters().map((m) => m.client));
+  const openDated = ACTIONS.filter((a) => !a.done && matterByKey(a.m).status === "active");
   return RegisterResponse.parse({
+    businessDate: TODAY,
+    dueCounts: {
+      overdue: openDated.filter((a) => a.due < TODAY).length,
+      today: openDated.filter((a) => a.due === TODAY).length,
+    },
     groupBy,
     categoryId: filter ? ids.category(filter.id) : null,
     groups,
@@ -468,6 +498,7 @@ export function clientCardResponse(clientKey: string) {
       leadPersonId: ids.person(m.lead),
       openedOn: m.opened,
       closedOn: m.closed ?? null,
+      leadName: personName(m.lead),
       lastEvent: last ? eventSummaryOf(last) : null,
       nextStep: m.status === "active" ? nextStepOf(m.id) : null,
     };
@@ -479,6 +510,7 @@ export function clientCardResponse(clientKey: string) {
   const everyEvent = matters.flatMap((m) => matterEvents(m.id)).sort(latestFirst);
   const nextSteps = active.flatMap((m) => openSteps(m.id)).sort((a, b) => a.due.localeCompare(b.due));
   return ClientCardResponse.parse({
+    businessDate: TODAY,
     client: {
       id: ids.client(clientKey),
       name: client.name,

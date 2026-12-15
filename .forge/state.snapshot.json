@@ -43,7 +43,7 @@
   },
   "build": {
     "maxParallel": 3,
-    "wave": null,
+    "wave": 2,
     "allowedTestEdits": [],
     "waves": {
       "0": {
@@ -188,6 +188,15 @@
           "lint": "clean"
         },
         "ciSha": "44d225ffd01402a184c30481eef3249958dab147"
+      },
+      "2": {
+        "status": "tests",
+        "startSha": "1e8e7d2684301a22a5a70d93e95e9368e0554c8c",
+        "testsSha": null,
+        "sha": null,
+        "startedAt": "2026-12-15T05:05:06.096Z",
+        "committedAt": null,
+        "doneAt": null
       }
     },
     "cards": {
@@ -459,7 +468,16 @@
         }
       }
     },
-    "testRepairs": {},
+    "testRepairs": {
+      "apps/web/test/fixtures/demo-api.ts": {
+        "class": "fixture",
+        "reason": "SPEC 12.4 (amendment of 15 Dec 2026): the wave 1 web fixture gains the new required response fields of SPEC 5.3 (businessDate, dueCounts, leadName, chainPosition/chainLength, lastEventKind/author, practice summary names and matter split) before T-31 makes them required; fields added only, no assertion and no existing value changed; 229 wave 0-1 web tests still pass",
+        "openedAt": "2026-12-15T05:35:04.086Z",
+        "verifiedAt": "2026-12-15T05:35:04.087Z",
+        "blob": "718a3ebd40981b795e7bf87b83864f11079d1155",
+        "changed": 35
+      }
+    },
     "worktreeCleanup": [],
     "tasks": {}
   },
@@ -492,5 +510,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T04:57:49.727Z"
+  "updatedAt": "2026-12-15T05:35:04.088Z"
 }
