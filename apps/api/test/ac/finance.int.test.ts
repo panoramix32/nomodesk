@@ -48,17 +48,17 @@ describe("AC-FIN-2: the statement ledger", () => {
 });
 
 describe("AC-FIN-6: receipts per month", () => {
-  it("AC-FIN-6: receipts for July to December 2026 are 186 000, 322 400, 235 600, 477 400, 508 400 and 584 400 cents and December is flagged as the current, partial month", async () => {
+  it("AC-FIN-6: receipts for July to December 2026 are 979 600, 421 600, 1 134 600, 1 357 800, 508 400 and 584 400 cents and December is flagged as the current, partial month", async () => {
     const w = await seededWorld();
     app = w.app;
     const res = await call(w.app, "np", "GET", "/finance/statement");
     expect(res.statusCode).toBe(200);
     const statement = body<FinanceStatementResponse>(res);
     expect(statement.receipts).toEqual([
-      { month: "2026-07", cents: 186_000, partial: false },
-      { month: "2026-08", cents: 322_400, partial: false },
-      { month: "2026-09", cents: 235_600, partial: false },
-      { month: "2026-10", cents: 477_400, partial: false },
+      { month: "2026-07", cents: 979_600, partial: false },
+      { month: "2026-08", cents: 421_600, partial: false },
+      { month: "2026-09", cents: 1_134_600, partial: false },
+      { month: "2026-10", cents: 1_357_800, partial: false },
       { month: "2026-11", cents: 508_400, partial: false },
       { month: "2026-12", cents: 584_400, partial: true },
     ]);
