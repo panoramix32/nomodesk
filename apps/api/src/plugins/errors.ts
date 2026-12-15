@@ -1,8 +1,8 @@
 // Error model (SPEC §5): every failure leaves as RFC 9457 problem+json. Expected failures are AppErrors; Fastify's own
 // client errors (validation, body too large, bad JSON, unsupported media type, rate limit) are mapped to stable codes;
 // anything else is a 500 `internal`. The body never carries an error message, a stack, SQL or the offending value
-// (validation errors keep only the field path and the zod issue code); the full error goes to the log with the
-// request id that the UI shows.
+// (validation errors keep only the field path and the zod issue code); the error goes to the log, in the allow-listed
+// form of lib/safe-error.ts, with the request id that the UI shows.
 import type { ProblemFieldError } from "@nomodesk/shared";
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import fp from "fastify-plugin";
@@ -86,7 +86,13 @@ async function errorsPlugin(app: FastifyInstance): Promise<void> {
   app.setErrorHandler((error, request, reply) => {
     const resolved = resolveProblem(error);
     if (resolved.internal) {
-      request.log.error({ err: error, code: resolved.code }, "request failed");
+      // `err` passes the logger's allow-list (lib/safe-error.ts): class, SQLSTATE or other code, pg object names and
+      // stack frames, never a database message, the SQL or its parameters. With the route and the request id the
+      // operator finds the failing statement in the code.
+      request.log.error(
+        { err: error, code: resolved.code, method: request.method, route: request.routeOptions?.url ?? null },
+        "request failed",
+      );
     } else {
       request.log.info({ status: resolved.status, code: resolved.code }, "request rejected");
     }

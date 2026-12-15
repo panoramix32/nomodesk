@@ -1,0 +1,162 @@
+// A failing database call through the real app at level debug: the bound parameters, the values pg puts into `detail`
+// and into its own message, and the SQL text never reach the log or the answer; the log still carries the request id,
+// the error class, the SQLSTATE and the constraint name for the operator. Self-contained (src/ cannot import test/):
+// its own pool on DATABASE_URL (the worker schema set by test/setup/db.ts).
+import type { RouteDef } from "@nomodesk/shared";
+import { sql } from "drizzle-orm";
+import type { FastifyInstance } from "fastify";
+import { Writable } from "node:stream";
+import pg from "pg";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { buildApp } from "../app.js";
+import type { AuditEntry, AuditRecorder } from "../lib/audit.js";
+import { defineRoute } from "../lib/route.js";
+
+const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+afterAll(async () => {
+  await pool.end();
+});
+
+class Recorder implements AuditRecorder {
+  readonly entries: AuditEntry[] = [];
+  async record(_db: unknown, entry: AuditEntry): Promise<void> {
+    this.entries.push(entry);
+  }
+}
+
+function captureLogs() {
+  const chunks: string[] = [];
+  const stream = new Writable({
+    write(chunk: Buffer, _enc, cb) {
+      chunks.push(chunk.toString());
+      cb();
+    },
+  });
+  const text = () => chunks.join("");
+  return {
+    stream,
+    text,
+    records: () => text().split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>),
+  };
+}
+
+const NAME = "MARKER-NAME-ΑΛΦΑ";
+const EMAIL = "marker@example.test";
+const NOTE = "MARKER NOTE TEXT";
+const CATEGORY = "MARKER-CAT-ΓΑΜΜΑ";
+const NOT_A_UUID = "MARKER-UUID-ΒΗΤΑ";
+const FORBIDDEN = ["MARKER", "marker@example", "ΑΛΦΑ", "ΓΑΜΜΑ", "ΒΗΤΑ", "NOTE TEXT", "no_such_table_logfix", "Failed query"];
+
+const failing = (path: string) =>
+  ({
+    method: "GET",
+    path,
+    auth: "public",
+    response: z.object({ ok: z.boolean() }),
+    status: 200,
+    responseKind: "json",
+  }) as const satisfies RouteDef;
+
+let app: FastifyInstance | undefined;
+afterEach(async () => {
+  await app?.close();
+  app = undefined;
+});
+
+async function appWithFailingRoutes(stream: Writable): Promise<FastifyInstance> {
+  const built = await buildApp({ modulesDir: false, audit: new Recorder(), logStream: stream, config: { LOG_LEVEL: "debug" } });
+  defineRoute(built, failing("/__t/missing-table"), async () => {
+    await built.db.execute(
+      sql`select * from no_such_table_logfix where a = ${NAME} or b = ${EMAIL} or c = ${NOTE}`,
+    );
+    return { ok: true };
+  });
+  defineRoute(built, failing("/__t/duplicate"), async () => {
+    const { rows } = await pool.query<{ id: string }>("insert into practices (name) values ('Γραφείο δοκιμής') returning id");
+    const practiceId = (rows[0] as { id: string }).id;
+    const insert = sql`insert into categories (practice_id, name, group_name) values (${practiceId}, ${CATEGORY}, 'g')`;
+    await built.db.execute(insert);
+    await built.db.execute(insert);
+    return { ok: true };
+  });
+  defineRoute(built, failing("/__t/bad-uuid"), async () => {
+    await built.db.execute(sql`select ${NOT_A_UUID}::uuid as id`);
+    return { ok: true };
+  });
+  return built;
+}
+
+function expectNoMarkers(text: string): void {
+  for (const term of FORBIDDEN) expect(text, `the log must not contain ${JSON.stringify(term)}`).not.toContain(term);
+}
+
+function failureLine(records: Array<Record<string, unknown>>, requestId: string): Record<string, unknown> {
+  const line = records.find((r) => r.msg === "request failed" && r.requestId === requestId);
+  expect(line, "the failure is logged with the request id").toBeDefined();
+  return line as Record<string, unknown>;
+}
+
+function expectGenericProblem(res: { statusCode: number; body: string; headers: Record<string, unknown>; json(): unknown }) {
+  expect(res.statusCode).toBe(500);
+  expect(res.headers["content-type"]).toMatch(/^application\/problem\+json/);
+  const body = res.json() as Record<string, unknown>;
+  expect(body).toMatchObject({ status: 500, code: "internal" });
+  expect(body.requestId).toBe(res.headers["x-request-id"]);
+  expect(Object.keys(body).sort()).toEqual(["code", "requestId", "status", "title", "type"]);
+  expect(res.body).not.toMatch(/select|insert|Failed query|params|MARKER|categories/i);
+}
+
+describe("database failures in the log", () => {
+  it("a query on a missing table logs the class, the SQLSTATE and the request id, never the bound values or the SQL", async () => {
+    const logs = captureLogs();
+    app = await appWithFailingRoutes(logs.stream);
+    const res = await app.inject({ method: "GET", url: "/__t/missing-table" });
+    expectGenericProblem(res);
+
+    expectNoMarkers(logs.text());
+    const line = failureLine(logs.records(), res.json<{ requestId: string }>().requestId);
+    const err = line.err as Record<string, unknown>;
+    expect(err.type).toBe("DrizzleQueryError");
+    expect(err).not.toHaveProperty("message");
+    expect(err).not.toHaveProperty("query");
+    expect(err).not.toHaveProperty("params");
+    expect(err.cause).toMatchObject({ type: "DatabaseError", code: "42P01" });
+    expect(line.route).toBe("/__t/missing-table");
+    expect(String(err.stack)).toMatch(/^DrizzleQueryError\n\s+at /);
+  });
+
+  it("a unique violation logs the constraint name and 23505, never the duplicate value pg puts into detail", async () => {
+    const logs = captureLogs();
+    app = await appWithFailingRoutes(logs.stream);
+    const res = await app.inject({ method: "GET", url: "/__t/duplicate" });
+    expectGenericProblem(res);
+
+    const text = logs.text();
+    expectNoMarkers(text);
+    expect(text).not.toContain("already exists");
+    const line = failureLine(logs.records(), res.json<{ requestId: string }>().requestId);
+    const err = line.err as Record<string, unknown>;
+    expect(err.type).toBe("DrizzleQueryError");
+    expect(err.cause).toMatchObject({
+      type: "DatabaseError",
+      code: "23505",
+      constraint: "categories_practice_name_key",
+      table: "categories",
+    });
+    expect(err.cause).not.toHaveProperty("detail");
+    expect(err.cause).not.toHaveProperty("message");
+  });
+
+  it("a value pg copies into its own message (invalid uuid text) stays out of the log", async () => {
+    const logs = captureLogs();
+    app = await appWithFailingRoutes(logs.stream);
+    const res = await app.inject({ method: "GET", url: "/__t/bad-uuid" });
+    expectGenericProblem(res);
+
+    expectNoMarkers(logs.text());
+    expect(logs.text()).not.toContain("invalid input syntax");
+    const line = failureLine(logs.records(), res.json<{ requestId: string }>().requestId);
+    expect((line.err as Record<string, unknown>).cause).toMatchObject({ type: "DatabaseError", code: "22P02" });
+  });
+});
