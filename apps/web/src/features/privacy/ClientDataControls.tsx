@@ -34,6 +34,7 @@ function AdminDataControls({ client, ownerId }: { client: Client; ownerId: strin
   const titleId = useId();
   const [deleting, setDeleting] = useState(false);
   const deleted = useRef<string[] | null>(null);
+  const unknownOutcomeRef = useRef<string | null>(null);
 
   // The card the page already holds (counts, business date): read from the cache, never requested from here.
   const card = useQuery({
@@ -96,6 +97,7 @@ function AdminDataControls({ client, ownerId }: { client: Client; ownerId: strin
           card={card}
           exporter={exporter}
           ownerId={ownerId}
+          unknownOutcomeRef={unknownOutcomeRef}
           onClose={() => setDeleting(false)}
           onDeleted={onDeleted}
         />

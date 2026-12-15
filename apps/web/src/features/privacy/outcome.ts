@@ -23,11 +23,11 @@ export function classifyDeleteFailure(error: unknown): DeleteFailure {
 
 export type ClientCheck = "gone" | "present" | "unknown";
 
-/** The answer of the re-read: 404 (or 400 on the id) is gone, a card is present, anything else stays unknown. */
+/** The answer of the re-read: only a 404 is gone, a card is present, anything else (a 400 included) stays unknown. */
 export function classifyClientCheck(result: { ok: true } | { ok: false; error: unknown }): ClientCheck {
   if (result.ok) return "present";
   const { error } = result;
-  if (isApiError(error) && (error.status === 404 || error.status === 400)) return "gone";
+  if (isApiError(error) && error.status === 404) return "gone";
   return "unknown";
 }
 

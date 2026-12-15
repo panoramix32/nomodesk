@@ -60,6 +60,14 @@
   background: var(--color-ink);
   color: var(--color-paper);
 }
+/* Forced colours: no fill is drawn, so the pressed letter gets a system text colour and an outline. */
+@media (forced-colors: active) {
+  .index button[aria-pressed="true"] {
+    color: CanvasText;
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
 .index button span {
   font-family: var(--font-sans);
   font-size: 12.5px;

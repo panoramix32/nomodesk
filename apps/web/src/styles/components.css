@@ -203,6 +203,17 @@
   .toggle button:focus-visible {
     outline-offset: -3px;
   }
+  /* Forced colours replace the ink fill by the system canvas, so the light text of the pressed button needs a system colour
+     too, and the pressed state an outline (a fill is no longer drawn). */
+  @media (forced-colors: active) {
+    .toggle button[aria-pressed="true"] {
+      color: CanvasText;
+    }
+    .toggle button[aria-pressed="true"]:not(:focus-visible) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+  }
 
   /* SectionHead */
   .sech {
@@ -228,6 +239,8 @@
 
   /* Ledger */
   .tw {
+    /* Positioned so that the absolutely placed .sr-only spans of its cells are clipped by this scroller, not by the page. */
+    position: relative;
     overflow-x: auto;
   }
   .ledger {
@@ -442,6 +455,16 @@
   }
   .toast .btn-link {
     color: var(--color-paper);
+  }
+  /* Forced colours: the ink fill is replaced by the canvas, so the paper text becomes a system colour and the toast a border. */
+  @media (forced-colors: active) {
+    .toast,
+    .toast .btn-link {
+      color: CanvasText;
+    }
+    .toast {
+      border: 1px solid CanvasText;
+    }
   }
   @keyframes toast-in {
     from {

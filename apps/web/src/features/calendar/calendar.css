@@ -65,7 +65,9 @@
     outline-offset: -3px;
     box-shadow: inset 0 0 0 5px var(--color-paper);
   }
-  .cal-out button {
+  /* These state rules must out-rank ".cal-grid td button" (background none, colour inherit): with a lower specificity the
+     selected day never got its ink fill while its number was already paper-coloured, i.e. paper on white. */
+  .cal-grid td.cal-out button {
     color: var(--color-out-day);
   }
   .cal-num {
@@ -77,12 +79,10 @@
     font-weight: 700;
     text-decoration: underline;
   }
-  .cal-sel button {
+  .cal-grid td.cal-sel button,
+  .cal-grid td.cal-sel button:hover {
     background: var(--color-ink);
     color: var(--color-paper);
-  }
-  .cal-sel button:hover {
-    background: var(--color-ink);
   }
   .cal-sel.cal-today .cal-num {
     color: var(--color-paper);
@@ -109,7 +109,10 @@
   .cal-sel .cal-dots i.cal-dl {
     background: var(--color-paper);
   }
-  .cal-more {
+  /* The overflow count ("+1") is drawn from data-more, not written as text: it is visible but not part of the day button's
+     name (which already says how many steps), and visible text outside the name fails label-in-name. */
+  .cal-dots[data-more]::after {
+    content: attr(data-more);
     font-size: 11px;
     line-height: 1;
     font-variant-numeric: tabular-nums;
@@ -127,6 +130,28 @@
   .cal-key-dl {
     border-radius: 0;
     background: var(--color-ox);
+  }
+  /* Forced colours replace every fill by the canvas: the selected day (ink fill, paper text) keeps a system text colour and
+     gets an outline, and the dots and legend keys, which are fills, are drawn in the text colour (shape still tells a
+     deadline from a step). */
+  @media (forced-colors: active) {
+    .cal-grid td.cal-sel button,
+    .cal-grid td.cal-sel button:hover,
+    .cal-sel.cal-today .cal-num {
+      color: CanvasText;
+    }
+    .cal-grid td.cal-sel button:not(:focus-visible) {
+      outline: 2px solid Highlight;
+      outline-offset: -2px;
+    }
+    .cal-dots i,
+    .cal-dots i.cal-dl,
+    .cal-sel .cal-dots i,
+    .cal-sel .cal-dots i.cal-dl,
+    .cal-key,
+    .cal-key-dl {
+      background: CanvasText;
+    }
   }
   .cal-agenda h2,
   .cal-week h2 {
