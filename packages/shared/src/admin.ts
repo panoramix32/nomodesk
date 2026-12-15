@@ -1,6 +1,6 @@
 // Administration: categories, templates, users and external associates (SPEC §4.4, §5, §6, §6.1).
 import { z } from "zod";
-import { Cents, Email, FIELD_LIMITS, Id, OffsetUnit, OwnerMode, optionalText, requiredText } from "./common.js";
+import { Email, FIELD_LIMITS, Id, OffsetUnit, OwnerMode, StoredCents, optionalText, requiredText } from "./common.js";
 import { PersonSchema } from "./people.js";
 
 export { CategorySchema, TemplateSchema } from "./taxonomy.js";
@@ -36,9 +36,9 @@ export const TemplateAnchorInput = z.strictObject({
 
 export const TemplateStepInput = z.strictObject({
   title: requiredText(L.stepTitle),
-  howNote: optionalText(L.stepHowNote),
+  howNote: optionalText(L.stepHowNote, { multiline: true }),
   /** Label of one of the template's named dates; null = the opening date. */
-  anchorLabel: z.string().trim().min(1).max(L.anchorLabel).nullable().default(null),
+  anchorLabel: requiredText(L.anchorLabel).nullable().default(null),
   offsetValue: z.number().int().min(0).max(3650),
   offsetUnit: OffsetUnit,
   ownerMode: OwnerMode,
@@ -98,11 +98,11 @@ export type UserListResponse = z.infer<typeof UserListResponse>;
 export const InviteUserRequest = z.strictObject({
   fullName: requiredText(L.personName),
   /** Derived from the name when absent. */
-  initials: z.string().trim().min(1).max(L.initials).optional(),
+  initials: requiredText(L.initials).optional(),
   email: Email,
   roleTitle: optionalText(L.roleTitle),
   office: optionalText(L.office),
-  defaultRateCents: Cents.default(0),
+  defaultRateCents: StoredCents.default(0),
   isAdmin: z.boolean().default(false),
 });
 export type InviteUserRequest = z.input<typeof InviteUserRequest>;
@@ -117,10 +117,10 @@ export type InviteUserResponse = z.infer<typeof InviteUserResponse>;
 /** Clearing `isAdmin` or `active` is guarded by the last-admin rule (409 `people.last-admin`). */
 export const UpdateUserRequest = z.strictObject({
   fullName: requiredText(L.personName).optional(),
-  initials: z.string().trim().min(1).max(L.initials).optional(),
+  initials: requiredText(L.initials).optional(),
   roleTitle: optionalText(L.roleTitle),
   office: optionalText(L.office),
-  defaultRateCents: Cents.optional(),
+  defaultRateCents: StoredCents.optional(),
   isAdmin: z.boolean().optional(),
   active: z.boolean().optional(),
 });
@@ -129,7 +129,7 @@ export type UpdateUserRequest = z.input<typeof UpdateUserRequest>;
 /** External associate (no sign-in), for create and edit. */
 export const SaveExternalRequest = z.strictObject({
   fullName: requiredText(L.personName),
-  initials: z.string().trim().min(1).max(L.initials).optional(),
+  initials: requiredText(L.initials).optional(),
   roleTitle: optionalText(L.roleTitle),
   office: optionalText(L.office),
   email: Email.nullish(),

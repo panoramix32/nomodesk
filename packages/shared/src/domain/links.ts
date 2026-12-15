@@ -1,6 +1,7 @@
 // Dropbox references and event links (SPEC §4.6, §5.2, §8).
 import { z } from "zod";
 import type { LinkKind } from "../common.js";
+import { freeTextCheck } from "./text.js";
 
 export const DROPBOX_HOME = "https://www.dropbox.com/home/";
 export const LINK_URL_MAX = 2048;
@@ -61,14 +62,18 @@ export function inferLinkKind(url: string): LinkKind {
   return "other";
 }
 
+/** One-line text rule of SPEC §5.2 first, so a control character is named as such and not only as a bad URL. */
+const singleLine = freeTextCheck({ multiline: false });
+
 export const LinkUrl = z
   .string()
+  .superRefine(singleLine)
   .max(LINK_URL_MAX)
   .refine(isAllowedLinkUrl, { message: "link.invalid-url" });
 
 const EventLinkObject = z.strictObject({
   url: LinkUrl,
-  label: z.string().trim().max(LINK_LABEL_MAX).nullish(),
+  label: z.string().superRefine(singleLine).trim().max(LINK_LABEL_MAX).nullish(),
 });
 
 /**

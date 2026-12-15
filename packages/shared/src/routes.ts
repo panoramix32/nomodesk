@@ -53,6 +53,7 @@ import {
   ClientIdParams,
   EmptyResponse,
   EventIdParams,
+  BusinessDateResponse,
   HealthResponse,
   InvoiceIdParams,
   MatterIdParams,
@@ -134,6 +135,8 @@ export const routes = {
   // System
   health: route({ method: "GET", path: "/health", auth: "public", response: HealthResponse, ...ok }),
   config: route({ method: "GET", path: "/config", auth: "public", response: PublicConfigResponse, ...ok }),
+  /** The Athens date of the business clock; not recorded in the audit log (SPEC §5.4, §7, ADR-27). */
+  businessDate: route({ method: "GET", path: "/business-date", auth: "user", response: BusinessDateResponse, ...ok }),
 
   // Me
   me: route({ method: "GET", path: "/me", auth: "user", response: MeResponse, ...ok }),

@@ -1,7 +1,20 @@
 // Finance: statement, recorded invoices and payments (SPEC §3.1, §5). Invoices are issued in the accounting program
 // and only recorded here.
 import { z } from "zod";
-import { Cents, FIELD_LIMITS, Id, Instant, IsoDate, InvoiceStatus, optionalText } from "./common.js";
+import {
+  AMOUNT_TOO_LARGE,
+  Cents,
+  FIELD_LIMITS,
+  Id,
+  Instant,
+  IsoDate,
+  InvoiceStatus,
+  MAX_STORED_CENTS,
+  optionalText,
+  requiredText,
+  storedCents,
+} from "./common.js";
+import { grossCents } from "./domain/money.js";
 
 const L = FIELD_LIMITS;
 /** A calendar month `YYYY-MM`. */
@@ -47,20 +60,37 @@ export const InvoiceListResponse = z.object({
 });
 export type InvoiceListResponse = z.infer<typeof InvoiceListResponse>;
 
-export const RecordInvoiceRequest = z.strictObject({
-  clientId: Id,
-  externalNumber: z.string().trim().min(1).max(L.invoiceNumber),
-  issuedOn: IsoDate,
-  netCents: z.number().int().min(1),
-  vatRateBp: z.number().int().min(0).max(10_000).default(2400),
-  note: optionalText(L.invoiceNote),
-});
+/**
+ * Recording an invoice. The net amount is bounded on the pair (net, VAT rate): the gross that the API stores,
+ * `grossCents(netCents, vatRateBp)`, must fit the integer column, so a net that would overflow it answers 400 on
+ * `netCents` with `amount.too-large` instead of a 500 at insert. At the default 24 % the largest net is
+ * 1 731 841 651 cents; at the highest allowed rate (100 %) it is 1 073 741 823.
+ */
+export const RecordInvoiceRequest = z
+  .strictObject({
+    clientId: Id,
+    externalNumber: requiredText(L.invoiceNumber),
+    issuedOn: IsoDate,
+    netCents: storedCents(1),
+    vatRateBp: z.number().int().min(0).max(10_000).default(2400),
+    /** The invoice note is one of the three multi-line free texts (SPEC §5.2). */
+    note: optionalText(L.invoiceNote, { multiline: true }),
+  })
+  .superRefine((value, ctx) => {
+    const { netCents, vatRateBp } = value;
+    // Only a pair that passed its own field checks is judged here, so one fault is never reported twice.
+    if (!Number.isInteger(netCents) || netCents < 1 || netCents > MAX_STORED_CENTS) return;
+    if (!Number.isInteger(vatRateBp) || vatRateBp < 0 || vatRateBp > 10_000) return;
+    if (grossCents(netCents, vatRateBp) > MAX_STORED_CENTS) {
+      ctx.addIssue({ code: "custom", path: ["netCents"], message: AMOUNT_TOO_LARGE, params: { code: AMOUNT_TOO_LARGE } });
+    }
+  });
 export type RecordInvoiceRequest = z.input<typeof RecordInvoiceRequest>;
 
 /** A payment larger than the open balance answers 400 `payment.exceeds-balance`. */
 export const RecordPaymentRequest = z.strictObject({
   receivedOn: IsoDate,
-  amountCents: z.number().int().min(1),
+  amountCents: storedCents(1),
 });
 export type RecordPaymentRequest = z.infer<typeof RecordPaymentRequest>;
 

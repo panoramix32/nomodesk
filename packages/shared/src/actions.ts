@@ -53,7 +53,8 @@ export const ChainSchema = z.object({
 export type Chain = z.infer<typeof ChainSchema>;
 
 const stepTitle = requiredText(L.stepTitle);
-const stepHowNote = optionalText(L.stepHowNote);
+/** The step "Πώς" note is one of the three multi-line free texts (SPEC §5.2). */
+const stepHowNote = optionalText(L.stepHowNote, { multiline: true });
 
 /** A standalone step on a matter (also the composer's optional next step). */
 export const CreateActionRequest = z.strictObject({

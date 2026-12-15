@@ -13,6 +13,8 @@ import {
   IsoTime,
   LinkKind,
   PersonKind,
+  StoredCents,
+  requiredText,
 } from "./common.js";
 import { EventLinkInput } from "./domain/links.js";
 import { minutesBetween } from "./domain/money.js";
@@ -75,7 +77,8 @@ export const TimelineResponse = z.object({
 });
 export type TimelineResponse = z.infer<typeof TimelineResponse>;
 
-const note = z.string().trim().min(1).max(L.eventNote);
+/** The event note is one of the three multi-line free texts (SPEC §5.2). */
+const note = requiredText(L.eventNote, { multiline: true });
 const links = z.array(EventLinkInput).max(L.linksPerEvent);
 
 interface TimeRange {
@@ -144,7 +147,7 @@ export const UpdateEventRequest = z
     kind: EventKind.optional(),
     note: note.optional(),
     billable: z.boolean().optional(),
-    rateCents: Cents.optional(),
+    rateCents: StoredCents.optional(),
     links: links.optional(),
   })
   .superRefine((value, ctx) => checkTimeRange(value, ctx, true));

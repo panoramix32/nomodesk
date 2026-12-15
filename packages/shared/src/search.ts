@@ -1,10 +1,10 @@
 // Lookup palette (SPEC §4.7, §5).
 import { z } from "zod";
-import { FIELD_LIMITS, Id, IsoDate, MatterStatus, StepSummary } from "./common.js";
+import { FIELD_LIMITS, Id, IsoDate, MatterStatus, StepSummary, freeText } from "./common.js";
 
 /** `q` empty = the "recent" mode (recent clients, matters with steps due). Matched with `normalizeGreek`. */
 export const LookupQuery = z.strictObject({
-  q: z.string().max(FIELD_LIMITS.lookupQuery).default(""),
+  q: freeText().max(FIELD_LIMITS.lookupQuery).default(""),
 });
 export type LookupQuery = z.input<typeof LookupQuery>;
 
@@ -15,6 +15,11 @@ export const LookupClient = z.object({
   city: z.string().nullable(),
   activeMatterCount: z.number().int().min(0),
   archivedMatterCount: z.number().int().min(0),
+  /**
+   * The earliest dated open step among the client's active matters, by due date and then matter code; null without one
+   * (SPEC §4.7, §5.4). Required, like every response field added since wave 2.
+   */
+  nextStep: StepSummary.nullable(),
 });
 export type LookupClient = z.infer<typeof LookupClient>;
 
