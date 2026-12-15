@@ -13,6 +13,7 @@ import {
   IsoTime,
   LinkKind,
   PersonKind,
+  StoredCents,
   requiredText,
 } from "./common.js";
 import { EventLinkInput } from "./domain/links.js";
@@ -146,7 +147,7 @@ export const UpdateEventRequest = z
     kind: EventKind.optional(),
     note: note.optional(),
     billable: z.boolean().optional(),
-    rateCents: Cents.optional(),
+    rateCents: StoredCents.optional(),
     links: links.optional(),
   })
   .superRefine((value, ctx) => checkTimeRange(value, ctx, true));

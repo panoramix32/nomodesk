@@ -28,6 +28,7 @@ import {
   TodayQuery,
   UpdateEventRequest,
   UpdateMatterRequest,
+  UpdateUserRequest,
 } from "./index.js";
 
 const ID = "00000000-0000-4000-8000-000000000001";
@@ -249,6 +250,14 @@ describe("free text in request schemas", () => {
     expect(issuesAt(OpenMatterRequest, { ...validMatter, anchorDates }).map((issue) => issue.message)).toContain("control-character");
   });
 
+  it("applies the one-line rule to the initials of a user and of an external associate", () => {
+    const user = { fullName: "Νέος Χρήστης", email: "nea@office.example.test" };
+    expect(issuesAt(InviteUserRequest, { ...user, initials: "Ν\u0000" })).toEqual([{ path: "initials", message: "control-character" }]);
+    expect(issuesAt(UpdateUserRequest, { initials: "Ν\tΧ" })).toEqual([{ path: "initials", message: "control-character" }]);
+    expect(issuesAt(SaveExternalRequest, { fullName: "Μαρίνα Κώστα", initials: "Μ\ud800" })).toEqual([{ path: "initials", message: "encoding" }]);
+    expect(SaveExternalRequest.parse({ fullName: "Μαρίνα Κώστα", initials: " ΜΚ " }).initials).toBe("ΜΚ");
+  });
+
   it("leaves texts with a format of their own to that format: the delete confirmation and the timeline cursor", () => {
     expect(issuesAt(DeleteClientRequest, { confirmName: "α\u0000" })).toEqual([]);
     expect(issuesAt(TimelineQuery, { cursor: "abc" })).toEqual([]);
@@ -277,12 +286,29 @@ describe("invoice amounts fit the integer money columns", () => {
     expect(errorsOf(RecordInvoiceRequest, { ...invoice, netCents: 1_073_741_823, vatRateBp: 10_000 })).toEqual([]);
     expect(errorsOf(RecordInvoiceRequest, { ...invoice, netCents: 1_073_741_824, vatRateBp: 10_000 })).toEqual(["netCents:amount.too-large"]);
     expect(errorsOf(RecordInvoiceRequest, { ...invoice, netCents: MAX_STORED_CENTS, vatRateBp: 0 })).toEqual([]);
-    expect(errorsOf(RecordInvoiceRequest, { ...invoice, netCents: MAX_STORED_CENTS + 1, vatRateBp: 0 }).map((e) => e.split(":")[0])).toEqual(["netCents"]);
+    expect(errorsOf(RecordInvoiceRequest, { ...invoice, netCents: MAX_STORED_CENTS + 1, vatRateBp: 0 })).toEqual(["netCents:amount.too-large"]);
   });
 
-  it("refuses a payment larger than the integer column", () => {
+  it("refuses a payment larger than the integer column with the same code", () => {
     expect(errorsOf(RecordPaymentRequest, { receivedOn: "2026-12-14", amountCents: MAX_STORED_CENTS })).toEqual([]);
-    expect(errorsOf(RecordPaymentRequest, { receivedOn: "2026-12-14", amountCents: MAX_STORED_CENTS + 1 }).map((e) => e.split(":")[0])).toEqual(["amountCents"]);
+    expect(errorsOf(RecordPaymentRequest, { receivedOn: "2026-12-14", amountCents: MAX_STORED_CENTS + 1 })).toEqual(["amountCents:amount.too-large"]);
+  });
+
+  it("bounds every stored rate of a request at the integer column with amount.too-large, and keeps the zod code below the minimum", () => {
+    const user = { fullName: "Νέος Χρήστης", email: "nea@office.example.test" };
+    const cases: Array<[z.ZodType, Record<string, unknown>, string]> = [
+      [InviteUserRequest, user, "defaultRateCents"],
+      [UpdateUserRequest, {}, "defaultRateCents"],
+      [UpdateEventRequest, {}, "rateCents"],
+      [UpdateMatterRequest, {}, "rateCents"],
+    ];
+    for (const [schema, base, field] of cases) {
+      expect(errorsOf(schema, { ...base, [field]: MAX_STORED_CENTS }), field).toEqual([]);
+      expect(errorsOf(schema, { ...base, [field]: MAX_STORED_CENTS + 1 }), field).toEqual([`${field}:amount.too-large`]);
+      expect(errorsOf(schema, { ...base, [field]: -1 }).map((e) => e.split(":")[0]), field).toEqual([field]);
+      expect(errorsOf(schema, { ...base, [field]: -1 }), field).not.toContain(`${field}:amount.too-large`);
+    }
+    expect(errorsOf(RecordInvoiceRequest, { ...invoice, netCents: 0 })).not.toContain("netCents:amount.too-large");
   });
 });
 

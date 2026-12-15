@@ -103,8 +103,29 @@ export const IsoDate = z.string().refine(isIsoDate, { message: "date.invalid" })
 export const IsoTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "time.invalid" });
 /** Instant, ISO 8601 with offset (the API writes UTC `…Z`). */
 export const Instant = z.iso.datetime({ offset: true });
-/** Non-negative integer amount in cents (or cents per hour for rates). */
+/** Non-negative integer amount in cents (or cents per hour for rates). Response fields; requests use {@link storedCents}. */
 export const Cents = z.number().int().min(0);
+
+/** The largest amount a money column holds: amounts and rates are PostgreSQL `integer` columns. */
+export const MAX_STORED_CENTS = 2_147_483_647;
+/** The field code of an amount or rate that would not fit its integer column (also a gross amount that would not). */
+export const AMOUNT_TOO_LARGE = "amount.too-large";
+
+/**
+ * A money amount or rate of a request, stored in an integer column: an integer from `min`, and above
+ * {@link MAX_STORED_CENTS} one issue `amount.too-large` (message and `params.code`) at the field's path, so the API
+ * answers 400 and never a 500 at insert.
+ */
+export const storedCents = (min = 0) =>
+  z
+    .number()
+    .int()
+    .min(min)
+    .superRefine((value, ctx) => {
+      if (value > MAX_STORED_CENTS) ctx.addIssue({ code: "custom", message: AMOUNT_TOO_LARGE, params: { code: AMOUNT_TOO_LARGE } });
+    });
+/** A non-negative stored amount or rate of a request (rates, default rates). */
+export const StoredCents = storedCents(0);
 /** Email address, at most 254 characters. */
 export const Email = z.email({ message: "email.invalid" }).max(FIELD_LIMITS.email);
 

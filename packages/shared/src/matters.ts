@@ -11,6 +11,7 @@ import {
   MatterStatus,
   PersonRef,
   StepSummary,
+  StoredCents,
   optionalText,
   requiredText,
 } from "./common.js";
@@ -211,7 +212,7 @@ export const UpdateMatterRequest = z.strictObject({
   peopleIds: z.array(Id).max(50).optional(),
   counterparty: optionalText(L.counterparty),
   dropboxRef: optionalText(L.dropboxRef),
-  rateCents: Cents.nullable().optional(),
+  rateCents: StoredCents.nullable().optional(),
 });
 export type UpdateMatterRequest = z.input<typeof UpdateMatterRequest>;
 
