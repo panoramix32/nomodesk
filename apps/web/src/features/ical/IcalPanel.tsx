@@ -11,8 +11,9 @@ import { AnchorButton, Button, Dialog, Notice, QueryBoundary } from "@/component
 import { describeProblem } from "@/lib/problems";
 import { personIdOf, usePersonBinding } from "./owner";
 import {
-  CALENDAR_FEED_KEY,
   createFeed,
+  forgetFeedStatus,
+  forgetOtherStatuses,
   refreshFeedStatus,
   revokeFeed,
   storeFeedStatus,
@@ -20,7 +21,11 @@ import {
 } from "./queries";
 import {
   INITIAL_PANEL_STATE,
+  failureFor,
+  needsNewLink,
+  outcomeOf,
   panelReducer,
+  readCreated,
   revealedFor,
   toWebcal,
   type FeedAction,
@@ -66,19 +71,22 @@ export function IcalPanel() {
 
   const personId = usePersonBinding(() => {
     forget();
-    // The status belongs to the person before as well: read it again for the person now.
-    void queryClient.resetQueries({ queryKey: CALENDAR_FEED_KEY, exact: true });
+    // The status of the person before goes as well (the query itself is keyed by person, so it never renders for another).
+    forgetOtherStatuses(queryClient, personIdOf(queryClient));
   });
 
-  const status = useFeedStatus(open);
+  const status = useFeedStatus(personId, open);
   const shown = revealedFor(state, personId);
+  const failure = failureFor(state, personId);
 
   useEffect(
     () => () => {
       generation.current += 1;
       clearTimeout(announceTimer.current);
+      // Nothing read while the panel was on screen is kept for a later one (the next person may be someone else).
+      forgetFeedStatus(queryClient);
     },
-    [],
+    [queryClient],
   );
 
   // Focus follows the work: to the URL after a create, to "create" after a revoke, to the status after hiding.
@@ -106,8 +114,11 @@ export function IcalPanel() {
     inFlight.current = true;
     const ticket = generation.current;
     const owner = personIdOf(queryClient);
-    const replacing = action === "regenerate" || status.data?.active === true;
+    const known = status.data;
+    const before = known?.active ? (known.createdAt ?? null) : null;
+    const replacing = action === "regenerate" || known?.active === true;
     const sameOwner = () => personIdOf(queryClient) === owner;
+    // Still the same view: not closed, not left, no other person since the write started.
     const current = () => generation.current === ticket && sameOwner();
     dispatch({ type: "start", action });
     clearTimeout(announceTimer.current);
@@ -115,32 +126,50 @@ export function IcalPanel() {
     try {
       if (action === "revoke") {
         await revokeFeed();
-        if (sameOwner()) storeFeedStatus(queryClient, { active: false, createdAt: null, lastUsedAt: null });
+        if (!sameOwner()) {
+          dispatch({ type: "settled" });
+          return;
+        }
+        storeFeedStatus(queryClient, owner, { active: false, createdAt: null, lastUsedAt: null });
+        dispatch({ type: "revoked" });
         if (current()) {
-          dispatch({ type: "revoked" });
           pendingFocus.current = "create";
           announce(t("announce.revoked"));
         }
       } else {
-        const created = await createFeed();
-        if (sameOwner()) storeFeedStatus(queryClient, { active: true, createdAt: created.createdAt, lastUsedAt: null });
+        const created = readCreated(await createFeed());
+        if (!sameOwner()) {
+          dispatch({ type: "settled" });
+          return;
+        }
+        storeFeedStatus(queryClient, owner, { active: true, createdAt: created.createdAt, lastUsedAt: null });
         if (current()) {
           const feed: RevealedFeed = { owner, url: created.url, createdAt: created.createdAt, replaced: replacing };
           dispatch({ type: "created", feed });
           pendingFocus.current = "revealed";
           announce(t("announce.created"));
+        } else {
+          // The panel let go of this answer (closed meanwhile): the link exists, its URL is never shown.
+          dispatch({ type: "failed", failure: { owner, action, outcome: "dropped", error: null, before } });
         }
       }
     } catch (error) {
-      if (sameOwner()) refreshFeedStatus(queryClient);
-      if (current()) dispatch({ type: "failed", action, error });
+      if (!sameOwner()) {
+        dispatch({ type: "settled" });
+        return;
+      }
+      refreshFeedStatus(queryClient, owner);
+      dispatch({ type: "failed", failure: { owner, action, outcome: outcomeOf(error), error, before } });
     } finally {
       inFlight.current = false;
     }
   }
 
   function toggle() {
-    if (open) forget();
+    if (open) {
+      forget();
+      forgetFeedStatus(queryClient);
+    }
     setOpen(!open);
   }
 
@@ -192,11 +221,13 @@ export function IcalPanel() {
               <p>{t("warning")}</p>
               <p>{t("icloud")}</p>
             </Notice>
-            {state.failure ? (
+            {failure ? (
               <FailureAlert
-                failure={state.failure}
+                failure={failure}
+                newLink={needsNewLink(failure, status.data)}
                 busy={busy}
                 onRetry={(action) => void run(action)}
+                onNewLink={() => ask("regenerate")}
                 onDismiss={() => dispatch({ type: "dismiss" })}
               />
             ) : null}
@@ -354,28 +385,43 @@ function RevealedBox({ feed, headingRef, urlRef, onCopy, onHide }: RevealedBoxPr
 
 interface FailureAlertProps {
   failure: FeedFailure;
+  /** An active link exists that the person never saw: offer a new link instead of a retry. */
+  newLink: boolean;
   busy: boolean;
   onRetry: (action: FeedAction) => void;
+  onNewLink: () => void;
   onDismiss: () => void;
 }
 
-function FailureAlert({ failure, busy, onRetry, onDismiss }: FailureAlertProps) {
+/** What went wrong, said by outcome: a refusal changed nothing, an unknown outcome may have changed the feed. */
+function FailureAlert({ failure, newLink, busy, onRetry, onNewLink, onDismiss }: FailureAlertProps) {
   const t = useTranslations("ical");
   const errors = useTranslations("errors");
   // Problem codes are data, not literals, so this translator is looked up by a runtime key.
   const codes = useTranslations("errors.codes") as unknown as ((key: string) => string) & { has(key: string): boolean };
   const view = describeProblem(failure.error);
   const reason = view.codeKey && codes.has(view.codeKey) ? codes(view.codeKey) : errors("generic");
+  const message =
+    failure.outcome === "dropped"
+      ? t("failed.dropped")
+      : failure.outcome === "refused"
+        ? `${t(`failed.refused.${failure.action}`)} ${reason}`
+        : `${t(`failed.unknown.${failure.action}`)} ${reason}`;
   return (
     <div role="alert" className="ical-fail">
-      <p>
-        {t(`failed.${failure.action}`)} {reason}
-      </p>
+      <p>{message}</p>
+      {newLink && failure.outcome !== "dropped" ? <p>{t("failed.unseen")}</p> : null}
       {view.requestId ? <p className="small">{errors("requestId", { id: view.requestId })}</p> : null}
       <div className="ical-actions">
-        <Button size="sm" variant="primary" aria-disabled={busy || undefined} onClick={() => onRetry(failure.action)}>
-          {t("failed.retry")}
-        </Button>
+        {newLink ? (
+          <Button size="sm" variant="primary" aria-disabled={busy || undefined} onClick={onNewLink}>
+            {t("failed.newLink")}
+          </Button>
+        ) : (
+          <Button size="sm" variant="primary" aria-disabled={busy || undefined} onClick={() => onRetry(failure.action)}>
+            {t("failed.retry")}
+          </Button>
+        )}
         <Button size="sm" variant="link" onClick={onDismiss}>
           {t("failed.dismiss")}
         </Button>

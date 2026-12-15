@@ -4,7 +4,7 @@
 // after having been known, the panel drops it. This does not depend on a reload or on the shell unmounting the page.
 import type { MeResponse } from "@nomodesk/shared";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { ME_QUERY_KEY } from "@/lib/me";
 
 /** The person in the cache now, or undefined when none is known. Reads the cache only, never fetches. */
@@ -40,7 +40,8 @@ export function usePersonBinding(onChange: () => void): string | undefined {
     onChangeRef.current = onChange;
   });
   const known = useRef<string | undefined>(undefined);
-  useEffect(() => {
+  // Before paint: what the panel held for the person before is dropped before the screen shows the person now.
+  useLayoutEffect(() => {
     if (ownerChanged(known.current, personId)) onChangeRef.current();
     known.current = personId;
   }, [personId]);
