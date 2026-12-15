@@ -14,11 +14,15 @@ import { EntryFields } from "@/features/composer/EntryFields";
 import { buildUpdateRequest, checkEntry, type EntryDraft, type EntryErrors } from "@/features/composer/form";
 import { useUpdateEvent } from "@/features/composer/mutations";
 import { isSubmitChord } from "@/lib/keyboard";
+import { useMe } from "@/lib/me";
+import { isApiError } from "@nomodesk/api-client";
 import { describeProblem } from "@/lib/problems";
 
 export interface EntryEditFormProps {
   event: TimelineEvent;
   onDone: () => void;
+  /** The entry no longer exists (the save found nothing): the caller says so, the form is closed. */
+  onGone?: () => void;
 }
 
 function draftOf(event: TimelineEvent): EntryDraft {
@@ -42,9 +46,10 @@ const sameDraft = (a: EntryDraft, b: EntryDraft): boolean =>
   a.kind === b.kind &&
   a.billable === b.billable;
 
-export function EntryEditForm({ event, onDone }: EntryEditFormProps) {
+export function EntryEditForm({ event, onDone, onGone }: EntryEditFormProps) {
   const queryClient = useQueryClient();
   const drafts = draftsOf(queryClient);
+  const owner = useMe().data?.person.id;
   const draftKey = editDraftKey(event.id);
   const t = useTranslations("composer");
   const problemTexts = useTranslations("errors.codes") as unknown as ((key: string) => string) & {
@@ -55,7 +60,7 @@ export function EntryEditForm({ event, onDone }: EntryEditFormProps) {
   const announce = useAnnounce();
   const update = useUpdateEvent(event.matterId, event.id);
   const [initial] = useState(() => draftOf(event));
-  const [stored] = useState(() => drafts.get<EditSnapshot>(draftKey));
+  const [stored] = useState(() => drafts.get<EditSnapshot>(draftKey, owner));
   const [draft, setDraft] = useState<EntryDraft>(stored?.draft ?? initial);
   const [restored, setRestored] = useState(stored !== undefined);
   const [errors, setErrors] = useState<EntryErrors>({});
@@ -74,8 +79,8 @@ export function EntryEditForm({ event, onDone }: EntryEditFormProps) {
   }, []);
   useEffect(() => {
     if (finished.current) return;
-    drafts.set(draftKey, { draft } satisfies EditSnapshot, dirty);
-  }, [drafts, draftKey, draft, dirty]);
+    drafts.set(draftKey, { draft } satisfies EditSnapshot, dirty, owner, { matterId: event.matterId });
+  }, [drafts, draftKey, draft, dirty, owner, event.matterId]);
 
   function settle() {
     finished.current = true;
@@ -107,7 +112,12 @@ export function EntryEditForm({ event, onDone }: EntryEditFormProps) {
     } catch (error) {
       inFlight.current = false;
       setSaving(false);
-      setSaveError(error);
+      if (isApiError(error) && error.status === 404) {
+        // The entry is gone: the changes have nowhere to go. They are dropped, with a line that says so.
+        settle();
+        onGone?.();
+        onDone();
+      } else setSaveError(error);
     }
   }
 

@@ -5,10 +5,12 @@
 // survives the composer closing and a screen change inside the app; the file itself is kept in memory for the retry.
 import { NETWORK_ERROR_CODE, isApiError } from "@nomodesk/api-client";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { api } from "@/lib/api";
+import { useMe } from "@/lib/me";
 import { problemKey } from "@/lib/problems";
 import { invalidateAfterEventWrite } from "./invalidate";
+import { OwnerWatch, personIdOf, watchPerson } from "./owner";
 import { holdUnloadGuard } from "./unloadGuard";
 
 export type UploadState = "waiting" | "uploading" | "failed";
@@ -17,6 +19,8 @@ export interface UploadItem {
   id: string;
   eventId: string;
   matterId: string;
+  /** The person who chose the file. Another person never sees it, and it is never sent under another person's session. */
+  owner: string;
   file: File;
   state: UploadState;
   /** Problem code of the last failure (null for a failure with no code); only meaningful when `state` is "failed". */
@@ -35,6 +39,7 @@ export class UploadStore {
   private byEvent = new Map<string, readonly UploadItem[]>();
   private listeners = new Set<() => void>();
   private counter = 0;
+  readonly watch = new OwnerWatch(() => this.clearAll());
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -61,10 +66,10 @@ export class UploadStore {
     );
   }
 
-  add(eventId: string, matterId: string, files: readonly File[]): UploadItem[] {
+  add(eventId: string, matterId: string, files: readonly File[], owner: string): UploadItem[] {
     const added = files.map((file): UploadItem => {
       this.counter += 1;
-      return { id: `upload-${this.counter}`, eventId, matterId, file, state: "waiting", code: null };
+      return { id: `upload-${this.counter}`, eventId, matterId, owner, file, state: "waiting", code: null };
     });
     this.put(eventId, [...this.get(eventId), ...added]);
     return added;
@@ -86,6 +91,11 @@ export class UploadStore {
     );
   }
 
+  /** The person changed: no file of the queue is kept, whatever its state. */
+  clearAll(): void {
+    for (const eventId of [...this.byEvent.keys()]) this.put(eventId, NONE);
+  }
+
   /** The entry itself is gone (deleted): nothing of it is kept. */
   clear(eventId: string): void {
     this.put(eventId, NONE);
@@ -99,6 +109,7 @@ export function uploadsOf(queryClient: QueryClient): UploadStore {
   if (!store) {
     store = new UploadStore();
     stores.set(queryClient, store);
+    watchPerson(queryClient, store.watch.bind);
   }
   return store;
 }
@@ -115,6 +126,11 @@ async function run(queryClient: QueryClient, items: readonly UploadItem[]): Prom
   for (const queued of items) {
     const item = store.find(queued.eventId, queued.id);
     if (!item || item.state === "uploading") continue;
+    // The file of a person who is no longer the signed-in one is dropped, not sent.
+    if (item.owner !== personIdOf(queryClient)) {
+      store.clear(item.eventId);
+      continue;
+    }
     if (stopped) {
       store.setState(item.eventId, item.id, "failed", stopped);
       continue;
@@ -140,8 +156,9 @@ export function startUploads(
   matterId: string,
   files: readonly File[],
 ): Promise<void> {
-  if (files.length === 0) return Promise.resolve();
-  const added = uploadsOf(queryClient).add(eventId, matterId, files);
+  const owner = personIdOf(queryClient);
+  if (files.length === 0 || owner === undefined) return Promise.resolve();
+  const added = uploadsOf(queryClient).add(eventId, matterId, files, owner);
   return run(queryClient, added);
 }
 
@@ -153,12 +170,16 @@ export function retryUpload(queryClient: QueryClient, eventId: string, id: strin
 }
 
 export function useEntryUploads(eventId: string): readonly UploadItem[] {
-  const store = uploadsOf(useQueryClient());
-  return useSyncExternalStore(
+  const queryClient = useQueryClient();
+  const store = uploadsOf(queryClient);
+  const person = useMe().data?.person.id;
+  const items = useSyncExternalStore(
     store.subscribe,
     () => store.get(eventId),
     () => NONE,
   );
+  // Only the files of the signed-in person are shown.
+  return useMemo(() => items.filter((item) => item.owner === person), [items, person]);
 }
 
 /** Key under `composer.uploads.reasons` for a failure code. */

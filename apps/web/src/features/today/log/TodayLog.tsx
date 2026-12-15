@@ -14,6 +14,7 @@ import { Composer, type MatterHint } from "@/features/composer/Composer";
 import { draftsOf, todayDraftKey } from "@/features/composer/drafts";
 import { PenIcon } from "@/features/composer/icons";
 import { MatterPicker } from "@/features/composer/MatterPicker";
+import { useMe } from "@/lib/me";
 import { useFreshEntry } from "../fresh";
 
 export type LogState =
@@ -49,8 +50,9 @@ export function useTodayLog(): TodayLogApi {
 export function useTodayLogState(openOnMount: boolean): TodayLogApi {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const person = useMe().data?.person.id;
   const [state, setState] = useState<LogState>(() => {
-    const kept = draftsOf(queryClient).findToday();
+    const kept = draftsOf(queryClient).findToday(person);
     if (kept) {
       const { matterId, hint, actionId } = kept.meta;
       return { step: "writing", matterId, hint, ...(actionId ? { actionId } : {}) };

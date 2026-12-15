@@ -2,8 +2,11 @@
 import { formatDate } from "@nomodesk/shared";
 import { useTranslations } from "next-intl";
 import { useParams } from "next/navigation";
-import { Fragment, useCallback, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Button, EmptyState, ErrorState, Skeleton } from "@/components/ui";
+import { draftsOf, editDraftKey } from "@/features/composer/drafts";
+import { useMe } from "@/lib/me";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import { flattenTimeline, useBusinessDate, useMatterPage, type TimelinePages } from "../queries";
 import { groupByYear } from "./grouping";
@@ -23,6 +26,7 @@ export interface MatterTimelineProps {
  */
 export function MatterTimeline({ query, openedOn }: MatterTimelineProps) {
   const t = useTranslations("timeline");
+  const composer = useTranslations("composer");
   const common = useTranslations("common");
   const params = useParams<{ matterId?: string; id?: string }>();
   const matterId = params.matterId ?? params.id ?? "";
@@ -35,6 +39,22 @@ export function MatterTimeline({ query, openedOn }: MatterTimelineProps) {
     setTimeout(() => document.querySelector<HTMLElement>(".cbar")?.focus(), 0);
   }, []);
   const events = useMemo(() => flattenTimeline(query.data), [query.data]);
+  // Changes to an entry that is no longer in the timeline are dropped (with a line), so they do not ask on every reload.
+  const queryClient = useQueryClient();
+  const person = useMe().data?.person.id;
+  const [goneNote, setGoneNote] = useState(false);
+  const loadedAll = query.isSuccess && !query.isFetching && !query.hasNextPage;
+  useEffect(() => {
+    if (!loadedAll || matterId === "") return;
+    const present = new Set(events.map((event) => event.id));
+    const drafts = draftsOf(queryClient);
+    const gone = drafts.editedEventIds(matterId, person).filter((id) => !present.has(id));
+    if (gone.length === 0) return;
+    for (const id of gone) drafts.clear(editDraftKey(id));
+    // After this pass, not inside it: the line is a consequence of the drop, not part of reading the timeline.
+    queueMicrotask(() => setGoneNote(true));
+  }, [loadedAll, events, matterId, person, queryClient]);
+  const onEditGone = useCallback(() => setGoneNote(true), []);
   const groups = useMemo(() => groupByYear(events), [events]);
 
   let body;
@@ -57,7 +77,7 @@ export function MatterTimeline({ query, openedOn }: MatterTimelineProps) {
                   className={event.id === freshId ? "mt-fresh" : undefined}
                   data-fresh={event.id === freshId ? "true" : undefined}
                 >
-                  <TimelineEntry event={event} onDeleted={onDeleted} />
+                  <TimelineEntry event={event} onDeleted={onDeleted} onEditGone={onEditGone} />
                 </li>
               ))}
             </ol>
@@ -102,6 +122,14 @@ export function MatterTimeline({ query, openedOn }: MatterTimelineProps) {
           onSaved={(event) => setFreshId(event.id)}
         />
       )}
+      {goneNote ? (
+        <div role="status" className="cf-draftnote">
+          <span>{composer("edit.gone")}</span>
+          <Button variant="link" size="sm" onClick={() => setGoneNote(false)}>
+            {composer("draft.dismiss")}
+          </Button>
+        </div>
+      ) : null}
       {body}
     </section>
   );

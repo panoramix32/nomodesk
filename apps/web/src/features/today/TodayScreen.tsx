@@ -83,10 +83,13 @@ function TodayContent({
   failure: { error: unknown; onRetry: () => void; retrying: boolean } | null;
 }) {
   const t = useTranslations("today");
+  const composer = useTranslations("composer");
   const me = useMe();
   const myPersonId = me.data?.person.id;
   // The answer decides what the page says: while another scope is loading the previous rows stay, with their own scope.
   const answered = data.scope;
+  // The read of the chosen scope failed: the rows of the other scope are not shown under this scope's toggle.
+  const hideRows = failure !== null && answered !== scope;
 
   return (
     <div className="td">
@@ -107,7 +110,12 @@ function TodayContent({
           {t("log.jump", { minutes: formatMinutes(data.logged.myMinutes) })}
         </a>
       </div>
-      {failure ? <ErrorState error={failure.error} onRetry={failure.onRetry} retrying={failure.retrying} /> : null}
+      {failure ? (
+        <>
+          <ErrorState error={failure.error} onRetry={failure.onRetry} retrying={failure.retrying} />
+          <p className="small muted">{composer("todayStale")}</p>
+        </>
+      ) : null}
       <LogBar date={data.date} />
       <div className="td-grid">
         <section aria-label={t("stepsRegion")}>
@@ -132,33 +140,37 @@ function TodayContent({
               ]}
             />
           </div>
-          <Section
-            title={t("sections.overdue")}
-            late
-            actions={data.overdue}
-            empty={t(answered === "me" ? "empty.overdueMe" : "empty.overdueOffice")}
-            mode={mode}
-            myPersonId={myPersonId}
-            today={data.date}
-          />
-          <Section
-            title={t("sections.today")}
-            actions={data.today}
-            empty={t("empty.today")}
-            mode={mode}
-            myPersonId={myPersonId}
-            today={data.date}
-          />
-          <Section
-            title={t("sections.upcoming")}
-            actions={data.upcoming}
-            empty={t("empty.upcoming")}
-            mode="list"
-            myPersonId={myPersonId}
-            today={data.date}
-          />
+          {hideRows ? null : (
+            <>
+              <Section
+                title={t("sections.overdue")}
+                late
+                actions={data.overdue}
+                empty={t(answered === "me" ? "empty.overdueMe" : "empty.overdueOffice")}
+                mode={mode}
+                myPersonId={myPersonId}
+                today={data.date}
+              />
+              <Section
+                title={t("sections.today")}
+                actions={data.today}
+                empty={t("empty.today")}
+                mode={mode}
+                myPersonId={myPersonId}
+                today={data.date}
+              />
+              <Section
+                title={t("sections.upcoming")}
+                actions={data.upcoming}
+                empty={t("empty.upcoming")}
+                mode="list"
+                myPersonId={myPersonId}
+                today={data.date}
+              />
+            </>
+          )}
         </section>
-        <LoggedPanel logged={data.logged} scope={answered} freshEventId={freshEventId} />
+        {hideRows ? null : <LoggedPanel logged={data.logged} scope={answered} freshEventId={freshEventId} />}
       </div>
     </div>
   );

@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const upload = vi.fn<(eventId: string, file: File) => Promise<unknown>>();
 vi.mock("@/lib/api", () => ({ api: { uploadAttachment: (eventId: string, file: File) => upload(eventId, file) } }));
 
+import { ME_QUERY_KEY } from "@/lib/me";
+import { resetUnloadGuard, unloadGuardActive } from "./unloadGuard";
 import { reasonKey, retryUpload, startUploads, uploadsOf } from "./uploads";
 
 const file = (name: string) => new File(["x"], name, { type: "application/pdf" });
@@ -14,6 +16,8 @@ let client: QueryClient;
 beforeEach(() => {
   upload.mockReset();
   client = new QueryClient();
+  client.setQueryData(ME_QUERY_KEY, { person: { id: "p1" } });
+  resetUnloadGuard();
 });
 
 describe("uploads", () => {
@@ -115,5 +119,25 @@ describe("reasonKey", () => {
   it("turns a problem code into its catalogue key", () => {
     expect(reasonKey("upload.too-large")).toBe("upload_too_large");
     expect(reasonKey(null)).toBe("generic");
+  });
+
+  it("drops the queue and lets go of the unload guard when the signed-in person changes", async () => {
+    upload.mockImplementation(() => new Promise(() => {}));
+    void startUploads(client, "e1", "m1", [file("a.pdf"), file("b.pdf")]);
+    expect(unloadGuardActive()).toBe(true);
+    expect(uploadsOf(client).get("e1")).toHaveLength(2);
+    client.setQueryData(ME_QUERY_KEY, { person: { id: "p2" } });
+    expect(uploadsOf(client).get("e1")).toHaveLength(0);
+    expect(unloadGuardActive()).toBe(false);
+  });
+
+  it("sends nothing when no person is signed in, and stamps each file with who chose it", async () => {
+    upload.mockResolvedValue({});
+    const alone = new QueryClient();
+    await startUploads(alone, "e1", "m1", [file("a.pdf")]);
+    expect(upload).not.toHaveBeenCalled();
+    upload.mockImplementation(() => new Promise(() => {}));
+    void startUploads(client, "e2", "m1", [file("b.pdf")]);
+    expect(uploadsOf(client).get("e2")[0]?.owner).toBe("p1");
   });
 });

@@ -9,6 +9,7 @@ import {
   FIELD_LIMITS,
   addDays,
   formatDate,
+  formatTime,
   type MatterPageResponse,
   type Person,
   type TimelineEvent,
@@ -17,6 +18,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -34,7 +36,14 @@ import { useMe } from "@/lib/me";
 import { usePeopleList } from "@/lib/people";
 import { describeProblem } from "@/lib/problems";
 import { isSubmitChord } from "@/lib/keyboard";
-import { draftsOf, matterDraftKey, todayDraftKey, type ComposerSnapshot, type MatterHint } from "./drafts";
+import {
+  draftsOf,
+  matterDraftKey,
+  todayDraftKey,
+  type ComposerSnapshot,
+  type MatterHint,
+  type SaveAttempt,
+} from "./drafts";
 import { EntryFields } from "./EntryFields";
 import {
   FILE_ACCEPT,
@@ -53,7 +62,7 @@ import {
 } from "./form";
 import { ClipIcon, LinkFieldIcon } from "./icons";
 import { useCreateEvent } from "./mutations";
-import { isUnknownOutcome, lookForSavedEntry, type Outcome, type SentEntry, snapshotBeforeSave } from "./outcome";
+import { isUnknownOutcome, lookForSavedEntry, snapshotBeforeSave, type Outcome, type SentEntry } from "./outcome";
 import { startUploads } from "./uploads";
 import { useDueLabel } from "./useDueLabel";
 import "./composer.css";
@@ -131,7 +140,8 @@ export function Composer({
   const drafts = draftsOf(queryClient);
   const draftKey = context === "matter" ? matterDraftKey(matterId) : todayDraftKey(matterId, completeActionId);
   // A draft left behind by an earlier mount of this composer (the screen was left, or redrawn, without closing it).
-  const [stored] = useState(() => drafts.get<ComposerSnapshot>(draftKey));
+  const owner = me.data?.person.id;
+  const [stored] = useState(() => drafts.get<ComposerSnapshot>(draftKey, owner));
 
   const [draft, setDraft] = useState<EntryDraft>(
     () =>
@@ -155,7 +165,9 @@ export function Composer({
   const [complete, setComplete] = useState(stored?.complete ?? Boolean(completeActionId));
   const [files, setFiles] = useState<File[]>(() => stored?.files ?? []);
   const [restored, setRestored] = useState(stored !== undefined);
-  const [outcome, setOutcome] = useState<OutcomeState | null>(null);
+  // A save that was sent and has no certain answer; kept with the draft, so a return to the form shows it again.
+  const [attempt, setAttempt] = useState<SaveAttempt | null>(stored?.attempt ?? null);
+  const [outcome, setOutcome] = useState<OutcomeState | null>(stored?.attempt ? { phase: "checking" } : null);
   const [fileNotes, setFileNotes] = useState<string[]>([]);
   const [errors, setErrors] = useState<EntryErrors>({});
   const [errorRound, setErrorRound] = useState(0);
@@ -172,7 +184,8 @@ export function Composer({
   /** The entry was saved or discarded: nothing of this form is kept any more. */
   const finished = useRef(false);
   /** The outcome of a save is unknown and the user has not answered yet: nothing is sent. */
-  const unknown = useRef(false);
+  const unknown = useRef(Boolean(stored?.attempt));
+  const startupCheck = useRef(stored?.attempt ?? null);
   const idBase = useId();
 
   useEffect(() => {
@@ -226,6 +239,7 @@ export function Composer({
   const archived = page?.matter.status === "archived";
   // While a save is on its way, its outcome is open or the matter is archived, the fields cannot be changed.
   const locked = saving || outcome !== null || archived;
+  const foundEvent = outcome?.phase === "done" && outcome.result.status === "found" ? outcome.result.event : null;
 
   // Every change is kept in the draft store until the entry is saved or discarded.
   useEffect(() => {
@@ -238,13 +252,45 @@ export function Composer({
       files,
       dateTouched: dateTouched.current,
       nextDateTouched: nextDateTouched.current,
+      attempt,
     };
-    const meta =
+    const today =
       context === "today" && matter
         ? { matterId, hint: matter, ...(completeActionId ? { actionId: completeActionId } : {}) }
         : undefined;
-    drafts.set(draftKey, snapshot, dirty, meta);
-  }, [drafts, draftKey, draft, next, authorId, complete, files, dirty, context, matter, matterId, completeActionId]);
+    drafts.set(draftKey, snapshot, dirty || attempt !== null, owner, today ? { today } : {});
+  }, [
+    drafts,
+    draftKey,
+    draft,
+    next,
+    authorId,
+    complete,
+    files,
+    dirty,
+    attempt,
+    owner,
+    context,
+    matter,
+    matterId,
+    completeActionId,
+  ]);
+
+  /** Looks for the entry of a save with an unknown outcome and shows what was found. */
+  const runCheck = useCallback(
+    async (made: SaveAttempt) => {
+      const result = await lookForSavedEntry(queryClient, matterId, made.sent, made.known);
+      if (unknown.current) setOutcome({ phase: "done", result });
+    },
+    [queryClient, matterId],
+  );
+
+  // Back to a form whose last save had no certain answer: the check runs again at once.
+  useEffect(() => {
+    const made = startupCheck.current;
+    startupCheck.current = null;
+    if (made) void runCheck(made);
+  }, [runCheck]);
 
   /** The user threw the draft away, or it was saved: the store forgets it. */
   function settle() {
@@ -313,12 +359,15 @@ export function Composer({
       nextStep: step.value ? { ...step.value, ownerPersonId: step.value.ownerPersonId || myId } : null,
       completeActionId: complete ? completeActionId : undefined,
     });
-    // What the timeline held before the save, to tell this entry from an older one with the same text.
-    const { known, startedAt } = snapshotBeforeSave(queryClient, matterId);
-    const sent: SentEntry = { authorPersonId: authorId || myId, occurredOn: request.occurredOn, note: request.note };
     inFlight.current = true;
     setSaving(true);
     setSaveError(null);
+    // What the timeline held before the save, to tell this entry from an older one with the same text.
+    const known = await snapshotBeforeSave(queryClient, matterId);
+    const sent: SentEntry = { authorPersonId: authorId || myId, occurredOn: request.occurredOn, note: request.note };
+    const made: SaveAttempt = { sent, known };
+    // From here until the answer is known, leaving and coming back shows an unknown outcome, never a plain draft.
+    setAttempt(made);
     try {
       const answer = await create.mutateAsync(request);
       // Saved: from here on the entry exists, and the guard stays shut (the caller closes the form).
@@ -333,21 +382,26 @@ export function Composer({
       setSaving(false);
       if (isUnknownOutcome(error)) {
         // No answer, or a server error: the entry may exist. Never send it again blindly.
-        void checkOutcome(sent, known, startedAt);
-      } else setSaveError(error);
+        unknown.current = true;
+        setOutcome({ phase: "checking" });
+        void runCheck(made);
+      } else {
+        setAttempt(null);
+        setSaveError(error);
+      }
     }
   }
 
-  async function checkOutcome(sent: SentEntry, known: ReadonlySet<string> | null, startedAt: number) {
-    unknown.current = true;
+  /** "Check again": the entry may have been committed late. */
+  function recheck() {
+    if (outcome?.phase !== "done" || !attempt) return;
     setOutcome({ phase: "checking" });
-    const result = await lookForSavedEntry(queryClient, matterId, sent, known, startedAt);
-    if (unknown.current) setOutcome({ phase: "done", result });
+    void runCheck(attempt);
   }
 
   /** "It is there already": the draft goes; a found entry gets the chosen files. */
   function entryExists() {
-    const found = outcome?.phase === "done" && outcome.result.status === "found" ? outcome.result.event : null;
+    const found = foundEvent;
     unknown.current = false;
     settle();
     if (found) {
@@ -364,6 +418,7 @@ export function Composer({
     if (outcome?.phase !== "done") return;
     unknown.current = false;
     setOutcome(null);
+    setAttempt(null);
     void submit();
   }
 
@@ -652,14 +707,27 @@ export function Composer({
           <div>
             <strong>{t("outcome.title")}</strong> <span>{t("outcome.body")}</span>
             <p className="small">
-              {outcome.phase === "checking"
-                ? t("outcome.checking")
-                : t(
-                    `outcome.${outcome.result.status === "found" ? "found" : outcome.result.status === "none" ? "none" : "unreadable"}`,
-                  )}
+              {outcome.phase === "checking" ? t("outcome.checking") : t(`outcome.${outcome.result.status}`)}
             </p>
-            {files.length > 0 && !(outcome.phase === "done" && outcome.result.status === "found") ? (
-              <p className="small">{t("outcome.filesNotSent")}</p>
+            {foundEvent ? (
+              <p className="small">
+                {t("outcome.foundEntry", {
+                  date: formatDate(foundEvent.occurredOn),
+                  time:
+                    foundEvent.startTime && foundEvent.endTime
+                      ? t("outcome.foundTime", {
+                          from: formatTime(foundEvent.startTime),
+                          to: formatTime(foundEvent.endTime),
+                        })
+                      : "",
+                  author: foundEvent.authorName,
+                  note: foundEvent.note,
+                  matter: context === "today" && code ? t("outcome.foundMatter", { code }) : "",
+                })}
+              </p>
+            ) : null}
+            {files.length > 0 ? (
+              <p className="small">{foundEvent ? t("outcome.foundFiles") : t("outcome.filesNotSent")}</p>
             ) : null}
             {context === "today" ? (
               <Link className="small" href={`/matters/${matterId}`}>
@@ -675,9 +743,15 @@ export function Composer({
             >
               {t("outcome.exists")}
             </Button>
+            {outcome.phase === "done" &&
+            (outcome.result.status === "none" || outcome.result.status === "unreadable") ? (
+              <Button size="sm" variant="primary" onClick={recheck}>
+                {t("outcome.recheck")}
+              </Button>
+            ) : null}
             <Button
               size="sm"
-              variant={outcome.phase === "done" && outcome.result.status !== "found" ? "primary" : "secondary"}
+              variant="secondary"
               aria-disabled={outcome.phase !== "done" || undefined}
               onClick={entryMissing}
             >

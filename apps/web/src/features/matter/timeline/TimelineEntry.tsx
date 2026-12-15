@@ -21,20 +21,22 @@ export interface TimelineEntryProps {
   event: TimelineEvent;
   /** The entry was deleted (the timeline refreshes by itself; this is for moving focus). */
   onDeleted?: () => void;
+  /** An edit of the entry found it gone (its changes were dropped): the timeline says so. */
+  onEditGone?: () => void;
 }
 
 /**
  * One entry: date, weekday and time range on the left; kind, note, author, time, links and files on the right. Its author
  * and an administrator can correct or delete it; nobody else is offered either.
  */
-export const TimelineEntry = memo(function TimelineEntry({ event, onDeleted }: TimelineEntryProps) {
+export const TimelineEntry = memo(function TimelineEntry({ event, onDeleted, onEditGone }: TimelineEntryProps) {
   const t = useTranslations("timeline");
   const c = useTranslations("composer");
   const common = useTranslations("common");
   const me = useMe();
   const queryClient = useQueryClient();
   // An edit form left open with changes (the page was redrawn or left) opens again with them.
-  const [editing, setEditing] = useState(() => draftsOf(queryClient).has(editDraftKey(event.id)));
+  const [editing, setEditing] = useState(() => draftsOf(queryClient).has(editDraftKey(event.id), me.data?.person.id));
   const [deleting, setDeleting] = useState(false);
   const controls = useRef<HTMLDivElement>(null);
   const wasEditing = useRef(editing);
@@ -65,7 +67,11 @@ export const TimelineEntry = memo(function TimelineEntry({ event, onDeleted }: T
       </div>
       <div className="mt-entrybody">
         {editing ? (
-          <EntryEditForm event={event} onDone={() => setEditing(false)} />
+          <EntryEditForm
+            event={event}
+            onDone={() => setEditing(false)}
+            {...(onEditGone ? { onGone: onEditGone } : {})}
+          />
         ) : (
           <>
             <div className="mt-kind">{t(`kind.${event.kind}`)}</div>

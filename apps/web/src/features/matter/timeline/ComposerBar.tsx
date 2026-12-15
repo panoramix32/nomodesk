@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Composer } from "@/features/composer/Composer";
+import { useMe } from "@/lib/me";
 import { draftsOf, matterDraftKey } from "@/features/composer/drafts";
 import { PenIcon } from "@/features/composer/icons";
 
@@ -21,7 +22,8 @@ export interface ComposerBarProps {
 export function ComposerBar({ matterId, businessDate, archived = false, onSaved }: ComposerBarProps) {
   const t = useTranslations("composer.bar");
   const queryClient = useQueryClient();
-  const [open, setOpen] = useState(() => draftsOf(queryClient).has(matterDraftKey(matterId)));
+  const person = useMe().data?.person.id;
+  const [open, setOpen] = useState(() => draftsOf(queryClient).has(matterDraftKey(matterId), person));
   const bar = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
 
