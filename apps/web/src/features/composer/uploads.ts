@@ -9,6 +9,7 @@ import { useSyncExternalStore } from "react";
 import { api } from "@/lib/api";
 import { problemKey } from "@/lib/problems";
 import { invalidateAfterEventWrite } from "./invalidate";
+import { holdUnloadGuard } from "./unloadGuard";
 
 export type UploadState = "waiting" | "uploading" | "failed";
 
@@ -27,7 +28,10 @@ const NONE: readonly UploadItem[] = Object.freeze([]);
 /** Codes after which the next file of the same run would fail the same way: the rest is marked failed without a request. */
 const STOP_CODES = new Set(["rate-limited", "storage.unavailable", "storage.quota-exceeded", "matter.archived"]);
 
+let storeCounter = 0;
+
 export class UploadStore {
+  private guardId = `uploads-${(storeCounter += 1)}`;
   private byEvent = new Map<string, readonly UploadItem[]>();
   private listeners = new Set<() => void>();
   private counter = 0;
@@ -42,6 +46,11 @@ export class UploadStore {
   private put(eventId: string, list: readonly UploadItem[]): void {
     if (list.length) this.byEvent.set(eventId, list);
     else this.byEvent.delete(eventId);
+    // A file that is waiting or on its way is lost if the page is left: the page asks first.
+    holdUnloadGuard(
+      this.guardId,
+      [...this.byEvent.values()].some((items) => items.some((item) => item.state !== "failed")),
+    );
     this.listeners.forEach((listener) => listener());
   }
 

@@ -2,13 +2,16 @@
 // Writing an entry from the Today screen: the bar "what happened today?" opens the matter picker, the picker opens the composer on the
 // chosen matter; the pen button of a step row opens the composer on its matter with "mark this step done" ticked. The
 // state lives in TodayScreen (so a change of scope does not close the form); the composer keeps its own draft. Asking a
-// second form to replace one with text in it goes through a confirmation, so nothing typed is dropped silently.
+// second form to replace one with text in it goes through a confirmation, so nothing typed is dropped silently. A form
+// that holds a draft when the screen is mounted again (it was left or redrawn without closing the form) opens again.
 import type { RegisterLine, TodayAction } from "@nomodesk/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button, Dialog } from "@/components/ui";
 import { Composer, type MatterHint } from "@/features/composer/Composer";
+import { draftsOf, todayDraftKey } from "@/features/composer/drafts";
 import { PenIcon } from "@/features/composer/icons";
 import { MatterPicker } from "@/features/composer/MatterPicker";
 import { useFreshEntry } from "../fresh";
@@ -45,7 +48,15 @@ export function useTodayLog(): TodayLogApi {
 /** The state machine of the bar. `openOnMount` is true for `/today?log=1`: the picker opens and the query is dropped. */
 export function useTodayLogState(openOnMount: boolean): TodayLogApi {
   const router = useRouter();
-  const [state, setState] = useState<LogState>(openOnMount ? { step: "picking" } : { step: "closed" });
+  const queryClient = useQueryClient();
+  const [state, setState] = useState<LogState>(() => {
+    const kept = draftsOf(queryClient).findToday();
+    if (kept) {
+      const { matterId, hint, actionId } = kept.meta;
+      return { step: "writing", matterId, hint, ...(actionId ? { actionId } : {}) };
+    }
+    return openOnMount ? { step: "picking" } : { step: "closed" };
+  });
   const [pending, setPending] = useState<LogState | null>(null);
   const dirty = useRef(false);
   const opener = useRef<HTMLElement | null>(null);
@@ -120,12 +131,14 @@ export function useTodayLogState(openOnMount: boolean): TodayLogApi {
       },
       confirmPending: () => {
         dirty.current = false;
+        // The form that is replaced was thrown away by the user's answer: its draft goes with it.
+        if (state.step === "writing") draftsOf(queryClient).clear(todayDraftKey(state.matterId, state.actionId));
         if (pending) setState(pending);
         setPending(null);
       },
       keepWriting: () => setPending(null),
     }),
-    [state, pending, request],
+    [state, pending, request, queryClient],
   );
 }
 

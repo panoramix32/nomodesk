@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useId, useRef } from "react";
 import { Button } from "@/components/ui";
+import { MAX_FILES, MAX_FILE_MB } from "./form";
 import { reasonKey, retryUpload, uploadsOf, useEntryUploads } from "./uploads";
 
 /**
@@ -12,7 +13,10 @@ import { reasonKey, retryUpload, uploadsOf, useEntryUploads } from "./uploads";
 export function EntryUploads({ eventId }: { eventId: string }) {
   const t = useTranslations("composer.uploads");
   // Problem codes are data, not literals, so this translator is looked up by a runtime key.
-  const reasons = useTranslations("composer.uploads.reasons") as unknown as ((key: string) => string) & {
+  const reasons = useTranslations("composer.uploads.reasons") as unknown as ((
+    key: string,
+    values?: { size: number; count: number },
+  ) => string) & {
     has(key: string): boolean;
   };
   const queryClient = useQueryClient();
@@ -32,7 +36,8 @@ export function EntryUploads({ eventId }: { eventId: string }) {
           );
         }
         const key = reasonKey(item.code);
-        const reason = reasons.has(key) ? reasons(key) : reasons("generic");
+        const values = { size: MAX_FILE_MB, count: MAX_FILES };
+        const reason = reasons.has(key) ? reasons(key, values) : reasons("generic", values);
         const detailId = `${base}-${item.id}`;
         return (
           <div key={item.id} role="alert" className="cf-fail">

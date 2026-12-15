@@ -155,6 +155,21 @@
     background: var(--color-ox-soft);
     border-left: 3px solid var(--color-ox);
   }
+  /* A note about the form itself (a draft that came back), not a failure. */
+  .cf-draftnote {
+    display: flex;
+    gap: 4px 10px;
+    align-items: baseline;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    font-size: 13px;
+    background: var(--color-ochre-soft);
+    border-left: 3px solid var(--color-ochre);
+  }
+  .cf-outcome > div {
+    flex: 1;
+    min-width: 240px;
+  }
   .cf-uploads {
     display: flex;
     flex-direction: column;

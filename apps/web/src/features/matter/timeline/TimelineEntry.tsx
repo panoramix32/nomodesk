@@ -2,8 +2,10 @@
 import type { TimelineEvent } from "@nomodesk/shared";
 import { dayOfWeek, formatDateShort, formatMinutes, formatTime } from "@nomodesk/shared";
 import { useTranslations } from "next-intl";
+import { useQueryClient } from "@tanstack/react-query";
 import { memo, useEffect, useRef, useState } from "react";
 import { Button, WhoBadge } from "@/components/ui";
+import { draftsOf, editDraftKey } from "@/features/composer/drafts";
 import { EntryUploads } from "@/features/composer/EntryUploads";
 import { formatFileSize } from "@/features/composer/form";
 import { ClipIcon } from "@/features/composer/icons";
@@ -30,10 +32,12 @@ export const TimelineEntry = memo(function TimelineEntry({ event, onDeleted }: T
   const c = useTranslations("composer");
   const common = useTranslations("common");
   const me = useMe();
-  const [editing, setEditing] = useState(false);
+  const queryClient = useQueryClient();
+  // An edit form left open with changes (the page was redrawn or left) opens again with them.
+  const [editing, setEditing] = useState(() => draftsOf(queryClient).has(editDraftKey(event.id)));
   const [deleting, setDeleting] = useState(false);
   const controls = useRef<HTMLDivElement>(null);
-  const wasEditing = useRef(false);
+  const wasEditing = useRef(editing);
   const external = event.authorKind === "external";
   const range =
     event.startTime && event.endTime

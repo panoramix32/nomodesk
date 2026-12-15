@@ -79,7 +79,7 @@ describe("composer on the matter page", () => {
 
   it("can dismiss the failure message, and only then does it go", async () => {
     const { note } = await openMatterComposer();
-    failingCreate(PROBLEM_CODES.internal, 500);
+    failingCreate(PROBLEM_CODES.rateLimited, 429);
     await userEvent.type(note, NOTE);
     await userEvent.click(saveButton());
     await screen.findByText(m.save.failed);

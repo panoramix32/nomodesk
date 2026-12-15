@@ -1,12 +1,17 @@
 "use client";
 // Delete: the entry is named (date, kind, the start of its note, its files and links) before anything is sent. A
-// failed delete keeps the dialog open with the reason until it is retried or closed.
+// failed delete keeps the dialog open with the reason until it is retried or closed. When an earlier attempt got no
+// answer (or failed on the server), "not found" on the retry means the first one went through: the entry is gone.
 import { formatDate, type TimelineEvent } from "@nomodesk/shared";
 import { useTranslations } from "next-intl";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { Button, Dialog } from "@/components/ui";
 import { useAnnounce, useToast } from "@/components/shell/Toast";
+import { isApiError } from "@nomodesk/api-client";
+import { invalidateAfterEventWrite } from "@/features/composer/invalidate";
 import { useDeleteEvent } from "@/features/composer/mutations";
+import { uploadsOf } from "@/features/composer/uploads";
 import { describeProblem } from "@/lib/problems";
 
 const NOTE_EXCERPT = 140;
@@ -28,8 +33,10 @@ export function DeleteEntryDialog({ event, open, onClose, onDeleted }: DeleteEnt
   const errorsNs = useTranslations("errors");
   const toast = useToast();
   const announce = useAnnounce();
+  const queryClient = useQueryClient();
   const remove = useDeleteEvent(event.matterId, event.id);
   const inFlight = useRef(false);
+  const attempts = useRef(0);
   const [error, setError] = useState<unknown>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -38,17 +45,27 @@ export function DeleteEntryDialog({ event, open, onClose, onDeleted }: DeleteEnt
     inFlight.current = true;
     setDeleting(true);
     setError(null);
+    const retry = attempts.current > 0;
+    attempts.current += 1;
     try {
       await remove.mutateAsync();
-      toast.show(t("delete.done"));
-      announce(t("delete.done"));
-      onDeleted();
+      finish();
     } catch (failure) {
-      setError(failure);
+      if (retry && isApiError(failure) && failure.status === 404) finish();
+      else setError(failure);
     } finally {
       inFlight.current = false;
       setDeleting(false);
     }
+  }
+
+  function finish() {
+    // Its files went with it, and whatever the timeline still shows of it is read again.
+    uploadsOf(queryClient).clear(event.id);
+    void invalidateAfterEventWrite(queryClient, event.matterId);
+    toast.show(t("delete.done"));
+    announce(t("delete.done"));
+    onDeleted();
   }
 
   const close = () => {

@@ -24,7 +24,6 @@ export interface MatterTimelineProps {
 export function MatterTimeline({ query, openedOn }: MatterTimelineProps) {
   const t = useTranslations("timeline");
   const common = useTranslations("common");
-  const composer = useTranslations("composer");
   const params = useParams<{ matterId?: string; id?: string }>();
   const matterId = params.matterId ?? params.id ?? "";
   const archived = useMatterPage(matterId).data?.matter.status === "archived";
@@ -94,10 +93,14 @@ export function MatterTimeline({ query, openedOn }: MatterTimelineProps) {
   return (
     <section className="mt-spine" aria-labelledby="mt-timeline-title">
       <h2 id="mt-timeline-title">{t("title")}</h2>
-      {matterId === "" ? null : archived ? (
-        <p className="small muted mt-archived">{composer("bar.archived")}</p>
-      ) : (
-        <ComposerBar matterId={matterId} businessDate={businessDate} onSaved={(event) => setFreshId(event.id)} />
+      {matterId === "" ? null : (
+        <ComposerBar
+          key={matterId}
+          matterId={matterId}
+          businessDate={businessDate}
+          archived={archived}
+          onSaved={(event) => setFreshId(event.id)}
+        />
       )}
       {body}
     </section>

@@ -1,21 +1,27 @@
 "use client";
 // The closed bar "what happened in the matter?" and the composer it opens, on the matter page. The open state is local, so
 // typing in the form re-renders neither the timeline nor the page. Closing (saved or cancelled) hands focus back to the bar.
+// A form left open with text in it (the page was redrawn or left) opens again, with its text, when the bar is mounted again.
 import type { TimelineEvent } from "@nomodesk/shared";
 import { useTranslations } from "next-intl";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Composer } from "@/features/composer/Composer";
+import { draftsOf, matterDraftKey } from "@/features/composer/drafts";
 import { PenIcon } from "@/features/composer/icons";
 
 export interface ComposerBarProps {
   matterId: string;
   businessDate: string | undefined;
+  /** The matter is archived: a closed bar says so instead of offering a form (an open form keeps its text, see Composer). */
+  archived?: boolean;
   onSaved: (event: TimelineEvent) => void;
 }
 
-export function ComposerBar({ matterId, businessDate, onSaved }: ComposerBarProps) {
+export function ComposerBar({ matterId, businessDate, archived = false, onSaved }: ComposerBarProps) {
   const t = useTranslations("composer.bar");
-  const [open, setOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(() => draftsOf(queryClient).has(matterDraftKey(matterId)));
   const bar = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
 
@@ -44,6 +50,7 @@ export function ComposerBar({ matterId, businessDate, onSaved }: ComposerBarProp
       />
     );
   }
+  if (archived) return <p className="small muted mt-archived">{t("archived")}</p>;
   return (
     <div className="composer composer-closed">
       <button type="button" className="cbar" ref={bar} onClick={() => setOpen(true)}>

@@ -3,10 +3,15 @@
 // against a second request while one is in flight; `isPending` is only for what the button says.
 import type { ApiError } from "@nomodesk/api-client";
 import type { CreateEventRequest, EventCreatedResponse, TimelineEvent, UpdateEventRequest } from "@nomodesk/shared";
-import { useMutation, useQueryClient, type UseMutationResult } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient, type UseMutationResult } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { invalidateAfterEventWrite } from "./invalidate";
 import { uploadsOf } from "./uploads";
+
+/** The entry was changed or removed by somebody else (404, 409): the timeline is read again so the stale entry does not linger. */
+function readAgainWhenStale(queryClient: QueryClient, matterId: string, error: ApiError): void {
+  if (error.status === 404 || error.status === 409) void invalidateAfterEventWrite(queryClient, matterId);
+}
 
 export function useCreateEvent(
   matterId: string,
@@ -31,6 +36,7 @@ export function useUpdateEvent(
     onSuccess: () => {
       void invalidateAfterEventWrite(queryClient, matterId);
     },
+    onError: (error) => readAgainWhenStale(queryClient, matterId, error),
   });
 }
 
@@ -43,5 +49,6 @@ export function useDeleteEvent(matterId: string, eventId: string): UseMutationRe
       uploadsOf(queryClient).clear(eventId);
       void invalidateAfterEventWrite(queryClient, matterId);
     },
+    onError: (error) => readAgainWhenStale(queryClient, matterId, error),
   });
 }

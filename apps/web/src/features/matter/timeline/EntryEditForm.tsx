@@ -1,12 +1,15 @@
 "use client";
 // An entry being corrected, in place: the same fields as the composer (note, date, times, kind, billable), saved with
 // PATCH. The author and the files are not changed here. A failed save keeps the form and the text and says so until it
-// is retried or dismissed; leaving with unsaved changes asks first.
+// is retried or dismissed; leaving with unsaved changes asks first. The changes are kept in the draft store until the entry
+// is saved or the user drops them, so leaving the screen does not lose them.
 import { formatDate, type TimelineEvent } from "@nomodesk/shared";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button, Dialog } from "@/components/ui";
 import { useAnnounce, useToast } from "@/components/shell/Toast";
+import { draftsOf, editDraftKey, type EditSnapshot } from "@/features/composer/drafts";
 import { EntryFields } from "@/features/composer/EntryFields";
 import { buildUpdateRequest, checkEntry, type EntryDraft, type EntryErrors } from "@/features/composer/form";
 import { useUpdateEvent } from "@/features/composer/mutations";
@@ -40,6 +43,9 @@ const sameDraft = (a: EntryDraft, b: EntryDraft): boolean =>
   a.billable === b.billable;
 
 export function EntryEditForm({ event, onDone }: EntryEditFormProps) {
+  const queryClient = useQueryClient();
+  const drafts = draftsOf(queryClient);
+  const draftKey = editDraftKey(event.id);
   const t = useTranslations("composer");
   const problemTexts = useTranslations("errors.codes") as unknown as ((key: string) => string) & {
     has(key: string): boolean;
@@ -49,7 +55,9 @@ export function EntryEditForm({ event, onDone }: EntryEditFormProps) {
   const announce = useAnnounce();
   const update = useUpdateEvent(event.matterId, event.id);
   const [initial] = useState(() => draftOf(event));
-  const [draft, setDraft] = useState<EntryDraft>(initial);
+  const [stored] = useState(() => drafts.get<EditSnapshot>(draftKey));
+  const [draft, setDraft] = useState<EntryDraft>(stored?.draft ?? initial);
+  const [restored, setRestored] = useState(stored !== undefined);
   const [errors, setErrors] = useState<EntryErrors>({});
   const [errorRound, setErrorRound] = useState(0);
   const [saving, setSaving] = useState(false);
@@ -58,10 +66,21 @@ export function EntryEditForm({ event, onDone }: EntryEditFormProps) {
   const formRef = useRef<HTMLFormElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
   const inFlight = useRef(false);
+  const finished = useRef(false);
+  const dirty = !sameDraft(draft, initial);
 
   useEffect(() => {
     noteRef.current?.focus();
   }, []);
+  useEffect(() => {
+    if (finished.current) return;
+    drafts.set(draftKey, { draft } satisfies EditSnapshot, dirty);
+  }, [drafts, draftKey, draft, dirty]);
+
+  function settle() {
+    finished.current = true;
+    drafts.clear(draftKey);
+  }
   useEffect(() => {
     if (errorRound === 0) return;
     formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
@@ -81,6 +100,7 @@ export function EntryEditForm({ event, onDone }: EntryEditFormProps) {
     setSaveError(null);
     try {
       await update.mutateAsync(buildUpdateRequest(entry.value));
+      settle();
       toast.show(t("edit.saved"));
       announce(t("edit.saved"));
       onDone();
@@ -93,8 +113,10 @@ export function EntryEditForm({ event, onDone }: EntryEditFormProps) {
 
   function requestCancel() {
     if (inFlight.current) return;
-    if (sameDraft(draft, initial)) onDone();
-    else setDiscardOpen(true);
+    if (!dirty) {
+      settle();
+      onDone();
+    } else setDiscardOpen(true);
   }
 
   function onKeyDown(keyEvent: KeyboardEvent<HTMLFormElement>) {
@@ -124,7 +146,16 @@ export function EntryEditForm({ event, onDone }: EntryEditFormProps) {
       }}
       onKeyDown={onKeyDown}
     >
+      {restored ? (
+        <div role="status" className="cf-draftnote">
+          <span>{t("draft.restored")}</span>
+          <Button variant="link" size="sm" onClick={() => setRestored(false)}>
+            {t("draft.dismiss")}
+          </Button>
+        </div>
+      ) : null}
       <EntryFields
+        frozen={saving}
         draft={draft}
         errors={errors}
         noteRef={noteRef}
@@ -172,6 +203,7 @@ export function EntryEditForm({ event, onDone }: EntryEditFormProps) {
               variant="primary"
               onClick={() => {
                 setDiscardOpen(false);
+                settle();
                 onDone();
               }}
             >

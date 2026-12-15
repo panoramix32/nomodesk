@@ -4,7 +4,7 @@ import { formatDateLong, formatMinutes } from "@nomodesk/shared";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
-import { QueryBoundary, SectionHead, ToggleGroup } from "@/components/ui";
+import { ErrorState, SectionHead, Skeleton, ToggleGroup } from "@/components/ui";
 import { useMe } from "@/lib/me";
 import { FreshEntryContext } from "./fresh";
 import { groupSteps, type GroupMode } from "./grouping";
@@ -71,6 +71,7 @@ function TodayContent({
   mode,
   onMode,
   freshEventId,
+  failure,
 }: {
   data: TodayResponse;
   scope: TodayScope;
@@ -78,6 +79,8 @@ function TodayContent({
   mode: GroupMode;
   onMode: (mode: GroupMode) => void;
   freshEventId: string | null;
+  /** The last read failed while an earlier answer is on screen: the answer stays, the failure is said above it. */
+  failure: { error: unknown; onRetry: () => void; retrying: boolean } | null;
 }) {
   const t = useTranslations("today");
   const me = useMe();
@@ -104,6 +107,7 @@ function TodayContent({
           {t("log.jump", { minutes: formatMinutes(data.logged.myMinutes) })}
         </a>
       </div>
+      {failure ? <ErrorState error={failure.error} onRetry={failure.onRetry} retrying={failure.retrying} /> : null}
       <LogBar date={data.date} />
       <div className="td-grid">
         <section aria-label={t("stepsRegion")}>
@@ -169,6 +173,11 @@ export function TodayScreen({ openLog = false }: { openLog?: boolean }) {
   const [mode, setMode] = useState<GroupMode>("owner");
   const [freshEventId, setFreshEventId] = useState<string | null>(null);
   const query = useToday(scope);
+  // The last answer stays on screen when a later read fails: the composer (and what is typed in it) lives inside it and
+  // must not be torn down by a failed refetch. Only a screen that never had an answer shows the error state alone.
+  const [lastData, setLastData] = useState<TodayResponse | undefined>(query.data);
+  if (query.data && query.data !== lastData) setLastData(query.data);
+  const shown = query.data ?? lastData;
   const fresh = useMemo(() => ({ freshEventId, markFresh: setFreshEventId }), [freshEventId]);
   // The writing state sits here, not in the content: switching scope keeps an open form (and what is typed in it).
   const log = useTodayLogState(openLog);
@@ -177,18 +186,25 @@ export function TodayScreen({ openLog = false }: { openLog?: boolean }) {
     <FreshEntryContext.Provider value={fresh}>
       <TodayLogProvider value={log}>
         <div aria-busy={query.isPlaceholderData}>
-          <QueryBoundary query={query}>
-            {(data) => (
-              <TodayContent
-                data={data}
-                scope={scope}
-                onScope={setScope}
-                mode={mode}
-                onMode={setMode}
-                freshEventId={freshEventId}
-              />
-            )}
-          </QueryBoundary>
+          {shown ? (
+            <TodayContent
+              data={shown}
+              scope={scope}
+              onScope={setScope}
+              mode={mode}
+              onMode={setMode}
+              freshEventId={freshEventId}
+              failure={
+                query.isError
+                  ? { error: query.error, onRetry: () => void query.refetch(), retrying: query.isFetching }
+                  : null
+              }
+            />
+          ) : query.isError ? (
+            <ErrorState error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
+          ) : (
+            <Skeleton />
+          )}
         </div>
       </TodayLogProvider>
     </FreshEntryContext.Provider>
