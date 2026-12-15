@@ -23,7 +23,6 @@ import { eventsRepo, resolveRateCents } from "./repo.js";
 import {
   buildPatch,
   canModifyEvent,
-  EVENT_PROBLEMS,
   invalidField,
   minutesOf,
   toNewLinks,
@@ -66,7 +65,7 @@ export interface DeleteHooks {
 /** An active person of the practice, or a 400 naming `path`. */
 async function activePerson(tx: Tx, practiceId: string, personId: string, path: string): Promise<PersonRow> {
   const person = await peopleRepo.getById(tx, practiceId, personId);
-  if (!person || !person.active) throw invalidField(path, "person.unknown");
+  if (!person || !person.active) throw invalidField(path, PROBLEM_CODES.personUnknown);
   return person;
 }
 
@@ -113,11 +112,11 @@ export async function createEvent(tx: Tx, auth: AuthContext, matterId: string, i
   if (input.completeActionId) {
     const step = await actionsRepo.getById(tx, auth.practiceId, input.completeActionId);
     if (!step) throw problem(404, PROBLEM_CODES.notFound);
-    if (step.matterId !== matter.id) throw problem(409, EVENT_PROBLEMS.stepOtherMatter);
-    if (step.status !== "open") throw problem(409, EVENT_PROBLEMS.stepDone);
+    if (step.matterId !== matter.id) throw problem(409, PROBLEM_CODES.eventStepOtherMatter);
+    if (step.status !== "open") throw problem(409, PROBLEM_CODES.actionDone);
     const result = await actionsRepo.completeStep(tx, auth.practiceId, step.id, auth.personId);
     // Lost the race for this step to a concurrent completion: the conditional UPDATE changed nothing.
-    if (!result || !result.changed) throw problem(409, EVENT_PROBLEMS.stepDone);
+    if (!result || !result.changed) throw problem(409, PROBLEM_CODES.actionDone);
     completedStep = result.step;
   }
 
@@ -171,7 +170,7 @@ export async function updateEvent(tx: Tx, auth: AuthContext, eventId: string, in
       if (Object.keys(patch).length > 0) await eventsRepo.update(tx, auth.practiceId, eventId, patch);
       if (links !== undefined) await eventsRepo.replaceLinks(tx, auth.practiceId, eventId, links);
     } catch (error) {
-      if (isQuickConflict(error)) throw problem(409, EVENT_PROBLEMS.quickConflict);
+      if (isQuickConflict(error)) throw problem(409, PROBLEM_CODES.eventQuickConflict);
       throw error;
     }
   }

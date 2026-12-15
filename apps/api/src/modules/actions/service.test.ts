@@ -9,7 +9,6 @@ import {
   isMinutesLimitViolation,
   mapQuickTimeError,
   planChainReplace,
-  STEP_PROBLEMS,
   textOrNull,
   type ChainStepState,
   type ChainStepWish,
@@ -145,9 +144,9 @@ describe("planChainReplace", () => {
         return error as AppError;
       }
     };
-    expect(refusal([wish("elsewhere")])).toMatchObject({ status: 400, code: PROBLEM_CODES.validation, extra: { errors: [{ path: "steps.0.id", code: STEP_PROBLEMS.stepUnknown }] } });
-    expect(refusal([wish("a"), wish("d1")])).toMatchObject({ status: 409, code: STEP_PROBLEMS.stepDone });
-    expect(refusal([wish("a"), wish("a")])).toMatchObject({ status: 400, extra: { errors: [{ path: "steps.1.id", code: STEP_PROBLEMS.stepDuplicate }] } });
+    expect(refusal([wish("elsewhere")])).toMatchObject({ status: 400, code: PROBLEM_CODES.validation, extra: { errors: [{ path: "steps.0.id", code: PROBLEM_CODES.chainStepUnknown }] } });
+    expect(refusal([wish("a"), wish("d1")])).toMatchObject({ status: 409, code: PROBLEM_CODES.chainStepDone });
+    expect(refusal([wish("a"), wish("a")])).toMatchObject({ status: 400, extra: { errors: [{ path: "steps.1.id", code: PROBLEM_CODES.chainStepDuplicate }] } });
   });
 
   it("checks the owner of a kept step only when it changes", () => {

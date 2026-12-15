@@ -547,6 +547,72 @@ describe("requests that arrive at the same moment", () => {
   });
 });
 
+describe("the stored order of the links (event_links.position)", () => {
+  const stored = (id: string) => q<{ url: string; position: number }>(`select url, position from event_links where event_id = $1 order by position, id`, [id]);
+  const timelineUrls = async (a: FastifyInstance, id: string) => {
+    const res = await a.inject({ method: "GET", url: `/matters/${world.matter}/events`, headers: as("mt") });
+    return (res.json().events as Array<{ id: string; links: Array<{ url: string }> }>).find((e) => e.id === id)?.links.map((l) => l.url);
+  };
+
+  it("writes the positions 0, 1, 2 in the order sent at creation and again for the same links in another order, with one audit row", async () => {
+    const a = await start();
+    const [l1, l2, l3] = links(3, "o") as [{ url: string }, { url: string }, { url: string }];
+    const id = (await post(a, "np", world.matter, { links: [l1, l2, l3] })).json().event.id as string;
+    expect(await stored(id)).toEqual([l1, l2, l3].map((l, position) => ({ url: l.url, position })));
+    audit.entries = [];
+    const res = await patch(a, "np", id, { links: [l3, l1, l2] });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().links.map((l: { url: string }) => l.url)).toEqual([l3.url, l1.url, l2.url]);
+    expect(await stored(id)).toEqual([l3, l1, l2].map((l, position) => ({ url: l.url, position })));
+    expect(audit.entries.map((e) => [e.action, e.meta?.fields])).toEqual([["update", ["links"]]]);
+    expect(await timelineUrls(a, id)).toEqual([l3.url, l1.url, l2.url]);
+  });
+
+  it("accepts ten links and refuses eleven with 400, leaving the stored list as it was", async () => {
+    const a = await start();
+    const id = await eventRow(world, world.matter, world.np);
+    expect((await patch(a, "np", id, { links: links(10, "ten") })).statusCode).toBe(200);
+    const before = await stored(id);
+    expect(before.map((r) => r.position)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect((await patch(a, "np", id, { links: links(11, "eleven") })).statusCode).toBe(400);
+    expect(await stored(id)).toEqual(before);
+  });
+
+  it("leaves the links and their positions alone on a PATCH without links, and empties them on an empty list", async () => {
+    const a = await start();
+    const id = (await post(a, "np", world.matter, { links: links(2, "keep") })).json().event.id as string;
+    const before = await stored(id);
+    expect((await patch(a, "np", id, { note: "άλλη σημείωση" })).statusCode).toBe(200);
+    expect(await stored(id)).toEqual(before);
+    expect((await patch(a, "np", id, { links: [] })).statusCode).toBe(200);
+    expect(await stored(id)).toEqual([]);
+  });
+
+  it("lists rows written by the previous code version (all at position 0) in the order of their ids", async () => {
+    const a = await start();
+    const id = await eventRow(world, world.matter, world.np);
+    const ids = ["00000000-0000-4000-8000-00000000000b", "00000000-0000-4000-8000-00000000000a", "00000000-0000-4000-8000-00000000000c"];
+    for (const linkId of ids) {
+      await q(`insert into event_links (id, practice_id, event_id, url, kind) values ($1, $2, $3, $4, 'other')`, [linkId, world.practiceId, id, `https://example.test/${linkId.slice(-1)}`]);
+    }
+    expect(await timelineUrls(a, id)).toEqual(["https://example.test/a", "https://example.test/b", "https://example.test/c"]);
+  });
+
+  it("leaves one complete list with the positions 0 to n-1 when replacements of one entry race", async () => {
+    const a = await start();
+    const id = await eventRow(world, world.matter, world.np);
+    const results = await Promise.all([
+      patch(a, "np", id, { links: links(4, "p") }),
+      patch(a, "mt", id, { links: links(6, "q") }),
+      patch(a, "np", id, { links: links(5, "s") }),
+    ]);
+    expect(results.map((r) => r.statusCode)).toEqual([200, 200, 200]);
+    const rows = await stored(id);
+    expect(rows.map((r) => r.position)).toEqual(rows.map((_, i) => i));
+    expect(new Set(rows.map((r) => /\/([pqs])-/.exec(r.url)?.[1])).size).toBe(1);
+  });
+});
+
 describe("resolveRateCents", () => {
   it("takes the matter's rate, else the author's default, else 0 for an external", async () => {
     const a = await start();

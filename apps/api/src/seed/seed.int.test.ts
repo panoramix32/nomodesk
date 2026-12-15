@@ -117,6 +117,16 @@ describe("the seeded timeline", () => {
     const trainee = await rows("select distinct e.rate_cents from events e join people p on p.id = e.author_person_id where p.full_name = 'Θοδωρής Λαζαρίδης'");
     expect(trainee).toEqual([{ rate_cents: 6000 }]);
   });
+
+  it("numbers the links of every entry 0, 1, 2 … without gaps", async () => {
+    await seed();
+    const gaps = await rows(
+      `select event_id from event_links group by event_id
+        having array_agg(position order by position) <> array(select generate_series(0, count(*)::int - 1))`,
+    );
+    expect(gaps).toEqual([]);
+    expect(await rows("select 1 from event_links")).toHaveLength(16);
+  });
 });
 
 describe("the seeded practice", () => {

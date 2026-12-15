@@ -62,11 +62,14 @@ export const eventLinks = pgTable(
     url: text("url").notNull(),
     label: text("label"),
     kind: text("kind", { enum: linkKinds }).notNull().default("other"),
+    /** Order of the links of one entry, from 0 (migration 0001, ADR-26). Read `order by position, id`. */
+    position: integer("position").notNull().default(0),
   },
   (t) => [
     index("event_links_event_idx").on(t.eventId),
     check("event_links_url_check", sql`char_length(${t.url}) between 1 and 2048`),
     check("event_links_kind_check", inList(t.kind, linkKinds)),
+    check("event_links_position_check", sql`${t.position} >= 0`),
   ],
 );
 

@@ -18,7 +18,7 @@ import { mattersRepo, type MatterRow } from "../matters/repo.js";
 import { toStep } from "../matters/service.js";
 import { peopleRepo, type PersonRow } from "../people/repo.js";
 import { actionsRepo, chainsRepo, toChain, type ActionRow } from "./repo.js";
-import { buildStepPatch, fieldError, planChainReplace, STEP_PROBLEMS, textOrNull, type ChainStepState } from "./service.js";
+import { buildStepPatch, fieldError, planChainReplace, textOrNull, type ChainStepState } from "./service.js";
 
 type CreateBody = RouteRequest<typeof routes.actionCreate>["body"];
 type UpdateBody = RouteRequest<typeof routes.actionUpdate>["body"];
@@ -33,7 +33,7 @@ export async function activeMatterShared(tx: Tx, practiceId: string, matterId: s
 /** An active person of the practice (user or external associate), or a 400 naming `path`. */
 export async function activePerson(tx: Tx, practiceId: string, personId: string, path: string): Promise<PersonRow> {
   const person = await peopleRepo.getById(tx, practiceId, personId);
-  if (!person || !person.active) throw fieldError(path, STEP_PROBLEMS.personUnknown);
+  if (!person || !person.active) throw fieldError(path, PROBLEM_CODES.personUnknown);
   return person;
 }
 
