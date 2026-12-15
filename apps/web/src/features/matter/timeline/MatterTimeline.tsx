@@ -1,11 +1,13 @@
 "use client";
 import { formatDate } from "@nomodesk/shared";
 import { useTranslations } from "next-intl";
-import { Fragment, useMemo } from "react";
+import { useParams } from "next/navigation";
+import { Fragment, useCallback, useMemo, useState } from "react";
 import { Button, EmptyState, ErrorState, Skeleton } from "@/components/ui";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
-import { flattenTimeline, type TimelinePages } from "../queries";
+import { flattenTimeline, useBusinessDate, useMatterPage, type TimelinePages } from "../queries";
 import { groupByYear } from "./grouping";
+import { ComposerBar } from "./ComposerBar";
 import { TimelineEntry } from "./TimelineEntry";
 
 export interface MatterTimelineProps {
@@ -22,6 +24,17 @@ export interface MatterTimelineProps {
 export function MatterTimeline({ query, openedOn }: MatterTimelineProps) {
   const t = useTranslations("timeline");
   const common = useTranslations("common");
+  const composer = useTranslations("composer");
+  const params = useParams<{ matterId?: string; id?: string }>();
+  const matterId = params.matterId ?? params.id ?? "";
+  const archived = useMatterPage(matterId).data?.matter.status === "archived";
+  const businessDate = useBusinessDate().date;
+  // The entry written last is marked apart until the page is left.
+  const [freshId, setFreshId] = useState<string | null>(null);
+  const onDeleted = useCallback(() => {
+    // Focus waits for the dialog to hand it back first, then goes to the bar (the deleted entry is gone).
+    setTimeout(() => document.querySelector<HTMLElement>(".cbar")?.focus(), 0);
+  }, []);
   const events = useMemo(() => flattenTimeline(query.data), [query.data]);
   const groups = useMemo(() => groupByYear(events), [events]);
 
@@ -40,8 +53,12 @@ export function MatterTimeline({ query, openedOn }: MatterTimelineProps) {
             {index > 0 ? <h3 className="mt-year">{group.year}</h3> : null}
             <ol className="mt-entries">
               {group.events.map((event) => (
-                <li key={event.id}>
-                  <TimelineEntry event={event} />
+                <li
+                  key={event.id}
+                  className={event.id === freshId ? "mt-fresh" : undefined}
+                  data-fresh={event.id === freshId ? "true" : undefined}
+                >
+                  <TimelineEntry event={event} onDeleted={onDeleted} />
                 </li>
               ))}
             </ol>
@@ -77,6 +94,11 @@ export function MatterTimeline({ query, openedOn }: MatterTimelineProps) {
   return (
     <section className="mt-spine" aria-labelledby="mt-timeline-title">
       <h2 id="mt-timeline-title">{t("title")}</h2>
+      {matterId === "" ? null : archived ? (
+        <p className="small muted mt-archived">{composer("bar.archived")}</p>
+      ) : (
+        <ComposerBar matterId={matterId} businessDate={businessDate} onSaved={(event) => setFreshId(event.id)} />
+      )}
       {body}
     </section>
   );

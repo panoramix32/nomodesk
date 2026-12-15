@@ -10,6 +10,8 @@ import { FreshEntryContext } from "./fresh";
 import { groupSteps, type GroupMode } from "./grouping";
 import { LOGGED_PANEL_ID, LoggedPanel } from "./LoggedPanel";
 import { useToday, type TodayScope } from "./queries";
+import { LogBar, TodayLogProvider, useTodayLogState } from "./log/TodayLog";
+import { PenButton } from "./log/PenButton";
 import { StepRow } from "./StepRow";
 import "./today.css";
 
@@ -38,7 +40,9 @@ function Section({ title, late = false, actions, empty, mode, myPersonId, today 
             <h3 className="td-subh">{group.head.name}</h3>
           ) : group.head?.type === "matter" ? (
             <h3 className="td-subh">
-              <Link href={`/clients/${group.head.clientId}`}>{group.head.clientShortName ?? group.head.clientName}</Link>{" "}
+              <Link href={`/clients/${group.head.clientId}`}>
+                {group.head.clientShortName ?? group.head.clientName}
+              </Link>{" "}
               <Link className="num small" href={`/matters/${group.head.matterId}`}>
                 {group.head.code}
               </Link>
@@ -51,6 +55,7 @@ function Section({ title, late = false, actions, empty, mode, myPersonId, today 
               today={today}
               showOwner={mode !== "owner"}
               showMatter={mode !== "matter"}
+              extraActions={<PenButton action={action} />}
             />
           ))}
         </div>
@@ -99,6 +104,7 @@ function TodayContent({
           {t("log.jump", { minutes: formatMinutes(data.logged.myMinutes) })}
         </a>
       </div>
+      <LogBar date={data.date} />
       <div className="td-grid">
         <section aria-label={t("stepsRegion")}>
           <div className="td-bar">
@@ -154,30 +160,37 @@ function TodayContent({
   );
 }
 
-/** The Today screen: the first screen after sign-in. Steps by owner, matter or as a list, one-click time, and what was logged today. */
-export function TodayScreen() {
+/**
+ * The Today screen: the first screen after sign-in. Steps by owner, matter or as a list, one-click time, writing an entry
+ * (the bar and the pen buttons), and what was logged today. `openLog` opens the matter picker (`/today?log=1`).
+ */
+export function TodayScreen({ openLog = false }: { openLog?: boolean }) {
   const [scope, setScope] = useState<TodayScope>("office");
   const [mode, setMode] = useState<GroupMode>("owner");
   const [freshEventId, setFreshEventId] = useState<string | null>(null);
   const query = useToday(scope);
   const fresh = useMemo(() => ({ freshEventId, markFresh: setFreshEventId }), [freshEventId]);
+  // The writing state sits here, not in the content: switching scope keeps an open form (and what is typed in it).
+  const log = useTodayLogState(openLog);
 
   return (
     <FreshEntryContext.Provider value={fresh}>
-      <div aria-busy={query.isPlaceholderData}>
-        <QueryBoundary query={query}>
-          {(data) => (
-            <TodayContent
-              data={data}
-              scope={scope}
-              onScope={setScope}
-              mode={mode}
-              onMode={setMode}
-              freshEventId={freshEventId}
-            />
-          )}
-        </QueryBoundary>
-      </div>
+      <TodayLogProvider value={log}>
+        <div aria-busy={query.isPlaceholderData}>
+          <QueryBoundary query={query}>
+            {(data) => (
+              <TodayContent
+                data={data}
+                scope={scope}
+                onScope={setScope}
+                mode={mode}
+                onMode={setMode}
+                freshEventId={freshEventId}
+              />
+            )}
+          </QueryBoundary>
+        </div>
+      </TodayLogProvider>
     </FreshEntryContext.Provider>
   );
 }

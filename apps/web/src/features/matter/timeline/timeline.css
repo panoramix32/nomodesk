@@ -1,0 +1,17 @@
+/* The entry controls and the highlight of a new entry (S-WEB-8c). Class names keep the mt- prefix of the matter page. */
+@layer components {
+  .mt-entries > li.mt-fresh {
+    background: var(--color-ochre-soft);
+    margin: 0 -10px;
+    padding: 0 10px;
+  }
+  .mt-ctl {
+    display: flex;
+    gap: 4px 12px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
+  .mt-size {
+    color: var(--color-ink-3);
+  }
+}

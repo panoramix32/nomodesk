@@ -1,0 +1,559 @@
+"use client";
+// The composer: one entry written in one go, with its time, kind, files, a Dropbox link and a new next step. It is used
+// inline on the matter page and, after the matter is picked, on the Today screen. The draft lives in this component only, so typing
+// re-renders nothing around it; a failed save keeps every field; a second save while one is in flight is refused
+// (button, Enter and Ctrl/⌘+Enter all go through one guard).
+import { addDays, formatDate, type MatterPageResponse, type Person, type TimelineEvent } from "@nomodesk/shared";
+import { useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
+import { Button, Checkbox, DateInput, Dialog, Field, Select, TextInput } from "@/components/ui";
+import { useAnnounce, useToast } from "@/components/shell/Toast";
+import { useMatterPage } from "@/features/matter/queries";
+import { findCachedStepTitle } from "@/features/today/queries";
+import { useMe } from "@/lib/me";
+import { usePeopleList } from "@/lib/people";
+import { describeProblem } from "@/lib/problems";
+import { isSubmitChord } from "@/lib/keyboard";
+import { EntryFields } from "./EntryFields";
+import {
+  FILE_ACCEPT,
+  MAX_FILES,
+  MAX_FILE_MB,
+  buildCreateRequest,
+  checkEntry,
+  checkNextStep,
+  formatFileSize,
+  hasContent,
+  refuseFile,
+  type EntryDraft,
+  type EntryErrorKey,
+  type EntryErrors,
+  type NextStepDraft,
+} from "./form";
+import { ClipIcon, LinkFieldIcon } from "./icons";
+import { useCreateEvent } from "./mutations";
+import { startUploads } from "./uploads";
+import { useDueLabel } from "./useDueLabel";
+import "./composer.css";
+
+/** What the head of the composer can show before the matter page arrives (the caller already knows it). */
+export interface MatterHint {
+  code: string;
+  title: string;
+  clientName: string;
+}
+
+export interface ComposerProps {
+  matterId: string;
+  context: "matter" | "today";
+  /** The step to tick as done with this entry ("mark the step as done"). */
+  completeActionId?: string;
+  /** The Athens civil date the API sent; the entry is dated by it. Undefined while it is not known. */
+  businessDate: string | undefined;
+  matter?: MatterHint;
+  onSaved(event: TimelineEvent): void;
+  onCancel(): void;
+  /** Today screen only: go back to the matter picker. */
+  onChangeMatter?: () => void;
+  /** Tells the caller whether the form holds something worth asking about (reported when it flips, not per keystroke). */
+  onDirtyChange?: (dirty: boolean) => void;
+}
+
+const EMPTY_PEOPLE: readonly Person[] = [];
+
+function without(errors: EntryErrors, key: keyof EntryErrors): EntryErrors {
+  const copy = { ...errors };
+  delete copy[key];
+  return copy;
+}
+
+function plannedStep(page: MatterPageResponse | undefined, excludeId: string | undefined) {
+  if (!page) return undefined;
+  const open = [...page.chains.flatMap((chain) => chain.steps), ...page.standaloneSteps]
+    .filter((step) => step.status === "open" && step.dueOn !== null && step.id !== excludeId)
+    .sort((a, b) => (a.dueOn ?? "").localeCompare(b.dueOn ?? ""));
+  return open[0];
+}
+
+export function Composer({
+  matterId,
+  context,
+  completeActionId,
+  businessDate,
+  matter,
+  onSaved,
+  onCancel,
+  onChangeMatter,
+  onDirtyChange,
+}: ComposerProps) {
+  const t = useTranslations("composer");
+  const errors_ = useTranslations("composer.errors") as unknown as (key: EntryErrorKey) => string;
+  const problemTexts = useTranslations("errors.codes") as unknown as ((key: string) => string) & {
+    has(key: string): boolean;
+  };
+  const errorsNs = useTranslations("errors");
+  const common = useTranslations("common");
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const announce = useAnnounce();
+  const dueLabel = useDueLabel();
+  const me = useMe();
+  const pageQuery = useMatterPage(matterId);
+  const peopleQuery = usePeopleList();
+  const create = useCreateEvent(matterId);
+  const page = pageQuery.data;
+  const myId = me.data?.person.id ?? "";
+
+  const [draft, setDraft] = useState<EntryDraft>(() => ({
+    note: "",
+    date: businessDate ?? "",
+    dateText: businessDate ? formatDate(businessDate) : "",
+    from: "",
+    to: "",
+    kind: "note",
+    billable: true,
+    link: "",
+  }));
+  const [next, setNext] = useState<NextStepDraft>(() => {
+    const date = businessDate ? addDays(businessDate, 1) : "";
+    return { title: "", ownerPersonId: "", date, dateText: date ? formatDate(date) : "", isDeadline: false };
+  });
+  const [authorId, setAuthorId] = useState("");
+  const [complete, setComplete] = useState(Boolean(completeActionId));
+  const [files, setFiles] = useState<File[]>([]);
+  const [fileNotes, setFileNotes] = useState<string[]>([]);
+  const [errors, setErrors] = useState<EntryErrors>({});
+  const [errorRound, setErrorRound] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<unknown>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
+
+  const formRef = useRef<HTMLFormElement>(null);
+  const noteRef = useRef<HTMLTextAreaElement>(null);
+  const inFlight = useRef(false);
+  const discardIntent = useRef<"cancel" | "change">("cancel");
+  const dateTouched = useRef(false);
+  const nextDateTouched = useRef(false);
+  const idBase = useId();
+
+  useEffect(() => {
+    noteRef.current?.focus();
+  }, []);
+
+  // The business date may arrive after the form opened: it fills the dates the user has not written yet.
+  useEffect(() => {
+    if (!businessDate) return;
+    if (!dateTouched.current) {
+      setDraft((current) =>
+        current.date === businessDate
+          ? current
+          : { ...current, date: businessDate, dateText: formatDate(businessDate) },
+      );
+    }
+    if (!nextDateTouched.current) {
+      const tomorrow = addDays(businessDate, 1);
+      setNext((current) =>
+        current.date === tomorrow ? current : { ...current, date: tomorrow, dateText: formatDate(tomorrow) },
+      );
+    }
+  }, [businessDate]);
+
+  // After a refused submit the first invalid field takes focus.
+  useEffect(() => {
+    if (errorRound === 0) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [errorRound]);
+
+  const people = peopleQuery.data ?? EMPTY_PEOPLE;
+  const matterPeople = useMemo(() => new Set((page?.people ?? []).map((person) => person.id)), [page]);
+  const authors = useMemo(
+    () => people.filter((person) => person.active && (person.kind === "user" || matterPeople.has(person.id))),
+    [people, matterPeople],
+  );
+  const owners = useMemo(() => people.filter((person) => person.active && person.kind === "user"), [people]);
+  const planned = plannedStep(page, completeActionId);
+  const stepTitle = completeActionId
+    ? (findCachedStepTitle(queryClient, completeActionId) ??
+      [...(page?.chains.flatMap((chain) => chain.steps) ?? []), ...(page?.standaloneSteps ?? [])].find(
+        (step) => step.id === completeActionId,
+      )?.title)
+    : undefined;
+
+  const code = page?.matter.code ?? matter?.code;
+  const headTitle = page?.matter.title ?? matter?.title;
+  const headClient = page ? (page.client.shortName ?? page.client.name) : matter?.clientName;
+
+  const dirty = hasContent(draft, next, files.length);
+  const reportDirty = useRef(onDirtyChange);
+  useEffect(() => {
+    reportDirty.current = onDirtyChange;
+  });
+  useEffect(() => {
+    reportDirty.current?.(dirty);
+  }, [dirty]);
+  useEffect(() => () => reportDirty.current?.(false), []);
+
+  function patch(change: Partial<EntryDraft>) {
+    if ("date" in change) dateTouched.current = true;
+    setDraft((current) => ({ ...current, ...change }));
+    // A field that was marked stays marked until the user changes it.
+    setErrors((current) => (Object.keys(current).length === 0 ? current : clearEdited(current, change)));
+  }
+
+  function clearEdited(current: EntryErrors, change: Partial<EntryDraft>): EntryErrors {
+    const copy = { ...current };
+    if ("note" in change) delete copy.note;
+    if ("date" in change) delete copy.date;
+    if ("from" in change) delete copy.from;
+    if ("to" in change) delete copy.to;
+    if ("link" in change) delete copy.link;
+    return copy;
+  }
+
+  function onFiles(event: ChangeEvent<HTMLInputElement>) {
+    const input = event.target;
+    const chosen = Array.from(input.files ?? []);
+    // The same file can be chosen again later.
+    input.value = "";
+    const kept = [...files];
+    const notes: string[] = [];
+    const overflow: string[] = [];
+    for (const file of chosen) {
+      const refusal = refuseFile(file);
+      if (refusal === "type") notes.push(t("files.type", { name: file.name }));
+      else if (refusal === "tooLarge") notes.push(t("files.tooLarge", { name: file.name, size: MAX_FILE_MB }));
+      else if (kept.length >= MAX_FILES) overflow.push(file.name);
+      else kept.push(file);
+    }
+    if (overflow.length > 0) notes.push(t("files.tooMany", { count: MAX_FILES, names: overflow.join(", ") }));
+    setFiles(kept);
+    setFileNotes(notes);
+  }
+
+  async function submit() {
+    // One guard for the button, Enter and Ctrl/⌘+Enter: a second save is two billable entries.
+    if (inFlight.current) return;
+    const entry = checkEntry(draft, { withLink: true });
+    const step = checkNextStep(next);
+    if (!entry.ok || !step.ok) {
+      setErrors({ ...(entry.ok ? {} : entry.errors), ...(step.ok ? {} : step.errors) });
+      setErrorRound((round) => round + 1);
+      return;
+    }
+    setErrors({});
+    inFlight.current = true;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const answer = await create.mutateAsync(
+        buildCreateRequest(entry.value, {
+          authorPersonId: authorId && authorId !== myId ? authorId : undefined,
+          nextStep: step.value ? { ...step.value, ownerPersonId: step.value.ownerPersonId || myId } : null,
+          completeActionId: complete ? completeActionId : undefined,
+        }),
+      );
+      // Saved: from here on the entry exists, and the guard stays shut (the caller closes the form).
+      const message = code ? t("save.saved", { code }) : t("save.savedPlain");
+      toast.show(message);
+      announce(message);
+      void startUploads(queryClient, answer.event.id, matterId, files);
+      onSaved(answer.event);
+    } catch (error) {
+      inFlight.current = false;
+      setSaving(false);
+      setSaveError(error);
+    }
+  }
+
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void submit();
+  }
+
+  function requestCancel() {
+    if (inFlight.current) return;
+    if (dirty) {
+      discardIntent.current = "cancel";
+      setDiscardOpen(true);
+    } else onCancel();
+  }
+
+  function requestChangeMatter() {
+    if (inFlight.current) return;
+    if (dirty) {
+      discardIntent.current = "change";
+      setDiscardOpen(true);
+    } else onChangeMatter?.();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLFormElement>) {
+    // Keys of the discard dialog (a portal) bubble through React to here; only keys inside the form count.
+    if (!formRef.current?.contains(event.target as Node)) return;
+    if (isSubmitChord(event)) {
+      event.preventDefault();
+      void submit();
+    } else if (event.key === "Escape") {
+      requestCancel();
+    }
+  }
+
+  const failure = saveError ? describeProblem(saveError) : null;
+  const failureReason = failure?.codeKey && problemTexts.has(failure.codeKey) ? problemTexts(failure.codeKey) : null;
+  const helpId = `${idBase}-filehelp`;
+  const doneLabel = stepTitle ? t("head.markDone", { title: stepTitle }) : null;
+  const plannedLabel = planned
+    ? t("fields.planned", { title: planned.title, due: dueLabel(planned.dueOn, businessDate) })
+    : null;
+
+  return (
+    // Ctrl/Cmd+Enter and Escape are handled where the keys of the form fields bubble up.
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <form className="composer cf" ref={formRef} onSubmit={onSubmit} onKeyDown={onKeyDown} noValidate>
+      {context === "today" ? (
+        <div className="cf-ctx">
+          <span className="lbl">{t("head.matter")}</span>
+          {code ? (
+            <Link className="num" href={`/matters/${matterId}`}>
+              {code}
+            </Link>
+          ) : null}
+          {headClient ? <b>{headClient}</b> : null}
+          {headTitle ? <span className="serif">{headTitle}</span> : null}
+          {onChangeMatter ? (
+            <Button variant="link" size="sm" onClick={requestChangeMatter}>
+              {t("head.change")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {pageQuery.isError && !page ? (
+        <div role="alert" className="cf-fail">
+          <span>{t("head.failed")}</span>
+          <Button variant="link" size="sm" disabled={pageQuery.isFetching} onClick={() => void pageQuery.refetch()}>
+            {common("retry")}
+          </Button>
+        </div>
+      ) : null}
+      {completeActionId && doneLabel ? (
+        <div className="cf-ctx">
+          <Checkbox label={doneLabel} checked={complete} onChange={(event) => setComplete(event.target.checked)} />
+        </div>
+      ) : null}
+
+      <EntryFields
+        draft={draft}
+        errors={errors}
+        onChange={patch}
+        noteRef={noteRef}
+        dateUnknown={!businessDate && draft.date === ""}
+      />
+
+      <div className="cf-opts">
+        <label className="btn btn-sm cf-file">
+          <ClipIcon />
+          <span>{t("fields.file")}</span>
+          <input
+            type="file"
+            multiple
+            className="sr-only"
+            accept={FILE_ACCEPT}
+            aria-describedby={helpId}
+            onChange={onFiles}
+          />
+        </label>
+        <Field
+          className="cf-opt cf-link"
+          label={<span className="sr-only">{t("fields.link")}</span>}
+          error={errors.link ? errors_(errors.link) : undefined}
+        >
+          <span className="cf-linkrow">
+            <LinkFieldIcon />
+            <TextInput
+              type="text"
+              inputMode="url"
+              autoComplete="off"
+              placeholder={t("fields.linkPlaceholder")}
+              value={draft.link}
+              onChange={(event) => patch({ link: event.target.value })}
+            />
+          </span>
+        </Field>
+      </div>
+      <p className="small muted" id={helpId}>
+        {t("fields.fileHelp", { size: MAX_FILE_MB, count: MAX_FILES })}
+      </p>
+      {files.length > 0 ? (
+        <ul className="cf-files">
+          {files.map((file, index) => (
+            <li key={`${file.name}-${index}`}>
+              <span>
+                {file.name} <span className="muted">({formatFileSize(file.size)})</span>
+              </span>
+              <Button
+                variant="link"
+                size="sm"
+                aria-label={t("fields.removeFile", { name: file.name })}
+                onClick={() => setFiles((current) => current.filter((_, at) => at !== index))}
+              >
+                {t("fields.remove")}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {fileNotes.length > 0 ? (
+        <div role="alert" className="cf-fail">
+          <div>
+            {fileNotes.map((note) => (
+              <p key={note}>{note}</p>
+            ))}
+          </div>
+          <Button variant="link" size="sm" onClick={() => setFileNotes([])}>
+            {t("files.dismiss")}
+          </Button>
+        </div>
+      ) : null}
+
+      <fieldset className="cf-next">
+        <legend>{t("fields.next")}</legend>
+        {plannedLabel ? <p className="small muted">{plannedLabel}</p> : null}
+        <div className="cf-nextrow">
+          <Field
+            className="cf-nexttitle"
+            label={<span className="sr-only">{t("fields.nextTitle")}</span>}
+            error={errors.nextTitle ? errors_(errors.nextTitle) : undefined}
+          >
+            <TextInput
+              placeholder={planned ? t("fields.nextTitleExtraPlaceholder") : t("fields.nextTitlePlaceholder")}
+              value={next.title}
+              onChange={(event) => {
+                const title = event.target.value;
+                setNext((current) => ({ ...current, title }));
+                setErrors((current) => without(current, "nextTitle"));
+              }}
+            />
+          </Field>
+          <Field className="cf-opt" label={t("fields.nextOwner")}>
+            <Select
+              value={next.ownerPersonId || myId}
+              onChange={(event) => setNext((current) => ({ ...current, ownerPersonId: event.target.value }))}
+            >
+              {owners.length === 0 && myId ? <option value={myId}>{me.data?.person.initials}</option> : null}
+              {owners.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.initials}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field
+            className="cf-opt"
+            label={t("fields.nextDate")}
+            error={errors.nextDate && next.dateText.trim() === "" ? errors_(errors.nextDate) : undefined}
+          >
+            <DateInput
+              value={next.date}
+              onValueChange={(iso, text) => {
+                nextDateTouched.current = true;
+                setNext((current) => ({ ...current, date: iso ?? "", dateText: text }));
+                setErrors((current) => without(current, "nextDate"));
+              }}
+            />
+          </Field>
+          <Checkbox
+            className="cf-billable"
+            label={t("fields.nextDeadline")}
+            checked={next.isDeadline}
+            onChange={(event) => setNext((current) => ({ ...current, isDeadline: event.target.checked }))}
+          />
+        </div>
+      </fieldset>
+
+      {authors.length > 0 ? (
+        <div className="cf-opts">
+          <Field className="cf-opt" label={t("fields.author")}>
+            <Select value={authorId || myId} onChange={(event) => setAuthorId(event.target.value)}>
+              {authors.map((person) => (
+                <option key={person.id} value={person.id}>
+                  {person.fullName}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      ) : null}
+      {peopleQuery.isError ? (
+        <div role="alert" className="cf-fail">
+          <span>{t("fields.peopleFailed")}</span>
+          <Button variant="link" size="sm" disabled={peopleQuery.isFetching} onClick={() => void peopleQuery.refetch()}>
+            {common("retry")}
+          </Button>
+        </div>
+      ) : null}
+
+      {saveError ? (
+        <div role="alert" className="cf-fail">
+          <div>
+            <strong>{t("save.failed")}</strong>{" "}
+            <span>
+              {failureReason ? `${failureReason} ` : ""}
+              {t("save.failedKept")}
+            </span>
+            {failure?.requestId ? (
+              <div className="small">{errorsNs("requestId", { id: failure.requestId })}</div>
+            ) : null}
+          </div>
+          <Button variant="link" size="sm" onClick={() => setSaveError(null)}>
+            {t("save.dismissFailure")}
+          </Button>
+        </div>
+      ) : null}
+
+      <div className="cf-foot">
+        <span className="small muted">{t("save.hint")}</span>
+        <span className="cf-footbtns">
+          <Button size="sm" aria-disabled={saving || undefined} onClick={requestCancel}>
+            {t("save.cancel")}
+          </Button>
+          <Button type="submit" variant="primary" size="sm" aria-disabled={saving || undefined}>
+            {saving ? t("save.saving") : t("save.submit")}
+          </Button>
+        </span>
+      </div>
+
+      <Dialog
+        open={discardOpen}
+        onClose={() => setDiscardOpen(false)}
+        title={t("discard.title")}
+        footer={
+          <>
+            <Button onClick={() => setDiscardOpen(false)}>{t("discard.keep")}</Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                setDiscardOpen(false);
+                if (onChangeMatter && discardIntent.current === "change") onChangeMatter();
+                else onCancel();
+              }}
+            >
+              {t("discard.confirm")}
+            </Button>
+          </>
+        }
+      >
+        <p>{t("discard.body")}</p>
+      </Dialog>
+    </form>
+  );
+}
