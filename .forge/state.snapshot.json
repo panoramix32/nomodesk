@@ -800,7 +800,24 @@
         }
       }
     },
-    "testRepairs": {},
+    "testRepairs": {
+      "apps/web/test/fixtures/demo-api.ts": {
+        "class": "fixture",
+        "reason": "wave 3 preparation (TASKS.md): handler for GET /business-date added; demo-api-w2 lookup clients gain nextStep; no assertion, title or test count changed",
+        "openedAt": "2026-12-15T15:21:29.528Z",
+        "verifiedAt": "2026-12-15T15:21:29.738Z",
+        "blob": "46f52ace8295264842a21398dac688ad6c950894",
+        "changed": 1
+      },
+      "apps/web/test/fixtures/demo-api-w2.ts": {
+        "class": "fixture",
+        "reason": "wave 3 preparation (TASKS.md): handler for GET /business-date added; demo-api-w2 lookup clients gain nextStep; no assertion, title or test count changed",
+        "openedAt": "2026-12-15T15:21:29.616Z",
+        "verifiedAt": "2026-12-15T15:21:29.860Z",
+        "blob": "022f73063ead7af0c896fa9d9bdb6a4e1569ffdd",
+        "changed": 15
+      }
+    },
     "worktreeCleanup": [],
     "tasks": {},
     "approvedTestEditsBy": "Προχώρησε με τις συστάσεις σου (15 Dec 2026 14:18, in answer to: «Εγκρίνεις να αυστηροποιηθεί το τεστ του ονόματος γραφείου στο κινητό, ώστε να ελέγχει ότι το όνομα φαίνεται πραγματικά;» — AC-NAV-4 only, assert visible width)"
@@ -834,5 +851,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T14:40:44.572Z"
+  "updatedAt": "2026-12-15T15:21:29.861Z"
 }
