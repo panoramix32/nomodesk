@@ -13,6 +13,7 @@ import { loadConfig, type Env } from "./config/env.js";
 import { createDb, pingDb } from "./db/client.js";
 import type { AuditRecorder } from "./lib/audit.js";
 import { createClock, type Clock } from "./lib/clock.js";
+import { handleFrameworkError, MAX_PARAM_LENGTH } from "./modules/ical/framework-errors.js";
 import type { SessionResolver } from "./lib/types.js";
 import auditPlugin from "./plugins/audit.js";
 import authPlugin from "./plugins/auth.js";
@@ -66,6 +67,10 @@ export async function buildApp(overrides: AppOverrides = {}): Promise<FastifyIns
     genReqId: () => randomUUID(),
     return503OnClosing: true,
     forceCloseConnections: true,
+    // A calendar-feed token is a plain string (SPEC §4.10): a long or badly encoded one must reach the feed's unknown-token
+    // 404 rather than Fastify's own 414 or 400. Both settings: T-30 scope extension, ruling 15 Dec 2026.
+    routerOptions: { maxParamLength: MAX_PARAM_LENGTH },
+    frameworkErrors: handleFrameworkError,
   });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
