@@ -50,7 +50,9 @@
     "maxParallel": 3,
     "wave": 3,
     "allowedTestEdits": [
-      "e2e/tests/wave2-screens.spec.ts"
+      "apps/api/test/ac/links-w3.int.test.ts",
+      "apps/api/test/ac/gdpr.int.test.ts",
+      "apps/web/test/ac/settings.test.tsx"
     ],
     "waves": {
       "0": {
@@ -1187,7 +1189,7 @@
     },
     "worktreeCleanup": [],
     "tasks": {},
-    "approvedTestEditsBy": "Προχώρησε με τις συστάσεις σου (15 Dec 2026 14:18, in answer to: «Εγκρίνεις να αυστηροποιηθεί το τεστ του ονόματος γραφείου στο κινητό, ώστε να ελέγχει ότι το όνομα φαίνεται πραγματικά;» — AC-NAV-4 only, assert visible width)"
+    "approvedTestEditsBy": "Προχώρησε με τις συστάσεις σου (15 Dec 2026 20:38, answering the four named frozen-test repairs a-d: move audit expectations before the audited timeline read in links-w3 and gdpr; add the navigation wait line in settings mount; exclude 'Προσθήκη βήματος' from submitFrom)"
   },
   "change": null,
   "closedChanges": [],
@@ -1218,5 +1220,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T18:37:01.797Z"
+  "updatedAt": "2026-12-15T18:38:10.950Z"
 }
