@@ -1176,7 +1176,7 @@
       },
       "T-42": {
         "fails": 1,
-        "status": "todo",
+        "status": "done",
         "attempts": [
           {
             "at": "2026-12-15T23:17:58.242Z",
@@ -1184,9 +1184,14 @@
           }
         ],
         "review": {
-          "result": "fail",
-          "at": "2026-12-15T23:17:58.186Z",
-          "summary": "VERDICT: FAIL"
+          "result": "pass",
+          "at": "2026-12-15T23:19:09.652Z"
+        },
+        "merge": {
+          "branch": "worktree-agent-ab4238b862d6b5c96",
+          "sha": "a9188648ab76815d3b7048e140a31b244b5f02e3",
+          "at": "2026-12-15T23:19:11.115Z",
+          "files": 5
         }
       }
     },
@@ -1255,5 +1260,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T23:17:58.242Z"
+  "updatedAt": "2026-12-15T23:19:11.115Z"
 }
