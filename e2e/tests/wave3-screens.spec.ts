@@ -69,7 +69,7 @@ test.describe("wave 3 screens in a real browser", () => {
 
     await openFinance(page);
     await page.getByRole("button", { name: "Καταγραφή τιμολογίου" }).click();
-    await expect(page.getByRole("button", { name: "Αποθήκευση", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Καταγραφή", exact: true })).toBeVisible();
     await audit("/finance with the invoice form");
 
     await openSection(page, "categories", "Κατηγορίες");
