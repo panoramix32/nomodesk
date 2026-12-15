@@ -205,10 +205,13 @@ describe("the page is left with unsaved work", () => {
 
   it("asks while a file is on its way up and stops asking when the upload is over", async () => {
     installDemoApiW2();
+    // The upload is held open by a promise that exists before the request does: releasing it can never be missed,
+    // however long the request takes to reach the handler.
     let release: () => void = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
     server.use(
       http.post(`${API}/events/:eventId/attachments`, async () => {
-        await new Promise<void>((resolve) => (release = resolve));
+        await held;
         return undefined;
       }),
     );
