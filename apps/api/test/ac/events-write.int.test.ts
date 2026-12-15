@@ -145,7 +145,7 @@ describe("AC-TL-6: an entry that completes a step", () => {
     expect(onAnotherMatter.statusCode).toBe(409);
     expect(await count("actions", "id = $1 and status = 'open'", [foreignStep]), "that step stays open").toBe(1);
 
-    const doneStep = await sql<{ id: string }>(`select id from actions where matter_id = $1 and status = 'done' limit 1`, [m033.id]);
+    const doneStep = await sql<{ id: string }>(`select id from actions where matter_id = $1 and status = 'done' order by position limit 1`, [m033.id]);
     const alreadyDone = await call(app, "mt", "POST", `/matters/${m033.id}/events`, entry({ completeActionId: (doneStep[0] as { id: string }).id }));
     expect(alreadyDone.statusCode).toBe(409);
     expect(await count("events"), "neither refusal wrote an event").toBe(events);

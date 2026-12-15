@@ -596,6 +596,22 @@
         "verifiedAt": "2026-12-15T05:35:04.087Z",
         "blob": "718a3ebd40981b795e7bf87b83864f11079d1155",
         "changed": 35
+      },
+      "apps/api/test/ac/audit-writes.int.test.ts": {
+        "class": "fixture",
+        "reason": "the failing-recorder test picked an event with an unordered limit 1 as a user who was not its author, so SPEC 6.1 correctly answers 403 before the audit path; the test now inserts its own event authored by the signed-in user; assertions unchanged (still 500 on all writes, nothing written)",
+        "openedAt": "2026-12-15T05:56:04.983Z",
+        "verifiedAt": "2026-12-15T05:56:04.984Z",
+        "blob": "64d1bd5686b6a023f77e02f2da2893ba30827276",
+        "changed": 4
+      },
+      "apps/api/test/ac/events-write.int.test.ts": {
+        "class": "fixture",
+        "reason": "unordered limit 1 pick of a done step given an order by position for determinism; caller and expected answer unchanged",
+        "openedAt": "2026-12-15T05:56:05.091Z",
+        "verifiedAt": "2026-12-15T05:56:05.091Z",
+        "blob": "da57a9c58acab8069ab0026dcf82a1e9dd3abca7",
+        "changed": 2
       }
     },
     "worktreeCleanup": [],
@@ -630,5 +646,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T05:43:59.008Z"
+  "updatedAt": "2026-12-15T05:56:05.092Z"
 }

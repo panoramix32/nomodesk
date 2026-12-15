@@ -11,7 +11,7 @@ import type { TestApp } from "../helpers/index.js";
 import { count, matterByCode, sql } from "../helpers/ac/office.js";
 import { multipartUpload, pdfBytes } from "../helpers/ac/files.js";
 import { MemoryStore } from "../helpers/ac/store.js";
-import { body, call, categoryIdByName, clientIdByShortName, postMultipart, seededWorld, type SeededWorld } from "../helpers/ac/wave2.js";
+import { body, call, categoryIdByName, clientIdByShortName, insertEventRow, postMultipart, seededWorld, type SeededWorld } from "../helpers/ac/wave2.js";
 
 let app: TestApp | null = null;
 afterEach(async () => {
@@ -144,7 +144,7 @@ describe("AC-AUDIT-10: every write is audited once, in the same transaction", ()
     const chainMatter = await matterByCode("Φ-2026/057");
     const clientId = await clientIdByShortName("Ραφαηλίδης");
     const categoryId = await categoryIdByName("Ενοχικό");
-    const eventId = (await sql<{ id: string }>(`select id from events where matter_id = $1 limit 1`, [matter.id]))[0]!.id;
+    const eventId = await insertEventRow(w.practiceId, { matterId: matter.id, authorId: w.np.id, note: "Παλιά σημείωση του ΝΠ" });
     const chain = (await sql<{ id: string; version: number }>(`select id, version from chains where matter_id = $1`, [chainMatter.id]))[0]!;
     const phoneOf = async () => (await sql<{ phone: string | null }>(`select phone from clients where id = $1`, [clientId]))[0]?.phone;
     const phoneBefore = await phoneOf();
