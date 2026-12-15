@@ -12,5 +12,5 @@ export const NAV_ITEMS = [
 export type NavItem = (typeof NAV_ITEMS)[number];
 export type NavKey = NavItem["key"];
 
-/** Destinations that exist and are shown. Wave 1 (T-11): Today and the register; T-25 enables the rest. */
-export const ENABLED_NAV: NavKey[] = ["today", "register"];
+/** Destinations that exist and are shown: all five since wave 3 (T-25). */
+export const ENABLED_NAV: NavKey[] = ["today", "register", "calendar", "finance", "settings"];
