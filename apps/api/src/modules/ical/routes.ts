@@ -8,11 +8,13 @@
 //
 // `GET /ical/:token/nomodesk.ics` is public: the token is the credential. `:token` is a plain string (no length or
 // pattern rule), so a malformed value is hashed and looked up like any other. Unknown, revoked, replaced and an inactive
-// owner's tokens all take one path (the lookup finds no row) and answer the same 404. Limits (lib/rate-limit.ts):
-//   - 30 unknown-token requests per hour per IP. The budget is checked before the lookup for every request, so once an
-//     IP has spent it even a valid token answers 429 there: a 429-versus-200 difference would otherwise be an oracle.
-//     Only a request whose token is not found is counted.
-//   - 60 fetches per hour per token, keyed by the token's hash, counted once the token is known.
+// owner's tokens all take one path, the miss (the lookup finds no row, or the row is gone by the time the fetch is
+// recorded), and answer the same 404. Limits (lib/rate-limit.ts), lookup first (ruling 15 Dec 2026):
+//   - a hit is served, subject only to 60 fetches per hour per token, keyed by the token's hash. An IP that has spent
+//     its miss budget does not block valid tokens: every client of an office may share one NAT address, and a 256-bit
+//     token cannot be guessed, so a 200 for a valid token reveals nothing a miss budget protects.
+//   - a miss is counted against 30 per hour per IP and answers 404, or 429 once that budget is spent.
+// Malformed URLs that the router cannot take reach the same miss through framework-errors.ts.
 // A served feed writes one `feed_read` row (owner as actor, the caller's IP) and the fetch time in one transaction
 // before the body is sent; a failed audit insert fails the request (fail closed). The token never reaches a log line
 // (request logs carry the route pattern, plugins/logging.ts), an audit row, a problem body or a rate-limit key.
@@ -88,20 +90,22 @@ export default async function icalRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
+  /** Every miss ends here: counted against the IP's budget, then 404 (429 once the budget is spent). */
+  const miss = async (request: FastifyRequest): Promise<never> => {
+    await unknownLimit.consume(request);
+    throw notFound();
+  };
+
   defineRoute(app, routes.calendarFeedIcs, async (request, reply) => {
-    await unknownLimit.check(request);
     const tokenHash = hashFeedToken(request.params.token);
     const feed = await icalRepo.findByHash(app.db, tokenHash);
-    if (!feed || !sameFeedHash(feed.tokenHash, tokenHash)) {
-      await unknownLimit.hit(request);
-      throw notFound();
-    }
+    if (!feed || !sameFeedHash(feed.tokenHash, tokenHash)) return miss(request);
     await tokenLimit.consume(request);
 
     const window = feedWindow(app.clock.today());
     const body = await withTransaction(app.db, async (tx) => {
-      // Re-checked under the row lock: a revocation or replacement committed since the lookup wins.
-      if (!(await icalRepo.touch(tx, feed.feedId, tokenHash))) throw notFound();
+      // Re-checked under the row lock: a revocation or replacement committed since the lookup wins (a miss below).
+      if (!(await icalRepo.touch(tx, feed.feedId, tokenHash))) return null;
       const events = await icalRepo.feedSteps(tx, feed.practiceId, feed.personId, window);
       await app.audit.record(
         tx,
@@ -116,6 +120,7 @@ export default async function icalRoutes(app: FastifyInstance): Promise<void> {
       );
       return buildIcs({ events, generatedAt: app.clock.now(), webUrl: app.config.PUBLIC_WEB_URL });
     });
+    if (body === null) return miss(request);
     reply.header("cache-control", FEED_CACHE_CONTROL);
     return body;
   });

@@ -10,6 +10,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../../app.js";
 import type { AuditEntry, AuditRecorder } from "../../lib/audit.js";
 import { createClock } from "../../lib/clock.js";
+import { FALLBACK_LOG_TEXT } from "./framework-errors.js";
 import type { AuthContext } from "../../lib/types.js";
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
@@ -268,16 +269,18 @@ describe("headers, status and revocation", () => {
 });
 
 describe("limits and logs", () => {
-  it("once an IP has spent its unknown-token budget, a valid token from that IP answers 429 too", async () => {
+  it("serves a valid token from an IP that has spent its miss budget, while that IP's next miss answers 429", async () => {
     const a = await start();
     const feed = await create(a);
     for (let i = 0; i < 30; i += 1) {
       expect((await fetchFeed(a, `/ical/fake-unknown-${i}/nomodesk.ics`, "198.51.100.7")).statusCode).toBe(404);
     }
-    const blocked = await fetchFeed(a, feed.path, "198.51.100.7");
+    expect((await fetchFeed(a, feed.path, "198.51.100.7")).statusCode).toBe(200);
+    const blocked = await fetchFeed(a, "/ical/fake-unknown-31/nomodesk.ics", "198.51.100.7");
     expect(blocked.statusCode).toBe(429);
     expect(blocked.headers["retry-after"]).toBeDefined();
-    expect((await fetchFeed(a, feed.path, "198.51.100.8")).statusCode).toBe(200);
+    expect((await fetchFeed(a, feed.path, "198.51.100.7")).statusCode).toBe(200);
+    expect((await fetchFeed(a, "/ical/fake-unknown-32/nomodesk.ics", "198.51.100.8")).statusCode).toBe(404);
   });
 
   it("writes no token into a log line, an audit row or a problem body", async () => {
@@ -330,5 +333,69 @@ describe("URLs the router cannot take by itself", () => {
       expect(res.body).not.toContain("FST_ERR");
     }
     expect(logText).not.toContain(secretish);
+  });
+});
+
+describe("framework-error fuzz", () => {
+  const LONG = "a".repeat(1100);
+  const TOKENS = [
+    "%E0", "%ZZ", "%", "a%E0%A4b", "fake%2Ftoken", LONG, "%41".repeat(400), `%E0${LONG}`, "%E0".repeat(400), `${LONG}%ZZ`,
+  ];
+  const SUFFIXES = ["/nomodesk.ics", "/nomodesk.ics?x=%E0%A4", "/nomodesk.ics#%E0"];
+  const NESTED = [`%E0/${LONG}`, `${LONG}/%E0`, "a/b", `${"%E0".repeat(400)}/x`];
+
+  it("answers every malformed, over-long or mixed feed URL, GET or HEAD, as the feed's own miss: same answer, counted, never the fallback", async () => {
+    const a = await start();
+    const reference = {
+      GET: await a.inject({ method: "GET", url: `/ical/${"Qk3-".repeat(11)}/nomodesk.ics`, remoteAddress: "198.18.1.1" }),
+      HEAD: await a.inject({ method: "HEAD", url: `/ical/${"Qk3-".repeat(11)}/nomodesk.ics`, remoteAddress: "198.18.1.2" }),
+    };
+    let ip = 0;
+    for (const method of ["GET", "HEAD"] as const) {
+      for (const token of TOKENS) {
+        for (const suffix of SUFFIXES) {
+          ip += 1;
+          const remoteAddress = `198.18.2.${ip}`;
+          const res = await a.inject({ method, url: `/ical/${token}${suffix}`, remoteAddress });
+          const label = `${method} ${token.slice(0, 12)}…(${token.length}) ${suffix}`;
+          expect(res.statusCode, label).toBe(404);
+          expect(stableHeaders(res), label).toEqual(stableHeaders(reference[method]));
+          if (method === "GET") expect(bodyWithoutRequestId(res), label).toEqual(bodyWithoutRequestId(reference.GET));
+          // Counted as a miss: 29 more misses spend the budget and the next one answers 429.
+          for (let i = 0; i < 29; i += 1) await a.inject({ method: "GET", url: `/ical/fake-${i}/nomodesk.ics`, remoteAddress });
+          expect((await a.inject({ method: "GET", url: "/ical/fake-last/nomodesk.ics", remoteAddress })).statusCode, label).toBe(429);
+        }
+      }
+      for (const nested of NESTED) {
+        const res = await a.inject({ method, url: `/ical/${nested}/nomodesk.ics?q=%E0`, remoteAddress: "198.18.3.1" });
+        expect(res.statusCode, nested.slice(0, 12)).toBe(404);
+        if (method === "GET") expect(bodyWithoutRequestId(res)).toEqual(bodyWithoutRequestId(reference.GET));
+        expect(res.headers["x-request-id"]).toBeDefined();
+        expect(res.headers["x-content-type-options"]).toBe("nosniff");
+      }
+    }
+    expect(logText).not.toContain(FALLBACK_LOG_TEXT);
+    expect(logText).not.toContain("%E0");
+    expect(logText).not.toContain(LONG.slice(0, 100));
+  });
+
+  it("answers malformed and over-long URLs elsewhere, GET or HEAD, with a house problem through the hooks, never the fallback", async () => {
+    const a = await start();
+    for (const method of ["GET", "HEAD"] as const) {
+      for (const prefix of ["/clients/", "/matters/", "/nowhere/", "/"]) {
+        for (const token of [...TOKENS, ...NESTED]) {
+          for (const query of ["", "?x=%E0"]) {
+            const res = await a.inject({ method, url: `${prefix}${token}${query}`, headers: as("mt") });
+            const label = `${method} ${prefix}${token.slice(0, 12)} ${query}`;
+            expect([400, 404], label).toContain(res.statusCode);
+            expect(res.headers["content-type"], label).toContain("application/problem+json");
+            expect(res.headers["x-request-id"], label).toBeDefined();
+            expect(res.headers["x-content-type-options"], label).toBe("nosniff");
+            if (method === "GET") expect(res.body, label).not.toContain("FST_ERR");
+          }
+        }
+      }
+    }
+    expect(logText).not.toContain(FALLBACK_LOG_TEXT);
   });
 });
