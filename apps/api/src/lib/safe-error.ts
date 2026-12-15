@@ -78,8 +78,11 @@ function messageIsSafe(value: Record<string, unknown>): boolean {
   if (isDatabaseError(value)) return false;
   const proto = Object.getPrototypeOf(value) as object | null;
   const name = value.name;
+  // Node's system errors (ECONNREFUSED …) sit on a hidden prototype whose constructor is still Error.
+  const ctor = (proto as { constructor?: { prototype?: object } } | null)?.constructor?.prototype;
   const known =
     (proto !== null && SAFE_MESSAGE_PROTOTYPES.has(proto)) ||
+    (ctor !== undefined && SAFE_MESSAGE_PROTOTYPES.has(ctor)) ||
     (value instanceof Error && typeof name === "string" && SAFE_MESSAGE_NAMES.has(name)) ||
     (typeof value.code === "string" && value.code.startsWith("FST_ERR_"));
   if (!known || typeof value.message !== "string") return false;

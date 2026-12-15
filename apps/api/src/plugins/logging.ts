@@ -90,6 +90,37 @@ export function sanitiseLogArgs(args: readonly unknown[]): unknown[] {
   return [merged, ...rest.map((arg) => (typeof arg === "string" && leaks(arg) ? WITHHELD_TEXT : arg))];
 }
 
+/**
+ * One pino-shaped JSON line (level 60, fatal) for an error that ends the process, written where no logger exists yet
+ * or where an asynchronous logger could lose the line before exit. The error is in its allow-listed form.
+ */
+export function fatalRecord(msg: string, err: unknown, base: Record<string, unknown> = {}): string {
+  return `${JSON.stringify({ level: 60, time: new Date().toISOString(), ...base, err: safeError(err), msg })}\n`;
+}
+
+export interface ProcessHandlerOptions {
+  /** Synchronous write of one line (server.ts: fs.writeSync to stderr). */
+  write: (line: string) => void;
+  exit: (code: number) => void;
+  base?: Record<string, unknown>;
+}
+
+/**
+ * An unhandled rejection or an uncaught exception is reported through the allow-list and ends the process with code 1
+ * (Node's default handler would print the whole error, message, SQL and parameters included).
+ */
+export function installProcessHandlers(target: NodeJS.EventEmitter, options: ProcessHandlerOptions): void {
+  const fatal = (msg: string) => (err: unknown) => {
+    try {
+      options.write(fatalRecord(msg, err, options.base));
+    } finally {
+      options.exit(1);
+    }
+  };
+  target.on("unhandledRejection", fatal("unhandled promise rejection"));
+  target.on("uncaughtException", fatal("uncaught exception"));
+}
+
 /** The `err`/`error` serialiser: anything that reaches it is reduced to the allow-listed form. */
 function serializeError(value: unknown): unknown {
   return value === undefined ? value : safeError(value);

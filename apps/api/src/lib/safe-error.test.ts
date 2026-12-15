@@ -83,6 +83,13 @@ describe("safeError: other shapes", () => {
       code: "ECONNREFUSED",
       syscall: "connect",
     });
+    // Node builds its system errors on a hidden prototype whose constructor is Error.
+    const hidden = Object.create(Error.prototype, { constructor: { value: Error } }) as object;
+    const system = Object.setPrototypeOf(new Error("connect ECONNREFUSED 127.0.0.1:1"), hidden) as Error;
+    expect(safeError(Object.assign(system, { code: "ECONNREFUSED" }))).toMatchObject({
+      type: "Error",
+      message: "connect ECONNREFUSED 127.0.0.1:1",
+    });
     const plain = safeError(new Error("job scheduler not started"));
     expect(plain.message).toBe("job scheduler not started");
     expect(plain.stack).toMatch(/^Error\n\s+at /);

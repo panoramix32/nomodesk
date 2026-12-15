@@ -2,10 +2,11 @@
 // message that repeats a withheld database message is replaced. No database: the errors are built in the test.
 import { DrizzleQueryError } from "drizzle-orm";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { EventEmitter } from "node:events";
 import { Writable } from "node:stream";
 import pg from "pg";
 import { describe, expect, it } from "vitest";
-import { ApiLogController, createLogger, sanitiseLogArgs } from "./logging.js";
+import { ApiLogController, createLogger, fatalRecord, installProcessHandlers, sanitiseLogArgs } from "./logging.js";
 
 const VALUE = "MARKER-ΑΛΦΑ client@example.test";
 
@@ -87,6 +88,37 @@ describe("API logger: errors", () => {
     const { logs, log } = logger();
     log.warn({ params: [VALUE], detail: VALUE, ctx: { where: VALUE, hint: VALUE, inner: { params: [VALUE] } } }, "odd");
     expect(logs.text()).not.toContain("MARKER");
+  });
+});
+
+describe("fatal process errors", () => {
+  it("writes a fatal startup error as one JSON line with the reduced error only", () => {
+    const line = fatalRecord("startup failed", dbFailure(), { service: "api", version: "1.2.3" });
+    expect(line.endsWith("\n")).toBe(true);
+    expect(line.trim().split("\n")).toHaveLength(1);
+    expect(line).not.toMatch(/MARKER|Failed query|invalid input|NOTE TEXT/);
+    expect(JSON.parse(line)).toMatchObject({
+      level: 60,
+      service: "api",
+      version: "1.2.3",
+      msg: "startup failed",
+      err: { type: "DrizzleQueryError", cause: { type: "DatabaseError", code: "22P02" } },
+    });
+  });
+
+  it("reports an unhandled rejection and an uncaught exception through the same path and exits with 1", () => {
+    const target = new EventEmitter();
+    const lines: string[] = [];
+    const exits: number[] = [];
+    installProcessHandlers(target, { write: (l) => lines.push(l), exit: (c) => exits.push(c), base: { service: "api" } });
+    target.emit("unhandledRejection", dbFailure(), Promise.resolve());
+    target.emit("uncaughtException", VALUE, "uncaughtException");
+    expect(exits).toEqual([1, 1]);
+    expect(lines.join("")).not.toMatch(/MARKER|Failed query|NOTE TEXT/);
+    expect(lines.map((l) => JSON.parse(l) as Record<string, unknown>)).toMatchObject([
+      { msg: "unhandled promise rejection", err: { type: "DrizzleQueryError" } },
+      { msg: "uncaught exception", err: { type: "string" } },
+    ]);
   });
 });
 
