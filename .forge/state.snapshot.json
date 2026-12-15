@@ -705,6 +705,36 @@
           "at": "2026-12-15T06:46:32.078Z",
           "files": 12
         }
+      },
+      "T-19": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T07:13:45.857Z",
+            "hypothesis": "by reviewer code reading: (1) the Today composer renders inside QueryBoundary, which shows ErrorState on any failed background refetch even with data, unmounting the composer and its draft; (2) navigation away (link, lookup, back, reload) drops a dirty draft with no question and no restore; (3) a network error or 5xx after the server committed shows 'not saved' and Retry creates a second billable entry; fixes: composer outside the boundary, a per-QueryClient draft store with restore plus beforeunload, and on status 0/5xx a refetch of the timeline with a 'check first' message instead of a blind retry"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T07:13:45.701Z",
+          "summary": "VERDICT: FAIL"
+        }
+      },
+      "T-21": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-15T07:14:32.042Z",
+            "hypothesis": "by reviewer code tracing (not executed): (1) after 409 chain.stale, 'save my changes' re-sends the user's old list on the new version, so a step a colleague added or reopened is deleted and a step they edited (or the server re-dated) is overwritten, with no merged list or call-out shown; fix: diff the draft against the live steps and require an explicit confirmation naming removals and overwrites; (2) a template archived while the new-matter form is open leaves a stale templateId, the retry re-sends without it and opens a matter with no steps or deadlines; fix: clear and flag a vanished template or category, block the retry until a choice is made, map templateId/categoryId errors to fields"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-15T07:14:31.990Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {
@@ -789,5 +819,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T07:10:36.493Z"
+  "updatedAt": "2026-12-15T07:14:32.042Z"
 }
