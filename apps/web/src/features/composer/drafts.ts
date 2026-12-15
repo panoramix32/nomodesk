@@ -11,6 +11,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { OwnerWatch, watchPerson } from "./owner";
 import { holdUnloadGuard } from "./unloadGuard";
 import type { EntryDraft, NextStepDraft } from "./form";
+import type { LinkDraftItem } from "./links";
 import type { SentEntry } from "./outcome";
 
 /** What the head of the composer can show before the matter page arrives (the caller already knows it). */
@@ -45,6 +46,8 @@ export interface SaveAttempt {
 
 export interface EditSnapshot {
   draft: EntryDraft;
+  /** The draft copy of the entry's links (absent in a draft kept before links could be edited). */
+  links?: LinkDraftItem[];
 }
 
 /** Where a Today composer was opened (so the Today screen can open it again). */

@@ -79,6 +79,19 @@ describe("AppShell", () => {
       expect(within(markLink()).getByText(name)).toHaveClass("mark-office");
     });
 
+    it("gives the name its full text as a title, also when it is short, and no title while the name is not known", async () => {
+      navigation.pathname = "/today";
+      const name = meFixture().practice.name;
+      const loaded = renderWithProviders(<AppShell enabled={[]}>content</AppShell>);
+      await waitFor(() => expect(markLink()).toHaveTextContent(name));
+      expect(within(markLink()).getByText(name)).toHaveAttribute("title", name);
+      loaded.unmount();
+
+      server.use(http.get(`${API_URL}/me`, () => new Promise<never>(() => {})));
+      renderWithProviders(<AppShell enabled={[]}>content</AppShell>);
+      expect(markLink().querySelector("[title]")).toBeNull();
+    });
+
     it("lets the mark stand alone while GET /me is pending and when it failed, and asks for nothing else", async () => {
       navigation.pathname = "/today";
       const requested: string[] = [];

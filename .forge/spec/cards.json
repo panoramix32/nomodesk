@@ -2100,7 +2100,7 @@
       "package.json",
       ".nvmrc",
       "apps/api/src/config/**",
-      "apps/api/src/cli/storage-check.ts"
+      "apps/api/src/cli/storage-check*"
     ],
     "acs": [
       "AC-OPS-1",

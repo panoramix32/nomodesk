@@ -95,6 +95,21 @@
   grid-column: 1 / -1;
   overflow-wrap: anywhere;
 }
+/* The next step of a client: one line, the title cut with an ellipsis and the due wording kept whole. */
+.pal-next {
+  display: flex;
+  min-width: 0;
+}
+.pal-next-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pal-next-d {
+  flex: none;
+  white-space: pre;
+}
 .pal-ico {
   display: inline-block;
   vertical-align: -3px;
