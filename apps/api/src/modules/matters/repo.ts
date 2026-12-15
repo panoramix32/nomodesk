@@ -20,10 +20,10 @@ import {
   templates,
 } from "../../db/schema/index.js";
 import { problem } from "../../lib/problem.js";
-import type { ClientMatterRow } from "../clients/service.js";
 import type {
   AnchorDateRow,
   ChainRow,
+  ClientMatterRow,
   EventSummaryRow,
   MatterPersonRow,
   MatterTimeRow,
@@ -58,13 +58,21 @@ const chainSteps = alias(actions, "chain_steps");
 /**
  * Chain length of the step in the current row of `actions` (SPEC §4.11): the greater of the number of steps in its
  * chain (done and open) and the highest position in it; null for a standalone step. A correlated subquery evaluated
- * inside the one statement, scoped by practice_id, so it adds no round trip. Shared with Σήμερα.
+ * inside the one statement, scoped by practice_id, so it adds no round trip. Shared with Σήμερα; every read that needs
+ * the length uses this function, never its own copy of the subquery.
+ *
+ * The subquery also correlates on `matter_id`: a chain belongs to exactly one matter (`chains.matter_id`), and every
+ * write puts a chain's steps on that matter, so the result is the same, but it lets PostgreSQL reach the chain's steps
+ * through `actions_matter_chain_position_idx` (matter_id, chain_id, position). Without it no index starts with
+ * `chain_id` and the subquery scans `actions` once per candidate row (quadratic in the size of the practice).
  */
 export function chainLengthSql(practiceId: string): SQL<number | null> {
   return sql<number | null>`case when ${actions.chainId} is null then null else (
     select greatest(count(*), coalesce(max(${chainSteps.position}), 0))::int
     from ${actions} as ${sql.identifier("chain_steps")}
-    where ${chainSteps.practiceId} = ${practiceId} and ${chainSteps.chainId} = ${actions.chainId}
+    where ${chainSteps.matterId} = ${actions.matterId}
+      and ${chainSteps.chainId} = ${actions.chainId}
+      and ${chainSteps.practiceId} = ${practiceId}
   ) end`;
 }
 

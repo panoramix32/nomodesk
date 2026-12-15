@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { compareCodePoints, compareNamesGreekFirst, isPossibleDuplicate, matchesQuery, normalizeGreek } from "./text.js";
+import {
+  compareCodePoints,
+  compareNameKeys,
+  compareNamesGreekFirst,
+  isPossibleDuplicate,
+  matchesQuery,
+  nameSortKey,
+  normalizeGreek,
+  sortByNameGreekFirst,
+} from "./text.js";
 
 describe("Greek normalisation", () => {
   it("drops accents, case and final sigma", () => {
@@ -67,6 +76,36 @@ describe("name order, Greek first", () => {
       const rotated = [...names.slice(shift), ...names.slice(0, shift)].reverse();
       expect(rotated.sort(compareNamesGreekFirst)).toEqual(expected);
     }
+  });
+});
+
+describe("name sort keys", () => {
+  it("compare exactly as the comparator does", () => {
+    const names = ["Ναυτιλιακή", "ναυτιλιακη", "Nautilus", "3Δ", "Άγγελος", "αγγελοσ", ""];
+    for (const a of names) {
+      for (const b of names) {
+        expect(Math.sign(compareNameKeys(nameSortKey(a), nameSortKey(b))), `${a} against ${b}`).toBe(Math.sign(compareNamesGreekFirst(a, b)));
+      }
+    }
+  });
+
+  it("sort a list once by name, ties by id, without changing the input", () => {
+    const items = [
+      { id: "c", name: "Nordwind" }, { id: "b", name: "Βήτα" }, { id: "a", name: "Βήτα" }, { id: "d", name: "άλφα" }, { id: "e", name: "#1" },
+    ];
+    const copy = [...items];
+    expect(sortByNameGreekFirst(items).map((i) => i.id)).toEqual(["d", "a", "b", "c", "e"]);
+    expect(items).toEqual(copy);
+  });
+
+  it("normalise each name once, not on every comparison", () => {
+    let reads = 0;
+    const items = Array.from({ length: 64 }, (_, i) => {
+      const item = { id: String(i).padStart(3, "0"), _name: `Όνομα ${(i * 37) % 64}` };
+      return Object.defineProperty(item, "name", { get: () => ((reads += 1), item._name), enumerable: true }) as typeof item & { name: string };
+    });
+    sortByNameGreekFirst(items);
+    expect(reads).toBe(items.length);
   });
 });
 

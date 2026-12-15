@@ -51,9 +51,35 @@ function scriptRank(normalised: string): number {
  * any database collation, so the order is the same everywhere.
  */
 export function compareNamesGreekFirst(a: string, b: string): number {
-  const x = normalizeGreek(a);
-  const y = normalizeGreek(b);
-  return scriptRank(x) - scriptRank(y) || compareCodePoints(x, y) || compareCodePoints(a, b);
+  return compareNameKeys(nameSortKey(a), nameSortKey(b));
+}
+
+/** The precomputed sort key of a name for {@link compareNamesGreekFirst} (normalised once, not on every comparison). */
+export interface NameSortKey {
+  script: number;
+  normalised: string;
+  name: string;
+}
+
+export function nameSortKey(name: string): NameSortKey {
+  const normalised = normalizeGreek(name);
+  return { script: scriptRank(normalised), normalised, name };
+}
+
+/** {@link compareNamesGreekFirst} on precomputed keys. */
+export function compareNameKeys(a: NameSortKey, b: NameSortKey): number {
+  return a.script - b.script || compareCodePoints(a.normalised, b.normalised) || compareCodePoints(a.name, b.name);
+}
+
+/**
+ * A new array of the items in the name order of SPEC §4.11 (Greek before Latin), ties by id: each name is normalised
+ * once (decorate, sort, undecorate), so sorting n items costs n normalisations rather than n log n.
+ */
+export function sortByNameGreekFirst<T extends { name: string; id: string }>(items: readonly T[]): T[] {
+  return items
+    .map((item) => ({ item, key: nameSortKey(item.name) }))
+    .sort((a, b) => compareNameKeys(a.key, b.key) || compareCodePoints(a.item.id, b.item.id))
+    .map(({ item }) => item);
 }
 
 /** True when the normalised query occurs in any of the normalised fields. */

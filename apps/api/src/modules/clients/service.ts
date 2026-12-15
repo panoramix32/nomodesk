@@ -1,13 +1,14 @@
 // Client read models, framework-free (SPEC §4.7, §5, S-WEB-7): the client list and the client card. The card's folder
 // cards quote the latest note as an excerpt cut between characters (`excerpt`), never mid-surrogate.
-import type { Client, ClientCardResponse, ClientListResponse, ClientMatterSummary, MatterStatus } from "@nomodesk/shared";
+import type { Client, ClientCardResponse, ClientListResponse, ClientMatterSummary } from "@nomodesk/shared";
 import {
-  compareClientsByName,
   compareEventsNewestFirst,
   compareStepsEarliestFirst,
   compareUrgency,
   toEventSummary,
+  sortClientsByName,
   toStepSummary,
+  type ClientMatterRow,
   type EventSummaryRow,
   type RegisterClientRow,
   type StepSummaryRow,
@@ -29,21 +30,8 @@ export interface ClientFields {
   updatedAt: Date;
 }
 
-export interface ClientMatterRow {
-  id: string;
-  code: string;
-  year: number;
-  seq: number;
-  title: string;
-  status: MatterStatus;
-  categoryId: string;
-  categoryName: string;
-  leadPersonId: string;
-  /** Full name of the lead, also when that person is inactive. */
-  leadName: string;
-  openedOn: string;
-  closedOn: string | null;
-}
+/** Defined with the matters read model, whose repo reads it; re-exported for the callers of the client card. */
+export type { ClientMatterRow } from "../matters/service.js";
 
 export function toClient(row: ClientFields): Client {
   return {
@@ -66,7 +54,7 @@ export function toClient(row: ClientFields): Client {
 /** Every client of the practice in name order (Greek before Latin, SPEC §4.11; ties by id), with matter counts. */
 export function buildClientList(rows: readonly RegisterClientRow[]): ClientListResponse {
   return {
-    clients: [...rows].sort(compareClientsByName).map((c) => ({
+    clients: sortClientsByName(rows).map((c) => ({
       id: c.id,
       name: c.name,
       shortName: c.shortName,
@@ -92,11 +80,11 @@ export interface ClientCardInput {
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
- * The client card: active matters urgent first (SPEC §4.11: overdue next step, oldest due date first, then due on the
- * business date, then the rest), ties by newest opening date and then code descending; archived matters newest closing
- * first, archived matters newest closing first, each with its latest
- * entry (note excerpt) and, when active, its next step; the client's latest entry and earliest next step over all of
- * them. A client with no matter gets empty lists and nulls (the empty card).
+ * The client card for the business date (SPEC §4.11): active matters urgent first (overdue next step, oldest due date
+ * first, then due on the business date, then the rest), ties by newest opening date and then code descending; archived
+ * matters newest closing first. Each matter carries its lead's name, its latest entry (note excerpt) and, when active,
+ * its next step with chain position and length; the card carries the client's latest entry and earliest next step over
+ * all of them. A client with no matter gets empty lists and nulls (the empty card).
  */
 export function buildClientCard(input: ClientCardInput): ClientCardResponse {
   const { client } = input;

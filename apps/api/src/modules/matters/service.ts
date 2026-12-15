@@ -2,8 +2,8 @@
 // the matter page, and the event and step summaries shared with the client card. The repo returns rows; these
 // functions only order, group and shape them, so they are unit-tested without a database.
 import {
-  compareNamesGreekFirst,
   excerpt,
+  sortByNameGreekFirst,
   type Chain,
   type EventKind,
   type EventSource,
@@ -134,6 +134,23 @@ export interface RegisterLastEventRow {
   authorInitials: string;
 }
 
+/** One matter of a client, for the client card (the matters repo reads it, the clients service shapes it). */
+export interface ClientMatterRow {
+  id: string;
+  code: string;
+  year: number;
+  seq: number;
+  title: string;
+  status: MatterStatus;
+  categoryId: string;
+  categoryName: string;
+  leadPersonId: string;
+  /** Full name of the lead, also when that person is inactive. */
+  leadName: string;
+  openedOn: string;
+  closedOn: string | null;
+}
+
 export interface RegisterClientRow {
   id: string;
   name: string;
@@ -210,9 +227,12 @@ export function compareUrgency(
   return ra === 0 ? cmp(a.nextDueOn as string, b.nextDueOn as string) : 0;
 }
 
-/** Clients in name order (Greek before Latin, case and accents ignored, SPEC §4.11), ties by id. */
-export function compareClientsByName(a: { name: string; id: string }, b: { name: string; id: string }): number {
-  return compareNamesGreekFirst(a.name, b.name) || cmp(a.id, b.id);
+/**
+ * Clients in name order (Greek before Latin, case and accents ignored, SPEC §4.11), ties by id; a new array. Each
+ * name is normalised once (`sortByNameGreekFirst` decorates before sorting).
+ */
+export function sortClientsByName<T extends { name: string; id: string }>(rows: readonly T[]): T[] {
+  return sortByNameGreekFirst(rows);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -354,7 +374,8 @@ export function buildRegister(input: RegisterInput): RegisterResponse {
 
   // Categories in index order: the practice's order, then any archived category that still holds active matters.
   const indexCategories = input.categories.filter((c) => !c.archived || (activeByCategory.get(c.id) ?? 0) > 0);
-  const clientsByName = [...input.clients].sort(compareClientsByName);
+  const clientsByName = sortClientsByName(input.clients);
+  const namePlace = new Map(clientsByName.map((c, i) => [c.id, i]));
 
   let groups: RegisterResponse["groups"];
   if (input.groupBy === "client") {
@@ -368,7 +389,7 @@ export function buildRegister(input: RegisterInput): RegisterResponse {
             { nextDueOn: dueOf(a.lines[0] as RegisterMatterRow) },
             { nextDueOn: dueOf(b.lines[0] as RegisterMatterRow) },
             businessDate,
-          ) || compareClientsByName(a.client, b.client),
+          ) || (namePlace.get(a.client.id) as number) - (namePlace.get(b.client.id) as number),
       )
       .map(({ client: c, lines }) => ({
         id: c.id,
