@@ -194,7 +194,19 @@
   }
   .cf-pickh .input {
     flex: 1;
+    min-width: 0;
     height: 38px;
+  }
+  /* On a phone the label sits above its input: the field keeps the whole width and its placeholder stays readable. */
+  @media (max-width: 819.98px) {
+    .cf-pickh {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 4px;
+    }
+    .cf-pickh .input {
+      flex: none;
+    }
   }
   .cf-list {
     max-height: 340px;
@@ -214,8 +226,17 @@
     border-top: 1px solid var(--color-rule);
     cursor: pointer;
   }
+  /* The active row is paper-2 with an accent bar, as in the palette; the highlight colour is kept for a fresh entry. */
+  .cf-option {
+    border-left: 3px solid transparent;
+  }
   .cf-option[aria-selected="true"] {
-    background: var(--color-ochre-soft);
+    background: var(--color-tint);
+    border-left-color: var(--color-ox);
+  }
+  .cf-late {
+    color: var(--color-ox);
+    font-weight: 700;
   }
   .cf-optitle {
     font-family: var(--font-serif);

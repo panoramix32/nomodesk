@@ -24,6 +24,12 @@
   margin-bottom: 4px;
   padding: 0;
 }
+.nc-radios input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-ox);
+}
 .nc-radios label {
   display: inline-flex;
   align-items: center;
@@ -40,6 +46,13 @@
   font-size: 14px;
   color: var(--color-ink);
   overflow-wrap: anywhere;
+  background: var(--color-tint);
+  border-left: 3px solid var(--color-ink-2);
+  padding: 8px 12px;
+  margin: 2px 0 0;
+}
+.nc-dup p {
+  margin: 0;
 }
 .nc-dup:empty {
   display: none;

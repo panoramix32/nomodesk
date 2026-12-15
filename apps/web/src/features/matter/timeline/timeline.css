@@ -11,6 +11,17 @@
     flex-wrap: wrap;
     margin-top: 6px;
   }
+  .mt-opened.mt-opened-solo {
+    padding-left: 0;
+  }
+  /* Quiet chrome: the entry actions are muted ink, and take the accent only on hover and keyboard focus. They stay visible on every device. */
+  .mt-ctl .btn-link {
+    color: var(--color-ink-3);
+  }
+  .mt-ctl .btn-link:hover,
+  .mt-ctl .btn-link:focus-visible {
+    color: var(--color-ox);
+  }
   .mt-size {
     color: var(--color-ink-3);
   }
