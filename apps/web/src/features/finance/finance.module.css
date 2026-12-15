@@ -1,0 +1,216 @@
+/* Οικονομικά (S-WEB-15 of the selected design). Values follow the prototype; colours come from the ui-tokens variables. */
+.kicker {
+  min-height: 1.4em;
+}
+
+.statement {
+  font-size: 18px;
+  line-height: 1.55;
+  max-width: 860px;
+  margin: 0 0 24px;
+}
+
+.sectionTitle {
+  margin: 0 0 10px;
+}
+
+.none {
+  font-family: var(--font-serif);
+  color: var(--color-ink-2);
+}
+
+/* Ledgers of Οικονομικά: a row head is a plain cell, not a column header, and the first column stays in view when the
+   table scrolls inside its container at a narrow width. */
+.fin th[scope="row"] {
+  font-size: 14px;
+  font-weight: 400;
+  color: inherit;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-rule);
+  vertical-align: top;
+  position: sticky;
+  left: 0;
+  background: var(--color-sheet);
+}
+.fin thead th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--color-sheet);
+}
+.fin tfoot th[scope="row"] {
+  font-weight: 700;
+  border-top: 2px solid var(--color-ink);
+  border-bottom: 0;
+}
+.fin tfoot td {
+  white-space: nowrap;
+}
+
+.billable {
+  min-width: 640px;
+}
+.billable td.r {
+  white-space: nowrap;
+}
+.invoiceCell {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.invoiceLine {
+  line-height: 1.5;
+}
+.invoiceLine span:last-child {
+  text-transform: lowercase;
+}
+
+.invoices {
+  min-width: 720px;
+}
+.invoices td,
+.invoices th[scope="row"] {
+  white-space: nowrap;
+}
+.gross {
+  font-weight: 400;
+}
+.actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+/* Status as a word; the colour only supports it. */
+.ok {
+  color: var(--color-sage);
+}
+.open {
+  color: var(--color-ox);
+  font-weight: 600;
+}
+
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 36px;
+  margin-top: 28px;
+  align-items: start;
+}
+.colMain {
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+}
+
+.receipts {
+  min-width: 0;
+}
+.barCell {
+  width: 45%;
+}
+.bar {
+  display: block;
+  height: 10px;
+  background: var(--color-ink);
+}
+
+/* The record-invoice form (the composer box of the design). */
+.invoiceForm {
+  max-width: 760px;
+  margin-bottom: 22px;
+}
+.formFields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: flex-start;
+}
+.formFields :global(.field) {
+  margin-bottom: 0;
+}
+.formFoot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 12px;
+}
+.assurance {
+  max-width: 460px;
+}
+.formButtons {
+  display: flex;
+  gap: 8px;
+}
+
+/* The failure of a write: stays until the person acts. */
+.failure {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--color-ox);
+  background: var(--color-ox-soft);
+  font-size: 14.5px;
+}
+.failure p {
+  margin: 0 0 6px;
+}
+.rid {
+  font-size: 13px;
+  color: var(--color-ink-3);
+}
+.failureActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* The receipt dialog. */
+.dialogSummary {
+  margin: 0 0 14px;
+}
+.settled {
+  font-family: var(--font-serif);
+  margin: 0 0 12px;
+}
+.dialogFoot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.payments {
+  margin-top: 22px;
+  border-top: 1px solid var(--color-rule);
+  padding-top: 10px;
+}
+.payments h3 {
+  font-size: 14px;
+  margin: 0 0 6px;
+}
+.payments ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.payments li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-rule);
+}
+.inlineConfirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 14px;
+}
