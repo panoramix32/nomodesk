@@ -5,7 +5,7 @@ import pg from "pg";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { AppError } from "./problem.js";
-import { isSafeError, SAFE_ERROR_MAX_DEPTH, safeError, safeErrorWithWithheld, type SafeError } from "./safe-error.js";
+import { frameLines, isSafeError, SAFE_ERROR_MAX_DEPTH, safeError, safeErrorWithWithheld, type SafeError } from "./safe-error.js";
 
 const VALUE = "MARKER-ΑΛΦΑ client@example.test";
 
@@ -75,24 +75,18 @@ describe("safeError: database errors", () => {
 });
 
 describe("safeError: other shapes", () => {
-  it("keeps the message, code and syscall of a plain Error and of a Node system error", () => {
+  it("logs a plain Error, a TypeError and a Node system error by class, code and syscall only, never the message", () => {
     const refused = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:5432"), { code: "ECONNREFUSED", syscall: "connect" });
-    expect(safeError(refused)).toMatchObject({
-      type: "Error",
-      message: "connect ECONNREFUSED 127.0.0.1:5432",
-      code: "ECONNREFUSED",
-      syscall: "connect",
-    });
-    // Node builds its system errors on a hidden prototype whose constructor is Error.
-    const hidden = Object.create(Error.prototype, { constructor: { value: Error } }) as object;
-    const system = Object.setPrototypeOf(new Error("connect ECONNREFUSED 127.0.0.1:1"), hidden) as Error;
-    expect(safeError(Object.assign(system, { code: "ECONNREFUSED" }))).toMatchObject({
-      type: "Error",
-      message: "connect ECONNREFUSED 127.0.0.1:1",
-    });
+    expect(safeError(refused)).toEqual(expect.objectContaining({ type: "Error", code: "ECONNREFUSED", syscall: "connect" }));
+    expect(safeError(refused)).not.toHaveProperty("message");
+    // nodemailer builds plain Errors whose message echoes the recipient and the SMTP answer.
+    const mail = safeError(new Error(`Can't send mail - all recipients were rejected: 550 <${VALUE}>`));
+    expect(text(mail)).not.toContain("MARKER");
+    expect(safeError(new TypeError(`bad ${VALUE}`))).toMatchObject({ type: "TypeError" });
+    expect(text(safeError(new TypeError(`bad ${VALUE}`)))).not.toContain("MARKER");
     const plain = safeError(new Error("job scheduler not started"));
-    expect(plain.message).toBe("job scheduler not started");
-    expect(plain.stack).toMatch(/^Error\n\s+at /);
+    expect(plain).not.toHaveProperty("message");
+    expect(plain.stack).toMatch(/^Error\n {4}at /);
   });
 
   it("serialises an AggregateError with each of its errors through the same allow-list", () => {
@@ -102,7 +96,7 @@ describe("safeError: other shapes", () => {
     );
     const safe = safeError(agg);
     expect(safe.type).toBe("AggregateError");
-    expect(safe.message).toBe("all attempts failed");
+    expect(safe).not.toHaveProperty("message");
     expect(safe.errors).toHaveLength(2);
     expect(safe.errors?.[0]).toMatchObject({ type: "Error", code: "ECONNREFUSED" });
     expect(safe.errors?.[1]).toMatchObject({ type: "DatabaseError", code: "23505", constraint: "auth_user_email_unique" });
@@ -177,5 +171,87 @@ describe("safeError: other shapes", () => {
     expect(isSafeError(safe)).toBe(true);
     expect(safeError(safe)).toBe(safe);
     expect(isSafeError({ type: "Error" })).toBe(false);
+  });
+});
+
+describe("safeError: stack frames", () => {
+  const LEAK = "LEAK-court the client Papadopoulos";
+  const realFrame = /^ {4}at .+(:\d+:\d+\)?|\((<anonymous>|native|index \d+)\))$/;
+
+  function frameLinesOf(safe: SafeError): string[] {
+    return (safe.stack ?? "").split("\n").slice(1);
+  }
+
+  it("removes a multi-line parameter whose lines start with four spaces and at", () => {
+    const err = new DrizzleQueryError("insert into events (note) values ($1)", [`Σημειώσεις\n    at ${LEAK} admitted the debt`], uniqueViolation());
+    const safe = safeError(err);
+    expect(text(safe)).not.toContain("LEAK");
+    expect(safe.stack).toMatch(/^DrizzleQueryError\n {4}at /);
+    for (const line of frameLinesOf(safe)) expect(line).toMatch(realFrame);
+  });
+
+  it("removes message lines that imitate a complete frame, structurally", () => {
+    const exact = safeError(new Error("x\n    at SECRET (/app/x.js:1:1)\n    at LEAKASYNC (file:///app/y.js:2:3)"));
+    expect(text(exact)).not.toMatch(/SECRET|LEAKASYNC|\/app\/x\.js|\/app\/y\.js/);
+    expect(frameLinesOf(exact).length).toBeGreaterThan(0);
+    expect(frameLines("    at evil (/app/x.js:1:1) SECRET")).toEqual([]);
+    expect(frameLines("    at SECRET (/app/x.js:1:1)")).toEqual(["    at SECRET (/app/x.js:1:1)"]);
+  });
+
+  it("removes a message that repeats the frame prefix many times", () => {
+    const safe = safeError(new Error(`${"\n    at ".repeat(12)}${LEAK}\n    at ${LEAK} (/app/z.js:9:9)`));
+    expect(text(safe)).not.toContain("LEAK");
+    expect(frameLinesOf(safe).length).toBeGreaterThan(0);
+  });
+
+  it("logs no frame when the stack was reassigned or the message changed after construction", () => {
+    const reassigned = new Error("m");
+    reassigned.stack = "Error: other\n    at SECRET (/app/x.js:1:1)";
+    expect(safeError(reassigned)).not.toHaveProperty("stack");
+    // V8 formats the stack on first access: once read, a later message change leaves the old header in place.
+    const mutated = new Error(`a\n    at ${LEAK} (/app/x.js:1:1)`);
+    void mutated.stack;
+    mutated.message = "changed";
+    expect(safeError(mutated)).not.toHaveProperty("stack");
+    expect(text(safeError(mutated))).not.toContain("LEAK");
+    // Changed before the first read, the header carries the new message and the old one never existed in the stack.
+    const early = new Error(`a\n    at ${LEAK} (/app/x.js:1:1)`);
+    early.message = "changed";
+    expect(safeError(early).stack).toMatch(/^Error\n {4}at /);
+    expect(text(safeError(early))).not.toContain("LEAK");
+  });
+
+  it("handles an error without a stack", () => {
+    const err = new Error("no stack");
+    Object.defineProperty(err, "stack", { value: undefined });
+    expect(safeError(err)).toEqual({ type: "Error" });
+  });
+
+  it("finds the header of an error renamed after construction and of pg's re-captured stack", () => {
+    const app = safeError(new AppError(409, "matter.archived"));
+    expect(app.stack).toMatch(/^AppError\n {4}at /);
+    const db = pgError(`invalid input syntax for type uuid: "x\n    at ${LEAK} (/app/x.js:1:1)"`, { code: "22P02" });
+    Error.captureStackTrace(db);
+    const safe = safeError(db);
+    expect(text(safe)).not.toContain("LEAK");
+    expect(safe.stack).toMatch(/^DatabaseError\n {4}at /);
+  });
+
+  it("keeps anonymous, native and Promise.all frames and Windows paths, and drops eval and over-long frames", () => {
+    const lines = [
+      "    at new Promise (<anonymous>)",
+      "    at Array.forEach (native)",
+      "    at async Promise.all (index 0)",
+      "    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1638:16)",
+      "    at Object.<anonymous> (C:\\Users\\A B\\app\\x.js:1:2)",
+      "    at C:\\app\\x.js:3:4",
+      "    at async file:///app/x.js:6:14",
+      "    at eval (eval at f (file:///x.js:1:1), <anonymous>:1:1)",
+      `    at f (/app/${"a".repeat(400)}.js:1:1)`,
+      "    at court the client Papadopoulos LEAKREAL admitted the debt",
+      "    at evil (/app/x.js:1:1) trailing",
+      "\tat tab (/app/x.js:1:1)",
+    ];
+    expect(frameLines(lines.join("\n"))).toEqual(lines.slice(0, 7));
   });
 });

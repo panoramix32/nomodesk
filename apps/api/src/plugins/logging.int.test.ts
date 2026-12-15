@@ -160,3 +160,79 @@ describe("database failures in the log", () => {
     expect((line.err as Record<string, unknown>).cause).toMatchObject({ type: "DatabaseError", code: "22P02" });
   });
 });
+
+// A value whose lines look like stack frames: V8 puts the message (which carries the bound parameters) at the top of
+// the stack, so a parameter line "    at …" must not survive as a frame.
+const FRAME_LIKE = "Σημειώσεις\n    at court the client Papadopoulos LEAKREAL admitted the debt\u0000";
+const FORGED = "x\n    at SECRET (/app/x.js:1:1)\n    at evil (/app/x.js:1:1) LEAKFORGED\n    at LEAKASYNC (file:///app/y.js:2:3)";
+const FRAME_FORBIDDEN = ["LEAKREAL", "Papadopoulos", "court the client", "admitted", "SECRET", "LEAKFORGED", "LEAKASYNC", "/app/x.js", "/app/y.js"];
+
+function expectNoFrameLeak(text: string): void {
+  for (const term of FRAME_FORBIDDEN) expect(text, `the log must not contain ${JSON.stringify(term)}`).not.toContain(term);
+}
+
+describe("database failures whose values look like stack frames", () => {
+  it("a note with a frame-like line and a NUL byte posted through the events route leaves no part of the note in the log", async () => {
+    const one = async (text: string, params: unknown[] = []) =>
+      ((await pool.query<{ id: string }>(text, params)).rows[0] as { id: string }).id;
+    const practiceId = await one("insert into practices (name) values ('Γραφείο ίχνους') returning id");
+    const personId = await one(
+      `insert into people (practice_id, kind, full_name, initials, email, default_rate_cents, is_admin)
+       values ($1, 'user', 'Δοκιμή Ίχνους', 'ΔΙ', 'di@office.example.test', 15000, true) returning id`,
+      [practiceId],
+    );
+    const category = await one(
+      "insert into categories (practice_id, name, group_name, sort_order) values ($1, 'Ενοχικό', 'Αστικό', 1) returning id",
+      [practiceId],
+    );
+    const client = await one(
+      "insert into clients (practice_id, name, type, name_search, created_by) values ($1, 'Πελάτης ίχνους', 'legal', 'πελατης ιχνους', $2) returning id",
+      [practiceId, personId],
+    );
+    const matterId = await one(
+      `insert into matters (practice_id, client_id, code, year, seq, category_id, title, title_search, status, lead_person_id, opened_on, created_by)
+       values ($1, $2, 'Φ-2026/901', 2026, 901, $3, 'Φάκελος', 'φακελος', 'active', $4, '2026-10-01', $4) returning id`,
+      [practiceId, client, category, personId],
+    );
+
+    const logs = captureLogs();
+    app = await buildApp({
+      audit: new Recorder(),
+      logStream: logs.stream,
+      config: { LOG_LEVEL: "debug" },
+      sessionResolver: async () => ({ personId, practiceId, isAdmin: true, authUserId: "auth-trace" }),
+    });
+    const res = await app.inject({
+      method: "POST",
+      url: `/matters/${matterId}/events`,
+      payload: { occurredOn: "2026-12-14", kind: "note", note: FRAME_LIKE, billable: true },
+    });
+    expect(res.statusCode).toBe(500);
+    expectNoFrameLeak(logs.text());
+    expectNoFrameLeak(res.body);
+    const line = failureLine(logs.records(), res.json<{ requestId: string }>().requestId);
+    expect(line.err).toMatchObject({ type: "DrizzleQueryError", cause: { type: "DatabaseError", code: "22021" } });
+    expect(String((line.err as { stack?: unknown }).stack)).toMatch(/^DrizzleQueryError\n {4}at /);
+  });
+
+  it("a parameter with forged frame lines on a missing table and in a 22P02 value never reaches the log", async () => {
+    const logs = captureLogs();
+    const built = await buildApp({ modulesDir: false, audit: new Recorder(), logStream: logs.stream, config: { LOG_LEVEL: "debug" } });
+    app = built;
+    defineRoute(built, failing("/__t/forged-missing-table"), async () => {
+      await built.db.execute(sql`insert into no_such_table_logfix (a, b) values (${FORGED}, ${FRAME_LIKE})`);
+      return { ok: true };
+    });
+    defineRoute(built, failing("/__t/forged-uuid"), async () => {
+      await built.db.execute(sql`select ${FORGED}::uuid as id`);
+      return { ok: true };
+    });
+    const missing = await built.inject({ method: "GET", url: "/__t/forged-missing-table" });
+    const uuid = await built.inject({ method: "GET", url: "/__t/forged-uuid" });
+    expectGenericProblem(missing);
+    expectGenericProblem(uuid);
+    expectNoFrameLeak(logs.text());
+    const line = failureLine(logs.records(), uuid.json<{ requestId: string }>().requestId);
+    expect((line.err as Record<string, unknown>).cause).toMatchObject({ type: "DatabaseError", code: "22P02" });
+  });
+});

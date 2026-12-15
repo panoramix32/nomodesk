@@ -44,8 +44,8 @@ describe("a failing migration on the database", () => {
       path.join(folder, "0000_broken.sql"),
       [
         "CREATE TABLE probe (name text UNIQUE);",
-        `INSERT INTO probe (name) VALUES ('${MARKER}');`,
-        `INSERT INTO probe (name) SELECT '${MARKER}';`,
+        `INSERT INTO probe (name) VALUES ('${MARKER}\n    at LEAKSQL (/app/x.js:1:1)\n    at LEAKSQL2 (file:///app/y.js:2:3)');`,
+        `INSERT INTO probe (name) SELECT '${MARKER}\n    at LEAKSQL (/app/x.js:1:1)\n    at LEAKSQL2 (file:///app/y.js:2:3)';`,
       ].join("\n--> statement-breakpoint\n"),
     );
     await admin(async (c) => {
@@ -62,6 +62,6 @@ describe("a failing migration on the database", () => {
     const report = migrationFailureReport(err, folder).join("\n");
     expect(report).toContain("migration failed: 0000_broken, statement 3 of 3, SQLSTATE 23505");
     expect(report).toContain('"constraint":"probe_name_key"');
-    for (const term of ["MARKER", "ΒΗΤΑ", "client@example", "INSERT INTO", "already exists"]) expect(report).not.toContain(term);
+    for (const term of ["MARKER", "ΒΗΤΑ", "client@example", "INSERT INTO", "already exists", "LEAKSQL", "/app/x.js", "/app/y.js"]) expect(report).not.toContain(term);
   });
 });

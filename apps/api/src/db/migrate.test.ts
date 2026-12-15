@@ -56,6 +56,17 @@ describe("migration failure report", () => {
   });
 });
 
+describe("migration failure report: stack frames", () => {
+  it("never prints a statement line that looks like a stack frame", () => {
+    const query = `INSERT INTO probe (name) SELECT 'x
+    at LEAKSQL (/app/x.js:1:1)
+    at LEAKSQL2 (file:///app/y.js:2:3)';`;
+    const report = migrationFailureReport(failedStatement(query, "23505")).join("\n");
+    expect(report).not.toMatch(/LEAKSQL|\/app\/x\.js|\/app\/y\.js/);
+    expect(report).toContain("SQLSTATE 23505");
+  });
+});
+
 describe("migrateCli", () => {
   it("prints the safe report on stderr and answers exit code 1 when a migration fails", async () => {
     const io = captured();

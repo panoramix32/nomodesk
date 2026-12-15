@@ -59,35 +59,72 @@ function isErrorLike(value: unknown): boolean {
   return typeof v.message === "string" && typeof v.stack === "string";
 }
 
+/** How deep the hook looks into plain objects and arrays; anything deeper is replaced by a fixed text. */
+const MAX_LOG_DEPTH = 5;
+const DEPTH_TEXT = "[depth limit]";
+
+function isPlainContainer(value: unknown): value is Record<string, unknown> | unknown[] {
+  if (Array.isArray(value)) return true;
+  if (typeof value !== "object" || value === null) return false;
+  const proto = Object.getPrototypeOf(value) as object | null;
+  return proto === Object.prototype || proto === null;
+}
+
+/**
+ * `value` with every error inside it reduced: errors anywhere in plain objects and arrays (to MAX_LOG_DEPTH), and any
+ * value under an `err`/`error` key. Returns the same reference when nothing changed, so ordinary log lines are not
+ * copied. Other objects (Fastify's request and reply, Buffers, Dates) are left to the serialisers.
+ */
+function sanitiseValue(value: unknown, depth: number, withheld: string[], seen: Set<object>, errorKey = false): unknown {
+  if (value === undefined || value === null) return value;
+  if (isSafeError(value)) return value;
+  if (errorKey || isErrorLike(value)) {
+    const { safe, withheld: w } = safeErrorWithWithheld(value);
+    withheld.push(...w);
+    return safe;
+  }
+  if (!isPlainContainer(value)) return value;
+  if (depth >= MAX_LOG_DEPTH) return DEPTH_TEXT;
+  if (seen.has(value)) return value;
+  seen.add(value);
+  let copy: Record<string, unknown> | unknown[] | null = null;
+  if (Array.isArray(value)) {
+    value.forEach((item, i) => {
+      const next = sanitiseValue(item, depth + 1, withheld, seen);
+      if (next !== item) {
+        copy ??= [...value];
+        (copy as unknown[])[i] = next;
+      }
+    });
+  } else {
+    for (const [key, item] of Object.entries(value)) {
+      const next = sanitiseValue(item, depth + 1, withheld, seen, ERROR_KEYS.has(key));
+      if (next !== item) {
+        copy ??= { ...value };
+        (copy as Record<string, unknown>)[key] = next;
+      }
+    }
+  }
+  seen.delete(value);
+  return copy ?? value;
+}
+
 /**
  * The arguments of one log call with every error reduced to its allow-listed form: an error passed first becomes
- * `{ err }`; an error under any top-level key (and any value under `err`/`error`) is replaced; a message or format
- * argument that contains a withheld error message is replaced by a fixed text.
+ * `{ err }`; errors nested in the merge object or passed as format arguments are replaced (any value under an
+ * `err`/`error` key too); a message or format argument that contains a withheld error message is replaced by a fixed
+ * text. A caller that builds the message string from an error itself (`${err.message}`) is caught only when the text
+ * matches a withheld message; plugins/log-calls.test.ts keeps such calls out of the code.
  */
 export function sanitiseLogArgs(args: readonly unknown[]): unknown[] {
   const [first, ...rest] = args;
   const withheld: string[] = [];
-  let merged: unknown = first;
-  if (isErrorLike(first)) {
-    const { safe, withheld: w } = safeErrorWithWithheld(first);
-    merged = { err: safe };
-    withheld.push(...w);
-  } else if (typeof first === "object" && first !== null && !isSafeError(first)) {
-    let copy: Record<string, unknown> | null = null;
-    for (const [key, value] of Object.entries(first)) {
-      const errorKey = ERROR_KEYS.has(key) && value !== undefined && value !== null;
-      if ((errorKey || isErrorLike(value)) && !isSafeError(value)) {
-        const { safe, withheld: w } = safeErrorWithWithheld(value);
-        copy ??= { ...(first as Record<string, unknown>) };
-        copy[key] = safe;
-        withheld.push(...w);
-      }
-    }
-    if (copy) merged = copy;
-  }
-  if (merged === first) return [...args];
+  const seen = new Set<object>();
+  const merged = isErrorLike(first) ? { err: sanitiseValue(first, 0, withheld, seen) } : sanitiseValue(first, 0, withheld, seen);
+  const positional = rest.map((arg) => (typeof arg === "string" ? arg : sanitiseValue(arg, 0, withheld, seen)));
+  if (withheld.length === 0 && merged === first && positional.every((arg, i) => arg === rest[i])) return [...args];
   const leaks = (text: string) => withheld.some((w) => w.length >= MIN_WITHHELD && text.includes(w));
-  return [merged, ...rest.map((arg) => (typeof arg === "string" && leaks(arg) ? WITHHELD_TEXT : arg))];
+  return [merged, ...positional.map((arg) => (typeof arg === "string" && leaks(arg) ? WITHHELD_TEXT : arg))];
 }
 
 /**

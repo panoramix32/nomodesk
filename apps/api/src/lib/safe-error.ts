@@ -4,9 +4,15 @@
 // (`Key (email)=(…) already exists`). In a law office those values are client names, e-mail addresses, tax numbers,
 // search text and the text of privileged notes. So an error is reduced to an allow-list: its class, a stable code
 // (SQLSTATE, Node or problem code), the object names pg reports (constraint, table, column, never a value), the stack
-// frames without the first line (which repeats the message), and the message only for error classes whose message our
-// code or the runtime builds from non-user text. The same applies along `cause` and AggregateError's `errors`, with a
-// depth limit and protection against cycles. Everything else is dropped, whatever it is called.
+// frames, and the message only for our own error classes, whose message is built from codes and names. The same applies
+// along `cause` and AggregateError's `errors`, with a depth limit and protection against cycles. Everything else is
+// dropped, whatever it is called.
+//
+// Stack frames: V8's stack string is "<name>: <message>\n<frames>", and the message can span lines that look exactly like
+// frames (a note "…\n    at court the client …" bound as a parameter). So the header is removed structurally, by
+// rebuilding it from the error's own name and message and cutting that exact prefix; when it cannot be rebuilt (stack
+// reassigned, message changed after construction) no frame is logged at all. The remaining lines are then kept only if
+// they match a strict V8 frame grammar ending in ":<line>:<column>" (or a native/anonymous location), and are capped.
 
 /** The serialised form of any thrown value. */
 export interface SafeError {
@@ -37,16 +43,14 @@ const MAX_FRAMES = 25;
 const MAX_AGGREGATE = 10;
 const MAX_ISSUES = 10;
 const MAX_MESSAGE = 300;
+const MAX_FRAME_LENGTH = 300;
 
-/** Error classes whose message is built by our code or the runtime from names and codes, never from user values. */
+/**
+ * Our error classes, whose message is built from codes and variable or member names, never from user values. Plain
+ * Error, TypeError and the like are not here: libraries build them from anything (nodemailer echoes the recipient
+ * address and the SMTP answer), so they are logged by class and code only.
+ */
 const SAFE_MESSAGE_NAMES: ReadonlySet<string> = new Set(["AppError", "AuditEntryError", "ConfigError", "SeedRefusedError"]);
-const SAFE_MESSAGE_PROTOTYPES: ReadonlySet<object> = new Set([
-  Error.prototype,
-  TypeError.prototype,
-  RangeError.prototype,
-  ReferenceError.prototype,
-  AggregateError.prototype,
-]);
 /** Members that only a database error has; each one can hold a value of the failing statement. */
 const DATABASE_MEMBERS = ["query", "params", "detail", "where", "hint", "internalQuery", "severity", "routine"] as const;
 /** Text that only a database error message contains; a message copied from one is dropped too. */
@@ -76,13 +80,8 @@ function isDatabaseError(value: Record<string, unknown>): boolean {
 
 function messageIsSafe(value: Record<string, unknown>): boolean {
   if (isDatabaseError(value)) return false;
-  const proto = Object.getPrototypeOf(value) as object | null;
   const name = value.name;
-  // Node's system errors (ECONNREFUSED …) sit on a hidden prototype whose constructor is still Error.
-  const ctor = (proto as { constructor?: { prototype?: object } } | null)?.constructor?.prototype;
   const known =
-    (proto !== null && SAFE_MESSAGE_PROTOTYPES.has(proto)) ||
-    (ctor !== undefined && SAFE_MESSAGE_PROTOTYPES.has(ctor)) ||
     (value instanceof Error && typeof name === "string" && SAFE_MESSAGE_NAMES.has(name)) ||
     (typeof value.code === "string" && value.code.startsWith("FST_ERR_"));
   if (!known || typeof value.message !== "string") return false;
@@ -94,10 +93,62 @@ function pick(value: Record<string, unknown>, key: string, pattern: RegExp): str
   return typeof member === "string" && pattern.test(member) ? member : undefined;
 }
 
-/** The stack frames only: the first line (and any continuation of a multi-line message) is replaced by the class. */
-function frames(stack: unknown, type: string): string | undefined {
+// One V8 frame line: "    at [async |new ]fn [as alias] (location)" or "    at [async ]path:line:col". The function
+// part has no whitespace; a location is a file: or node: URL, a POSIX path or a Windows drive path ending in
+// ":<line>:<column>", or <anonymous>, native or "index N". eval frames and anything else are dropped.
+const FN = String.raw`(?:async |new )?[A-Za-z_$<][\w$.<>\[\]]*(?: \[as [\w$.<>]+\])?`;
+const PATH = String.raw`(?:(?:file|node):[^\s()]+|\/[^\s()]+|[A-Za-z]:\\[^()]+)`;
+const LOCATION = `${PATH}:\\d+:\\d+`;
+const FRAME = new RegExp(`^ {4}at (?:${FN} \\((?:${LOCATION}|<anonymous>|native|index \\d+)\\)|(?:async )?${LOCATION})$`);
+
+/** The names V8 may have used in the stack header: own and inherited `name`s, the constructor's name, "Error". */
+function headerNames(err: Record<string, unknown>): string[] {
+  const names = new Set<string>();
+  for (let o: object | null = err; o !== null; o = Object.getPrototypeOf(o) as object | null) {
+    const name = Object.getOwnPropertyDescriptor(o, "name")?.value;
+    if (typeof name === "string") names.add(name);
+  }
+  const ctor = (err as { constructor?: { name?: unknown } }).constructor?.name;
+  if (typeof ctor === "string") names.add(ctor);
+  names.add("Error");
+  return [...names];
+}
+
+/** The stack without its header, or null when the header cannot be rebuilt from the error's name and message. */
+function stripHeader(err: Record<string, unknown>, stack: string): string | null {
+  const message = err.message === undefined ? "" : err.message;
+  if (typeof message !== "string") return null;
+  let rest: string | null = null;
+  let matched = -1;
+  for (const name of headerNames(err)) {
+    const header = name === "" ? message : message === "" ? name : `${name}: ${message}`;
+    if (header.length <= matched) continue;
+    if (stack === header) {
+      rest = "";
+      matched = header.length;
+    } else if (stack.startsWith(`${header}\n`)) {
+      rest = stack.slice(header.length + 1);
+      matched = header.length;
+    }
+  }
+  return rest;
+}
+
+/** The lines of a header-less stack that are V8 frames; everything else is dropped. */
+export function frameLines(rest: string): string[] {
+  return rest
+    .split("\n")
+    .filter((line) => line.length <= MAX_FRAME_LENGTH && FRAME.test(line))
+    .slice(0, MAX_FRAMES);
+}
+
+/** The class followed by the stack frames, the message structurally removed; undefined when that is not possible. */
+export function frames(err: Record<string, unknown>, type: string): string | undefined {
+  const stack = err.stack;
   if (typeof stack !== "string") return undefined;
-  const lines = stack.split("\n").filter((line) => /^\s+at\s/.test(line)).slice(0, MAX_FRAMES);
+  const rest = stripHeader(err, stack);
+  if (rest === null) return undefined;
+  const lines = frameLines(rest);
   return lines.length === 0 ? undefined : [type, ...lines].join("\n");
 }
 
@@ -157,7 +208,7 @@ function serialise(value: unknown, depth: number, seen: Set<object>, withheld: s
   if (syscall) out.syscall = syscall;
   const zodIssues = issues(obj.issues);
   if (zodIssues) out.issues = zodIssues;
-  const stack = frames(obj.stack, type);
+  const stack = frames(obj, type);
   if (stack) out.stack = stack;
 
   if ("cause" in obj && obj.cause !== undefined) out.cause = serialise(obj.cause, depth + 1, seen, withheld);

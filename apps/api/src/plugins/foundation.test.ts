@@ -113,8 +113,10 @@ describe("error model", () => {
     expect(res.json().requestId).toEqual(expect.any(String));
     expect(res.body).not.toContain("secret_table");
     expect(res.body).not.toMatch(/at .*\.ts:\d+/);
-    // The log keeps the cause for the operator.
-    expect(logs.text()).toContain("secret_table");
+    // The log keeps the class and the frames for the operator, never the message of a plain Error (lib/safe-error.ts).
+    const line = logs.records().find((r) => r.msg === "request failed");
+    expect(line?.err).toMatchObject({ type: "Error" });
+    expect(logs.text()).not.toContain("secret_table");
   });
 
   it("answers malformed JSON with 400 without echoing it", async () => {

@@ -6,6 +6,7 @@ import { EventEmitter } from "node:events";
 import { Writable } from "node:stream";
 import pg from "pg";
 import { describe, expect, it } from "vitest";
+import { AppError } from "../lib/problem.js";
 import { ApiLogController, createLogger, fatalRecord, installProcessHandlers, sanitiseLogArgs } from "./logging.js";
 
 const VALUE = "MARKER-ΑΛΦΑ client@example.test";
@@ -63,6 +64,30 @@ describe("API logger: errors", () => {
     expect(records[3]).toMatchObject({ error: { type: "string" } });
   });
 
+  it("reduces errors nested in objects and arrays and passed as format arguments", () => {
+    const { logs, log } = logger();
+    log.error({ ctx: { inner: { err: dbFailure() } } }, "nested");
+    log.error({ failures: [dbFailure(), { cause: dbFailure() }] }, "in an array");
+    log.error("positional %o and %j", dbFailure(), { wrapped: dbFailure() });
+    log.error({ ctx: { error: VALUE } }, "a thrown string under a nested error key");
+    expect(logs.text()).not.toMatch(/MARKER|Failed query|invalid input|NOTE TEXT/);
+    const records = logs.records();
+    expect(records[0]).toMatchObject({ ctx: { inner: { err: { type: "DrizzleQueryError" } } } });
+    expect(records[1]).toMatchObject({ failures: [{ type: "DrizzleQueryError" }, { cause: { type: "DrizzleQueryError" } }] });
+    expect(String(records[2]?.msg)).toContain("DrizzleQueryError");
+    expect(records[3]).toMatchObject({ ctx: { error: { type: "string" } } });
+  });
+
+  it("replaces anything nested deeper than the limit and leaves ordinary lines untouched", () => {
+    const { logs, log } = logger();
+    log.warn({ a: { b: { c: { d: { e: { f: { err: dbFailure() } } } } } } }, "deep");
+    expect(logs.text()).not.toContain("MARKER");
+    expect(JSON.stringify(logs.records()[0])).toContain("[depth limit]");
+    const plain = { route: "/x", list: [1, 2], nested: { ok: true } };
+    const args = sanitiseLogArgs([plain, "msg"]);
+    expect(args[0]).toBe(plain);
+  });
+
   it("replaces a log message or format argument that repeats a withheld error message", () => {
     const { logs, log } = logger();
     const err = dbFailure();
@@ -77,10 +102,13 @@ describe("API logger: errors", () => {
   it("leaves non-error members and safe messages alone", () => {
     const { logs, log } = logger();
     log.info({ reason: "missing-origin", status: 403 }, "origin check rejected the request");
-    log.error({ err: new Error("job scheduler not started") });
+    log.error({ err: new AppError(503, "storage.unavailable") });
+    log.error({ err: new Error("a library message") });
     const records = logs.records();
     expect(records[0]).toMatchObject({ reason: "missing-origin", status: 403, msg: "origin check rejected the request" });
-    expect(records[1]).toMatchObject({ msg: "job scheduler not started", err: { type: "Error", message: "job scheduler not started" } });
+    expect(records[1]).toMatchObject({ msg: "storage.unavailable", err: { type: "AppError", message: "storage.unavailable" } });
+    expect(records[2]?.err).toMatchObject({ type: "Error" });
+    expect(logs.text()).not.toContain("a library message");
     expect(sanitiseLogArgs(["plain message"])).toEqual(["plain message"]);
   });
 
