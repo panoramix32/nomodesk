@@ -2817,7 +2817,7 @@
       ]
     },
     "reviewFocus": [
-      "a query string on the canonical path (`?x=1`) and an absolute request target are served; a trailing slash, a doubled slash, `;` parameters, `/ICAL/` and a percent-encoded character anywhere in the path answer the 404 of an unknown token",
+      "a query string on the canonical path (`?x=1`) and an absolute request target are served; a percent-encoded character anywhere in a path that the router decodes to the feed route answers the 404 of an unknown token and spends the IP budget; a spelling the router does not decode to that route (`/ICAL/`, a doubled or trailing slash, `;` parameters) gets the 404 of the whole app, spends no budget and logs nothing of the URL (amended 16 Dec 2026 before G4: as built and reviewed, ruling 2026-12-16T07:15:40.817Z; this item first said that all of them answer like an unknown token)",
       "31 requests in a non-canonical spelling from one IP inside an hour end in 429 for that IP's misses, while a valid feed fetched from the same IP is still served (ruling 2026-12-15T16:15:28.026Z)",
       "the smoke script fails loudly if the sign-in or the creation of the feed fails, never skips the check, never prints the token (no `set -x` around it), and still tears the stack down"
     ]

@@ -5,10 +5,12 @@
     "title": "Unauthenticated sign-in has no per-IP budget: rotating e-mails gives unlimited Argon2id work and permanent audit rows",
     "file": "apps/api/src/modules/auth/routes.ts:105",
     "found": "release",
-    "status": "open",
+    "status": "fixed",
     "beforeRealData": false,
     "exploit": "The sign-in limit is keyed by email+IP (routes.ts:105) and the global 300/min limit skips anonymous requests (plugins/rate-limit.ts:18). A script that sends POST /auth/sign-in/email with a new random e-mail each time is never throttled. Each attempt runs Argon2id (19 MiB, Better Auth hashes unknown e-mails too), and attempts on different keys run in parallel because the keyed lock is per key. A few hundred concurrent requests exhaust CPU/RAM on a small VPS and take the demo down. Each failure also writes a login_failed audit row (routes.ts:143-146) that the immutability trigger forbids deleting for 24 months, so the audit table grows without bound. The same gap allows password spraying across the six seeded e-mails, which are public in the repo.",
-    "fix": "Add a per-IP limit on failed sign-ins (e.g. 30 per 15 min, on top of email+IP) and a small process-wide concurrency cap (semaphore) around password hashing/verification. Also rate-limit or aggregate login_failed audit rows per IP and window, e.g. write one row per IP per minute with a count."
+    "fix": "Add a per-IP limit on failed sign-ins (e.g. 30 per 15 min, on top of email+IP) and a small process-wide concurrency cap (semaphore) around password hashing/verification. Also rate-limit or aggregate login_failed audit rows per IP and window, e.g. write one row per IP per minute with a count.",
+    "fixedIn": "fde2c6c",
+    "verification": "Re-validated at 4bde760 (local api, TRUST_PROXY=127.0.0.1): 34 failed sign-ins with rotating e-mails from one address gave 30x401 then 429; 32 from addresses in one IPv6 /64 gave 30x401 then 429; 70 concurrent sign-ins from 70 addresses gave 62x401 and 8x429 (hash gate: 4 running, 32 waiting, 5 s wait). login_failed rows are now bounded per address. The limits are code constants in auth/abuse.ts (deviation forced by AC-OPS-1; no security effect). Residuals are tracked as SEC-10 and SEC-12."
   },
   {
     "id": "SEC-2",
@@ -16,10 +18,12 @@
     "title": "Attachment file name extension is not reconciled with the sniffed type (PDF/HTML polyglot downloads as .html)",
     "file": "apps/api/src/modules/attachments/rules.ts:110",
     "found": "release",
-    "status": "open",
+    "status": "fixed",
     "beforeRealData": true,
     "exploit": "Verified by request: a body of '%PDF-1.4\\n<html><script>alert(1)</script>' uploaded as 'a.html' was accepted (201) and stored as application/pdf under the name 'a.html'. The download is served with Content-Disposition filename=\"a.html\" (rules.ts:148). A colleague who downloads and opens it gets the HTML and script run in the local browser (file://), or a .bat/.hta on Windows. Client e-mails can be uploaded as received, so this lets a hostile file past the type allow-list that SPEC §8 presents as the control, while malware scanning is still undecided (§11.4 item 7).",
-    "fix": "In safeFileName/storeUpload (or contentDisposition), when the name's extension is not one of the detected type's extensions, replace it or append the detected one (a.html -> a.html.pdf). Keep the original name in the database for display if wanted, but never serve an extension that differs from the stored type."
+    "fix": "In safeFileName/storeUpload (or contentDisposition), when the name's extension is not one of the detected type's extensions, replace it or append the detected one (a.html -> a.html.pdf). Keep the original name in the database for display if wanted, but never serve an extension that differs from the stored type.",
+    "fixedIn": "fde2c6c",
+    "verification": "Re-validated at 4bde760: the PDF-then-HTML body uploaded as a.html is stored as a.html.pdf, downloaded with filename=\"a.html.pdf\" and application/pdf, and appears as files/<matter>/a.html.pdf in the client export ZIP. Rows stored before the fix are renamed at download and export time (nameForType). It renames rather than refuses, which is the fix proposed here (refusing is barred by AC-FILE-4)."
   },
   {
     "id": "SEC-3",
@@ -27,10 +31,12 @@
     "title": "Backups are copied off-host in plaintext when AGE_RECIPIENT is empty; nothing enforces encryption",
     "file": "deploy/backup.sh:112",
     "found": "release",
-    "status": "open",
+    "status": "fixed",
     "beforeRealData": true,
     "exploit": "deploy/.env.example ships AGE_RECIPIENT empty. With RCLONE_REMOTE set (or BACKUP_REQUIRE_OFFSITE=1), backup.sh uploads the unencrypted pg_dump (privileged notes, client data) and the Garage data tarball (all attachments) to a third-party bucket with --immutable. Anyone with access to that bucket, or a leaked rclone token, reads every matter. Deleted clients also stay in those immutable copies. §11.4 item 4 requires encrypted off-host backups, but the script only warns about encryption, never enforces it.",
-    "fix": "Refuse the offsite copy (exit non-zero) when RCLONE_REMOTE is set and AGE_RECIPIENT is empty, at least when DEMO_MODE is not true. Document the bucket retention so that erasure reaches backups within a stated period, and add it to the DPA/privacy notice."
+    "fix": "Refuse the offsite copy (exit non-zero) when RCLONE_REMOTE is set and AGE_RECIPIENT is empty, at least when DEMO_MODE is not true. Document the bucket retention so that erasure reaches backups within a stated period, and add it to the DPA/privacy notice.",
+    "fixedIn": "fde2c6c",
+    "verification": "Re-validated at 4bde760: backup.sh exits 3 before rclone when RCLONE_REMOTE is set and AGE_RECIPIENT is empty, unless the operator sets BACKUP_ALLOW_PLAINTEXT_OFFSITE=1 (default 0 in deploy/.env.example, with a loud warning); predicate exercised for all four cases."
   },
   {
     "id": "SEC-4",
@@ -38,10 +44,12 @@
     "title": "Public password reset (and change-password) leaves the login's other reset/invitation links valid",
     "file": "apps/api/src/modules/auth/routes.ts:221",
     "found": "release",
-    "status": "open",
+    "status": "fixed",
     "beforeRealData": true,
     "exploit": "Verified by request: two links for one login (a 7-day invitation-style link and a 60-minute reset link). After the 60-minute link set a new password, the 7-day link still answered 200, overwrote the new password, and that password then signed in. Someone holding an older mail (a forwarded invitation, an old reset mail in a shared mailbox) can take the account back after its owner reset or changed the password. set-password voids all links (auth/admin.ts:129); the HTTP reset and change paths do not. Note on the reviewer's assumption: the reset route never removes a credential. Better Auth's resetCredentialPassword updates the credential, or creates one for an invited login, and deletes all sessions.",
-    "fix": "After a successful auth.api.resetPassword (owner known from the pre-lookup) and after changePassword, delete auth_verification rows whose value is the auth user id, in the same way AuthAdmin.setPassword does."
+    "fix": "After a successful auth.api.resetPassword (owner known from the pre-lookup) and after changePassword, delete auth_verification rows whose value is the auth user id, in the same way AuthAdmin.setPassword does.",
+    "fixedIn": "fde2c6c",
+    "verification": "Re-validated at 4bde760: after a 60-minute link reset the password, the older 7-day link answers 400 auth.invalid-token and its password does not sign in. After POST /auth/change-password, an outstanding link answers 400. The reset is now one transaction (auth/reset.ts) that also voids every other link and keeps the update-or-create credential behaviour. Residual race: SEC-11."
   },
   {
     "id": "SEC-5",
@@ -49,10 +57,12 @@
     "title": "Authenticated JSON responses carry no Cache-Control: no-store",
     "file": "apps/api/src/plugins/security.ts:58",
     "found": "release",
-    "status": "open",
+    "status": "fixed",
     "beforeRealData": true,
     "exploit": "Only get-session, downloads, exports, config and iCal set no-store. Client card, timeline (privileged notes), finance and audit answers have no caching directive (verified on GET /clients). Browsers can keep them in the disk cache of a shared or lost office Mac after sign-out, and anyone who reads the profile directory can recover note text (ASVS 8.2.1).",
-    "fix": "In the security plugin's onSend hook, set 'Cache-Control: no-store' on every response unless a route has already set its own value."
+    "fix": "In the security plugin's onSend hook, set 'Cache-Control: no-store' on every response unless a route has already set its own value.",
+    "fixedIn": "fde2c6c",
+    "verification": "Re-validated at 4bde760: GET /clients, /today, /me and /register answer Cache-Control: no-store (onSend default in plugins/security.ts). Routes with their own policy (feed, downloads, exports) keep it."
   },
   {
     "id": "SEC-6",
@@ -97,5 +107,38 @@
     "beforeRealData": false,
     "exploit": "GHSA-67mh-4wv8-2f99 (esbuild dev server, path better-auth>drizzle-kit>@esbuild-kit) and GHSA-g3hv-75wg-m249 / GHSA-c859-jr93-m5j4 (minimatch via archiver>readdir-glob). The api never starts an esbuild server, and archiver is only given in-memory buffers with no glob from user input, so none of them is reachable today. They do keep CI's audit step noisy and ship dev tooling in the prod graph.",
     "fix": "Add pnpm.overrides minimatch>=11.0.8 (or check archiver's latest release), and make sure drizzle-kit is not resolved into the production deploy (it is a devDependency and is pulled in only as better-auth's optional peer)."
+  },
+  {
+    "id": "SEC-10",
+    "severity": "low",
+    "title": "Hash-gate starvation: an attacker with about 36 addresses can keep new sign-ins at 429",
+    "file": "apps/api/src/modules/auth/hash-gate.ts:44",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "The gate is process-wide (4 running + 32 waiting). An attacker holding about 36 addresses (or /64s, which is cheap over IPv6) sends a steady stream of sign-ins, each address within its 30-per-15-min budget, so the queue stays full. Every new legitimate sign-in or password reset then answers 429 for as long as the attack lasts. Seen in miniature during re-validation: 8 of 70 concurrent requests from distinct addresses were refused. Existing sessions keep working. Recorded as a boundary in .forge/DECISIONS.md (2026-12-16T10:54:25.192Z). It stays open because only the user can accept a risk; no user words of acceptance are recorded.",
+    "fix": "Before real data, put a limit in front of the app (Caddy rate_limit module or an upstream protection service). Optionally give a small reserved share of the gate to e-mails that signed in successfully before."
+  },
+  {
+    "id": "SEC-11",
+    "severity": "low",
+    "title": "Millisecond window after change-password in which an older reset link can still overwrite the new password",
+    "file": "apps/api/src/modules/auth/routes.ts:264",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "change-password updates the hash through Better Auth, then voids the links in a separate transaction (routes.ts:264). Someone holding an older valid link who submits it in that gap of a few milliseconds sets their own password. The reset deletes every session, so the owner is signed out and notices. In practice the attacker cannot hit the window without knowing when the change happens. Recorded as a boundary in .forge/DECISIONS.md (2026-12-16T10:54:25.267Z); open until the user accepts it.",
+    "fix": "Lock the login before changing the password: take the auth_user row FOR UPDATE, delete its links, then call the update in the same transaction, or verify the current password and store the new hash yourself as reset.ts does."
+  },
+  {
+    "id": "SEC-12",
+    "severity": "medium",
+    "title": "Per-address sign-in budget collapses for clients that share an address: all IPv6 users arrive from the Docker bridge gateway",
+    "file": "apps/api/src/modules/auth/abuse.ts:80",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": false,
+    "exploit": "HARDEN-SEC-1 added a 30-failures-per-15-min budget and a sign-in lock, both keyed by the client address (abuse.ts:80, routes.ts:142); the budget is checked before the password. Verified: after 30 failures from one address, the correct admin password from the same address answered 429. docker/Caddyfile:10 itself notes that with Docker's userland proxy every IPv6 (and hairpin) client reaches Caddy from the private bridge gateway, and docs/deploy.md:39 asks for AAAA records. One attacker over IPv6 can therefore send 30 wrong passwords and lock every IPv6 user out of sign-in (and, with 10 requests, out of reset) for 15 minutes, renewable indefinitely. Users behind one office NAT share the same fate, and all their sign-ins are serialised on one lock. Before the fix the same collapse already allowed a 5-attempt lockout of one named user; now it takes out everybody on that path, e.g. Maria during the demo if her network uses IPv6.",
+    "fix": "Make Caddy see real client addresses: enable IPv6 on the compose network with userland-proxy off (daemon.json \"userland-proxy\": false, \"ip6tables\": true), or publish no AAAA record until then; document it in docs/deploy.md. Then, if Caddy reports the bridge gateway as a client address, refuse it in clientKey or exempt it from the per-address budget so it cannot become a shared bucket."
   }
 ]
