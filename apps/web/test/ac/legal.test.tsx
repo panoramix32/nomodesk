@@ -60,6 +60,7 @@ describe("legal pages", () => {
     installAdminApi();
     const account = await renderRouteW3("/account");
     expect(account.found, "a page exists at /account").toBe(true);
+    await screen.findByRole("navigation", { name: "Κύρια πλοήγηση" });
     await within(main()).findByRole("heading", { level: 1 });
     for (const page of PAGES) await waitFor(() => expect(hrefs(), `/account links to ${page}`).toContain(page));
   });

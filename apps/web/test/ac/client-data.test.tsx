@@ -96,6 +96,7 @@ describe("data controls and my data", () => {
       card.unmount();
 
       const account = await openCard("/account");
+      await screen.findByRole("navigation", { name: "Κύρια πλοήγηση" });
       expect(await within(main()).findByText("Λήψη των δεδομένων μου"), `${user} finds the download of own data`).toBeInTheDocument();
       account.unmount();
       vi.restoreAllMocks();
