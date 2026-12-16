@@ -326,12 +326,11 @@ describe("editing the matter itself", () => {
 describe("the business date of a matter page", () => {
   beforeEachFakeClock();
 
-  it("AC-UX-5: three seconds after the steps are shown with no answer to the business-date request they show plain dates and a notice with a retry button, and the retry brings 'σήμερα' back once the API answers", async () => {
+  it("AC-UX-5: three seconds after the steps are shown with no answer from GET /today they show plain dates and a notice with a retry button, and the retry brings 'σήμερα' back once the API answers", async () => {
     let answering = false;
     const api = installDemoApiW2();
     server.use(
       http.get(`${API}/today`, () => (answering ? HttpResponse.json(todayResponse(api.state, "office", "MT")) : new Promise<never>(() => undefined))),
-      http.get(`${API}/business-date`, () => (answering ? HttpResponse.json({ businessDate: todayResponse(api.state, "office", "MT").date }) : new Promise<never>(() => undefined))),
     );
     const matter = matterByCode("Φ-2026/033");
     const rendered = await renderRouteW2(`/matters/${ids.matter(matter.id)}`);
@@ -345,7 +344,7 @@ describe("the business date of a matter page", () => {
       return check();
     };
     const shown = await pump(1000, () => screen.queryByRole("heading", { level: 1, name: matter.title }) !== null && screen.queryByText(title("a8")) !== null);
-    expect(shown, "the matter page shows its data while the business-date request is pending").toBe(true);
+    expect(shown, "the matter page shows its data while GET /today is pending").toBe(true);
     const notice = () => screen.queryByText(/Η σημερινή ημερομηνία δεν φορτώθηκε/);
 
     await pump(2500);
