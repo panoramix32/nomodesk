@@ -136,9 +136,22 @@
     "title": "Per-address sign-in budget collapses for clients that share an address: all IPv6 users arrive from the Docker bridge gateway",
     "file": "apps/api/src/modules/auth/abuse.ts:80",
     "found": "release",
-    "status": "open",
+    "status": "fixed",
     "beforeRealData": false,
     "exploit": "HARDEN-SEC-1 added a 30-failures-per-15-min budget and a sign-in lock, both keyed by the client address (abuse.ts:80, routes.ts:142); the budget is checked before the password. Verified: after 30 failures from one address, the correct admin password from the same address answered 429. docker/Caddyfile:10 itself notes that with Docker's userland proxy every IPv6 (and hairpin) client reaches Caddy from the private bridge gateway, and docs/deploy.md:39 asks for AAAA records. One attacker over IPv6 can therefore send 30 wrong passwords and lock every IPv6 user out of sign-in (and, with 10 requests, out of reset) for 15 minutes, renewable indefinitely. Users behind one office NAT share the same fate, and all their sign-ins are serialised on one lock. Before the fix the same collapse already allowed a 5-attempt lockout of one named user; now it takes out everybody on that path, e.g. Maria during the demo if her network uses IPv6.",
-    "fix": "Make Caddy see real client addresses: enable IPv6 on the compose network with userland-proxy off (daemon.json \"userland-proxy\": false, \"ip6tables\": true), or publish no AAAA record until then; document it in docs/deploy.md. Then, if Caddy reports the bridge gateway as a client address, refuse it in clientKey or exempt it from the per-address budget so it cannot become a shared bucket."
+    "fix": "Make Caddy see real client addresses: enable IPv6 on the compose network with userland-proxy off (daemon.json \"userland-proxy\": false, \"ip6tables\": true), or publish no AAAA record until then; document it in docs/deploy.md. Then, if Caddy reports the bridge gateway as a client address, refuse it in clientKey or exempt it from the per-address budget so it cannot become a shared bucket.",
+    "fixedIn": "48d3263",
+    "verification": "Re-validated at ebaab9e (local api, TRUST_PROXY=127.0.0.1, PROXY_NETWORK=172.31.250.0/24). From the gateway address via the trusted proxy: 32 failures with rotating e-mails gave all 401 and the correct password then gave 200; one e-mail six times still gave 429 on the 6th (per-email limit kept). A real client address still got 429 after 30. A non-proxy peer sending a spoofed X-Forwarded-For of the gateway address was ignored and got 429 after 30. The api logs one non-client warning. Docs, Caddyfile and deploy.sh now say A records only."
+  },
+  {
+    "id": "SEC-13",
+    "severity": "low",
+    "title": "If IPv6 is published against the docs, IPv6 users share one address: a named user can be locked out and login_failed growth is bounded only by the hash gate",
+    "file": "apps/api/src/modules/auth/routes.ts:140",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "This is the residual of SEC-12, documented in docs/deploy.md:471. With an AAAA record and the IPv4-only compose network, every IPv6 client resolves to the bridge gateway in PROXY_NETWORK. Per-address budgets are skipped there, so five wrong passwords for maria@... from any IPv6 host give 429 to every IPv6 user signing in as her for 15 minutes (per email+IP key on the shared address). Rotating e-mails over IPv6 is then limited only by the hash gate, so login_failed audit rows (undeletable for 24 months) can grow at hash-gate throughput. Mitigations in place: the docs forbid AAAA for v0.1.0, deploy.sh warns when one exists, and the api logs a warning on the first non-client request.",
+    "fix": "Before any AAAA record: run the compose network with IPv6 enabled and userland-proxy off, proven on the real VPS, so Caddy sees real IPv6 client addresses (then drop the PROXY_NETWORK exemption for clients). Until then keep deploy.sh's AAAA check and consider making it refuse rather than warn."
   }
 ]
