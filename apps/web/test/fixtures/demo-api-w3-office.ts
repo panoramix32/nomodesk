@@ -320,7 +320,7 @@ export function installOfficeApi(options: OfficeApiOptions = {}): OfficeApi {
       current = key;
       base.setUser(key);
     },
-    invoices: () => sortedInvoices().map((i) => structuredClone(i)),
+    invoices: () => sortedInvoices(),
     feedUrl: () => feedUrl,
     feedActive: () => feed,
     get removalFails() {
