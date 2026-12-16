@@ -14,7 +14,7 @@ import { useCallback, useMemo } from "react";
 import { useAnnounce, useToast } from "@/components/shell/Toast";
 import { api } from "@/lib/api";
 import { describeProblem } from "@/lib/problems";
-import { classifyFailure, quickFailuresOf } from "./failures";
+import { classifyFailure, isKeyExpired, quickFailuresOf } from "./failures";
 import { useFreshEntry } from "./fresh";
 import { findCachedStepTitle } from "./queries";
 
@@ -92,13 +92,25 @@ export function useQuickTime(): QuickTimeMutation {
     },
     [queryClient],
   );
+  // A retry whose key the server no longer keeps is not sent: it would be recorded again (the row offers no such retry; the
+  // user checks the step's total and presses +15′ or +30′ as a new press).
+  const staleRetry = useCallback(
+    ({ actionId, retryOf }: QuickVariables): boolean => {
+      const entry = retryOf ? quickFailuresOf(queryClient).find(actionId, retryOf) : undefined;
+      return entry !== undefined && isKeyExpired(entry, Date.now());
+    },
+    [queryClient],
+  );
   const send = useCallback(
-    (variables: QuickVariables, options?: MutateOptions) => mutate(keyed(variables), options),
-    [mutate, keyed],
+    (variables: QuickVariables, options?: MutateOptions) => {
+      if (!staleRetry(variables)) mutate(keyed(variables), options);
+    },
+    [mutate, keyed, staleRetry],
   );
   const sendAsync = useCallback(
-    (variables: QuickVariables, options?: MutateOptions) => mutateAsync(keyed(variables), options),
-    [mutateAsync, keyed],
+    (variables: QuickVariables, options?: MutateOptions) =>
+      staleRetry(variables) ? Promise.reject(new Error("The key of this press has expired")) : mutateAsync(keyed(variables), options),
+    [mutateAsync, keyed, staleRetry],
   );
   return useMemo(() => ({ ...mutation, mutate: send, mutateAsync: sendAsync }), [mutation, send, sendAsync]);
 }
