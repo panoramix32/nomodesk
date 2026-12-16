@@ -1,0 +1,101 @@
+[
+  {
+    "id": "SEC-1",
+    "severity": "medium",
+    "title": "Unauthenticated sign-in has no per-IP budget: rotating e-mails gives unlimited Argon2id work and permanent audit rows",
+    "file": "apps/api/src/modules/auth/routes.ts:105",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": false,
+    "exploit": "The sign-in limit is keyed by email+IP (routes.ts:105) and the global 300/min limit skips anonymous requests (plugins/rate-limit.ts:18). A script that sends POST /auth/sign-in/email with a new random e-mail each time is never throttled. Each attempt runs Argon2id (19 MiB, Better Auth hashes unknown e-mails too), and attempts on different keys run in parallel because the keyed lock is per key. A few hundred concurrent requests exhaust CPU/RAM on a small VPS and take the demo down. Each failure also writes a login_failed audit row (routes.ts:143-146) that the immutability trigger forbids deleting for 24 months, so the audit table grows without bound. The same gap allows password spraying across the six seeded e-mails, which are public in the repo.",
+    "fix": "Add a per-IP limit on failed sign-ins (e.g. 30 per 15 min, on top of email+IP) and a small process-wide concurrency cap (semaphore) around password hashing/verification. Also rate-limit or aggregate login_failed audit rows per IP and window, e.g. write one row per IP per minute with a count."
+  },
+  {
+    "id": "SEC-2",
+    "severity": "medium",
+    "title": "Attachment file name extension is not reconciled with the sniffed type (PDF/HTML polyglot downloads as .html)",
+    "file": "apps/api/src/modules/attachments/rules.ts:110",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "Verified by request: a body of '%PDF-1.4\\n<html><script>alert(1)</script>' uploaded as 'a.html' was accepted (201) and stored as application/pdf under the name 'a.html'. The download is served with Content-Disposition filename=\"a.html\" (rules.ts:148). A colleague who downloads and opens it gets the HTML and script run in the local browser (file://), or a .bat/.hta on Windows. Client e-mails can be uploaded as received, so this lets a hostile file past the type allow-list that SPEC §8 presents as the control, while malware scanning is still undecided (§11.4 item 7).",
+    "fix": "In safeFileName/storeUpload (or contentDisposition), when the name's extension is not one of the detected type's extensions, replace it or append the detected one (a.html -> a.html.pdf). Keep the original name in the database for display if wanted, but never serve an extension that differs from the stored type."
+  },
+  {
+    "id": "SEC-3",
+    "severity": "medium",
+    "title": "Backups are copied off-host in plaintext when AGE_RECIPIENT is empty; nothing enforces encryption",
+    "file": "deploy/backup.sh:112",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "deploy/.env.example ships AGE_RECIPIENT empty. With RCLONE_REMOTE set (or BACKUP_REQUIRE_OFFSITE=1), backup.sh uploads the unencrypted pg_dump (privileged notes, client data) and the Garage data tarball (all attachments) to a third-party bucket with --immutable. Anyone with access to that bucket, or a leaked rclone token, reads every matter. Deleted clients also stay in those immutable copies. §11.4 item 4 requires encrypted off-host backups, but the script only warns about encryption, never enforces it.",
+    "fix": "Refuse the offsite copy (exit non-zero) when RCLONE_REMOTE is set and AGE_RECIPIENT is empty, at least when DEMO_MODE is not true. Document the bucket retention so that erasure reaches backups within a stated period, and add it to the DPA/privacy notice."
+  },
+  {
+    "id": "SEC-4",
+    "severity": "low",
+    "title": "Public password reset (and change-password) leaves the login's other reset/invitation links valid",
+    "file": "apps/api/src/modules/auth/routes.ts:221",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "Verified by request: two links for one login (a 7-day invitation-style link and a 60-minute reset link). After the 60-minute link set a new password, the 7-day link still answered 200, overwrote the new password, and that password then signed in. Someone holding an older mail (a forwarded invitation, an old reset mail in a shared mailbox) can take the account back after its owner reset or changed the password. set-password voids all links (auth/admin.ts:129); the HTTP reset and change paths do not. Note on the reviewer's assumption: the reset route never removes a credential. Better Auth's resetCredentialPassword updates the credential, or creates one for an invited login, and deletes all sessions.",
+    "fix": "After a successful auth.api.resetPassword (owner known from the pre-lookup) and after changePassword, delete auth_verification rows whose value is the auth user id, in the same way AuthAdmin.setPassword does."
+  },
+  {
+    "id": "SEC-5",
+    "severity": "low",
+    "title": "Authenticated JSON responses carry no Cache-Control: no-store",
+    "file": "apps/api/src/plugins/security.ts:58",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "Only get-session, downloads, exports, config and iCal set no-store. Client card, timeline (privileged notes), finance and audit answers have no caching directive (verified on GET /clients). Browsers can keep them in the disk cache of a shared or lost office Mac after sign-out, and anyone who reads the profile directory can recover note text (ASVS 8.2.1).",
+    "fix": "In the security plugin's onSend hook, set 'Cache-Control: no-store' on every response unless a route has already set its own value."
+  },
+  {
+    "id": "SEC-6",
+    "severity": "low",
+    "title": "GitHub Actions pinned to mutable major tags in jobs holding packages:write and the VPS SSH key",
+    "file": ".github/workflows/release.yml:88",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "release.yml (packages: write) uses docker/login-action@v4, docker/build-push-action@v7, docker/metadata-action@v6. deploy.yml passes VPS_SSH_KEY. ci.yml uses pnpm/action-setup@v6. A retagged or compromised action release could push a backdoored api image to ghcr, which deploy.sh then pulls onto the server holding client data, or could exfiltrate the SSH key.",
+    "fix": "Pin every third-party action to a full commit SHA (with the version in a comment) and let Dependabot update github-actions once it is unpaused."
+  },
+  {
+    "id": "SEC-7",
+    "severity": "low",
+    "title": "Garage admin API listens on the compose network with a placeholder token that nothing refuses",
+    "file": "docker/garage.toml:17",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "garage.toml binds the admin API on [::]:3903. compose.prod.yml:140 passes GARAGE_ADMIN_TOKEN, whose deploy example value is 'change-me-openssl-rand-hex-32', and the api only refuses placeholder S3 secrets and storage-init.sh only refuses the all-zero values. If the operator leaves the token unchanged, any process that gains code execution in another container on the network (e.g. the web container) can create keys or grant itself bucket access and read every attachment.",
+    "fix": "Drop the [admin] section or bind it to 127.0.0.1 (the scripts use the CLI inside the container). Otherwise, make storage-init.sh/deploy.sh refuse a GARAGE_ADMIN_TOKEN that contains a placeholder marker."
+  },
+  {
+    "id": "SEC-8",
+    "severity": "low",
+    "title": "api and web containers do not run with a read-only root filesystem",
+    "file": "docker/compose.prod.yml:19",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "The hardening anchor sets no-new-privileges, cap_drop ALL and a non-root user, but has no read_only: true. An attacker with code execution in the api (e.g. through a future dependency RCE) can rewrite dist/*.js inside the container, so a backdoor persists until the container is recreated.",
+    "fix": "Add read_only: true plus tmpfs: [/tmp] to x-hardening for api and web, and check that Next's cache directory is a tmpfs or disabled."
+  },
+  {
+    "id": "SEC-9",
+    "severity": "low",
+    "title": "pnpm audit --prod: 3 moderate advisories (esbuild via drizzle-kit, minimatch x2 via archiver)",
+    "file": "apps/api/package.json:50",
+    "found": "release",
+    "status": "open",
+    "beforeRealData": false,
+    "exploit": "GHSA-67mh-4wv8-2f99 (esbuild dev server, path better-auth>drizzle-kit>@esbuild-kit) and GHSA-g3hv-75wg-m249 / GHSA-c859-jr93-m5j4 (minimatch via archiver>readdir-glob). The api never starts an esbuild server, and archiver is only given in-memory buffers with no glob from user input, so none of them is reachable today. They do keep CI's audit step noisy and ship dev tooling in the prod graph.",
+    "fix": "Add pnpm.overrides minimatch>=11.0.8 (or check archiver's latest release), and make sure drizzle-kit is not resolved into the production deploy (it is a devDependency and is pulled in only as better-auth's optional peer)."
+  }
+]

@@ -181,7 +181,8 @@ Exit code 0 means every step passed. It names steps and sizes only, never keys o
    invitation in the app (see "Users and passwords").
 
    Exit codes: 0 created · 1 password refused or another failure (nothing created) · 3 a practice or a person exists · 64 usage
-   (an unknown or missing option, or a password on the command line).
+   error (an unknown, missing, duplicate or invalid option, a positional argument, a bad `--password-fd`, or a password given on the
+   command line; nothing is read and nothing is opened).
 
    A new practice starts with no categories and no templates. After the first sign-in, the first screen and Νέος φάκελος
    say so and point the administrator to Ευρετήριο › Κατηγορίες, where the categories and templates are added.
