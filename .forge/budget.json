@@ -6,7 +6,7 @@
     "define": 200000,
     "design": 3000000,
     "spec": 1500000,
-    "build": 56000000,
+    "build": 62000000,
     "release": 400000,
     "change": 2500000,
     "improve": 400000
@@ -35,6 +35,13 @@
       "to": 56000000,
       "by": "Προχώρησε δίχως περικοπές μέχρι το τέλος και αυξάνοντας το token budget σε κάθε περίπτωση που απαιτείται. (user, 14 Dec 2026, standing instruction; applied 15 Dec before wave 3: card-size estimate 50.6 M)",
       "at": "2026-12-15T14:39:41.734Z"
+    },
+    {
+      "phase": "build",
+      "from": 56000000,
+      "to": 62000000,
+      "by": "Αύξησε και το token budget σου όταν απαιτείται μόνος σου / Προχώρησε δίχως περικοπές μέχρι το τέλος και αυξάνοντας το token budget σε κάθε περίπτωση που απαιτείται (standing instructions, 14 Dec); wave 4 is 6.8M by card values, build estimate 57.4M",
+      "at": "2026-12-16T04:59:20.810Z"
     }
   ]
 }
