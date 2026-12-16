@@ -1,7 +1,20 @@
 # HARDEN — triage of every open item before Gate G4 (v0.1.0, demonstration release)
 
 > Written on 16 Dec 2026 after wave 4 closed (CI green on `926402e`, main at `dd8a163`). Sources: every ruling and boundary in `.forge/DECISIONS.md` that says deferred, harden, before release or before real data (waves 0 to 4); TASKS.md, "Harden / later"; SPEC §11.4 and §15. Each item was checked against the code on main; items that a later card or integration fix already closed are listed at the end and have no id.
-> This file changes nothing: no code, no test, no other spec file. It supersedes the table "Harden / later" of TASKS.md as the list to work from (spec touch H-10).
+> It supersedes the table "Harden / later" of TASKS.md as the list to work from.
+> **Status on 16 Dec 2026 before G4 (main at `4bde760`):** 9 of the 10 A items are done (H-1 as HARDEN-WEB-1, H-2 and H-3 as HARDEN-OPS-1, H-5 to H-10 as the spec amendments of 16 Dec 2026 before G4); H-4 is not done and stays a to-do of the user. The release security review added 9 findings: 5 fixed in HARDEN-SEC-1, 4 open and low (§6). Its rulings added H-64 to H-72.
+
+## From demo to real client data: the scope of the next phase
+
+v0.1.0 is a demonstration release on fictional data. Everything below is triage B: recorded, not built. Sizes are rough and use the change-request sizes of `.forge/budget.json` (S about 0.6 M tokens, M about 2.5 M, L about 8 M); for work by people the size is the build part only.
+
+| Group | Items | What it is | Rough size |
+|---|---|---|---|
+| **The 12 items of SPEC §11.4** | H-11 to H-19 (9 rows) | Mostly not software: a lawyer reviews the 9 templates; the commercial and IP agreement with Maria; the data-processing agreement and subprocessors; an EU host with disk encryption; an EU mail provider; DPIA screening and the bar association; the decision on malware scanning and an external review against ASVS level 1; the accountant on myDATA; the name check; the decision on the iCal feed. The build part: encrypted off-host backups with one passed restore drill (AC-OPS-2), a fresh database with `create-admin`, one operator run of the production smoke script | **M** for the build part; the rest is elapsed time and other people, and it sets the date |
+| **Engineering** | H-20 to H-34, H-65, H-66, H-72 (18 rows) | Two larger pieces: the client export as a streamed download (H-23) and tests on a practice of realistic size (H-27). Sixteen small ones: the starting taxonomy (the user's decision first, H-20), the key of a one-click time across a reload (H-21), one retry on a deadlock (H-22), a sweeper for orphaned files (H-24), failed-job text (H-25), a request timeout (H-26), cached data after sign-out (H-28), the licence report (H-29), people-list rows in the access log (H-30), mail errors told apart (H-31), the CORS header list (H-32), `create-admin` hardening (H-33), Dependabot back on (H-34), auth limits measured on the real server (H-65), a rate limit at the edge (H-66), backup retention against erasure (H-72) | **L**, as two change requests (one M for H-23 and H-27, one M for the rest) |
+| **Security, the open low findings** | H-68 to H-71 (SEC-6 to SEC-9) | Configuration, no product code: GitHub Actions pinned to commit ids; the Garage admin port; read-only containers; three moderate advisories in the dependency graph | **S** |
+
+Not in this scope: the 31 C items (change requests after the release, or dropped), and H-4, the one A item left.
 
 **Triage.**
 - **A** = fix before the v0.1.0 demo release: a false statement shown to the user, a correctness or safety risk that a demo can reach, or cheap and clearly beneficial.
@@ -14,16 +27,16 @@ A was applied strictly. The demo runs on fictional data with a handful of invite
 
 | ID | Item | Source | Area | Triage |
 |---|---|---|---|---|
-| H-1 | The notice after a one-click time whose answer was lost says "Η «Δοκιμή ξανά» δεν θα τα μετρήσει δύο φορές". In a tab left open for more than 24 hours the key has expired and the retry writes a second time, so the sentence is false there. Fix: once `IDEMPOTENCY_TTL_HOURS` have passed since the failed attempt (elapsed time, not a business date) the notice uses a second text without the claim; add the missing builder test for a retry that fails again and stays "lost" | ruling 2026-12-16T09:09:40.681Z | web | A |
-| H-2 | `docs/deploy.md` describes exit code 64 of `create-admin` as "an unknown or missing option, or a password on the command line"; the command also answers 64 for any positional value. One phrase | ruling 2026-12-16T07:15:40.817Z | ops-docs | A |
-| H-3 | The root `.env.example` does not name `MAX_BODY_SIZE`, while SPEC §17 says every variable is listed there. Add one commented line with the default `25MB` and "set only behind a proxy" (commented, so that `pnpm dev` from a copied file is unchanged) | ruling 2026-12-16T07:15:40.817Z | ops-docs | A |
-| H-4 | Three things no browser check has seen, on the engine every user has (WebKit), at 390 px and 1440 px: Οικονομικά without data at 390 px; the owner select of the composer (fixed 12rem with ellipsis); the tables that are stacked with explicit roles (invoices ledger, users, external associates). A check by the design-director with captures, not a build: a finding that hides a control or data is fixed in the web batch, anything else joins H-36 to H-41 | rulings 2026-12-16T08:54:38.288Z, 2026-12-15T18:25:15.675Z, 2026-12-16T01:26:57.544Z | web | A |
-| H-5 | SPEC §4.2 says "No deadlock is possible". Untrue for one case: a keyed write that takes over a key older than 24 hours can lose a deadlock (40P01, answered 500, nothing written) while the client or matter of that key's old entry is being purged. Spec touch (§3 below); the code fix is H-22 | boundary 2026-12-16T07:04:12.439Z | spec | A |
-| H-6 | SPEC §4.2 says that a click whose answer was lost "is counted once". True only for the retry of the same attempt, in the same tab, within 24 hours; after a reload, in a second tab, after the 24 hours or on a fresh press it can be recorded twice. Spec touch; the product decision behind it is H-21 | boundary 2026-12-16T06:42:18.328Z | spec | A |
-| H-7 | SPEC §11.2 lists what the client export holds and §3 marks `idempotency_keys` as privileged content; the export leaves the stored answers out. To confirm in the spec: they are transient copies (24 hours at most) of an entry whose note the export already carries, and they are deleted with the client. Spec touch, no code | ruling 2026-12-16T07:04:12.511Z | spec | A |
-| H-8 | SPEC §6 says the SMTP time limits are `MAIL_TIMEOUTS` in `modules/mail/mailer.ts`, "code constants". As built there are two sources: `config/env.ts` (`withSmtpTimeouts`) appends the limits, and a DNS limit of 10 s, to `SMTP_URL`, and those win. Spec touch now; one source in code is H-58 | ruling 2026-12-16T06:55:53.391Z | spec | A |
-| H-9 | Stale statements in SPEC §1, §12.4 and §15: `phases.build` holds 62 M since 16 Dec 2026, not 56 M; "the user has not seen the design" (§1 top risk 2, §15 row 2) is no longer true since his confirmation of 15 Dec 2026; §6 words exit code 64 as `docs/deploy.md` did (H-2) | rulings 2026-12-16T04:59:20.814Z, 2026-12-15T04:34:37.631Z | spec | A |
-| H-10 | TASKS.md: "Harden / later" should point to this file, and the review focus of T-47 says that `/ICAL/` and doubled or trailing slashes get the 404 of an unknown token; as built they get the app-wide 404 and do not spend the IP's budget, which is what SPEC §4.10 says ("every other spelling that the router would decode") | ruling 2026-12-16T07:15:40.817Z | spec | A |
+| H-1 | The notice after a one-click time whose answer was lost says "Η «Δοκιμή ξανά» δεν θα τα μετρήσει δύο φορές". In a tab left open for more than 24 hours the key has expired and the retry writes a second time, so the sentence is false there. Fix: once `IDEMPOTENCY_TTL_HOURS` have passed since the failed attempt (elapsed time, not a business date) the notice uses a second text without the claim; add the missing builder test for a retry that fails again and stays "lost" | ruling 2026-12-16T09:09:40.681Z | web | A · **done** (HARDEN-WEB-1, ruling 2026-12-16T10:30:20.565Z): after 24 hours minus a margin of 10 minutes from the press the notice offers no retry and makes no promise |
+| H-2 | `docs/deploy.md` describes exit code 64 of `create-admin` as "an unknown or missing option, or a password on the command line"; the command also answers 64 for any positional value. One phrase | ruling 2026-12-16T07:15:40.817Z | ops-docs | A · **done** (HARDEN-OPS-1, ruling 2026-12-16T10:16:53.192Z) |
+| H-3 | The root `.env.example` does not name `MAX_BODY_SIZE`, while SPEC §17 says every variable is listed there. Add one commented line with the default `25MB` and "set only behind a proxy" (commented, so that `pnpm dev` from a copied file is unchanged) | ruling 2026-12-16T07:15:40.817Z | ops-docs | A · **done** (HARDEN-OPS-1) |
+| H-4 | Three things no browser check has seen, on the engine every user has (WebKit), at 390 px and 1440 px: Οικονομικά without data at 390 px; the owner select of the composer (fixed 12rem with ellipsis); the tables that are stacked with explicit roles (invoices ledger, users, external associates). A check by the design-director with captures, not a build: a finding that hides a control or data is fixed in the web batch, anything else joins H-36 to H-41 | rulings 2026-12-16T08:54:38.288Z, 2026-12-15T18:25:15.675Z, 2026-12-16T01:26:57.544Z | web | A · **not done**: WebKit is not installed on the build machine (ruling 2026-12-16T10:30:20.565Z). The e2e run in CI covers WebKit for the acceptance specs; a look at these three places in real Safari is the user's to-do before he shows the demo |
+| H-5 | SPEC §4.2 says "No deadlock is possible". Untrue for one case: a keyed write that takes over a key older than 24 hours can lose a deadlock (40P01, answered 500, nothing written) while the client or matter of that key's old entry is being purged. Spec touch (§3 below); the code fix is H-22 | boundary 2026-12-16T07:04:12.439Z | spec | A · **done** (SPEC §4.2, §15) |
+| H-6 | SPEC §4.2 says that a click whose answer was lost "is counted once". True only for the retry of the same attempt, in the same tab, within 24 hours; after a reload, in a second tab, after the 24 hours or on a fresh press it can be recorded twice. Spec touch; the product decision behind it is H-21 | boundary 2026-12-16T06:42:18.328Z | spec | A · **done** (SPEC §4.2, §15) |
+| H-7 | SPEC §11.2 lists what the client export holds and §3 marks `idempotency_keys` as privileged content; the export leaves the stored answers out. To confirm in the spec: they are transient copies (24 hours at most) of an entry whose note the export already carries, and they are deleted with the client. Spec touch, no code | ruling 2026-12-16T07:04:12.511Z | spec | A · **done** (SPEC §3, §11.2) |
+| H-8 | SPEC §6 says the SMTP time limits are `MAIL_TIMEOUTS` in `modules/mail/mailer.ts`, "code constants". As built there are two sources: `config/env.ts` (`withSmtpTimeouts`) appends the limits, and a DNS limit of 10 s, to `SMTP_URL`, and those win. Spec touch now; one source in code is H-58 | ruling 2026-12-16T06:55:53.391Z | spec | A · **done** (SPEC §6) |
+| H-9 | Stale statements in SPEC §1, §12.4 and §15: `phases.build` holds 62 M since 16 Dec 2026, not 56 M; "the user has not seen the design" (§1 top risk 2, §15 row 2) is no longer true since his confirmation of 15 Dec 2026; §6 words exit code 64 as `docs/deploy.md` did (H-2) | rulings 2026-12-16T04:59:20.814Z, 2026-12-15T04:34:37.631Z | spec | A · **done** (SPEC §1, §6, §15) |
+| H-10 | TASKS.md: "Harden / later" should point to this file, and the review focus of T-47 says that `/ICAL/` and doubled or trailing slashes get the 404 of an unknown token; as built they get the app-wide 404 and do not spend the IP's budget, which is what SPEC §4.10 says ("every other spelling that the router would decode") | ruling 2026-12-16T07:15:40.817Z | spec | A · **done** (TASKS.md, cards.json) |
 | H-11 | §11.4 item 1: a lawyer reviews the 9 templates (step order, "Πώς" notes, deadlines) and marks them reviewed | SPEC §11.4, §15 | ops-docs | B |
 | H-12 | §11.4 item 2: commercial agreement and IP ownership settled with Maria (was due before wave 2; the user's own conversation) | SPEC §11.4; ruling 2026-12-14T18:08:23.996Z | ops-docs | B |
 | H-13 | §11.4 item 3: data-processing agreement signed, subprocessor list fixed | SPEC §11.4 | ops-docs | B |
@@ -77,10 +90,21 @@ A was applied strictly. The demo runs on fictional data with a handful of invite
 | H-61 | Smoke script: the cleanup trap leaves the token temp file on Ctrl-C (throwaway stack); the `%69cal` check accepts any 404 instead of the api's problem body; the target-path expression exists twice (`ical/canonical.ts`, `framework-errors.ts`) | ruling 2026-12-16T07:15:40.817Z | ops-docs, api | C (change request) |
 | H-62 | Stale comment in `apps/web/src/features/settings/users/ResendInvite.tsx` ("a mail failure answers 500 and shows the generic text"); it answers 502 `mail.failed` with its own text since wave 4 | found at this triage | web | C (fix with the next change to that file) |
 | H-63 | Ctrl+C of `pnpm dev` on Windows: a note in the README; the user's own todo | wave 0 | ops-docs | C (dropped: development only) |
+| H-64 | Acceptance rows for the limits against abuse of the auth routes and for the hash gate (30 failed sign-ins per 15 minutes and address, 10 reset requests and 20 reset confirms per hour and address, 4 hashes running, 32 waiting, 5 s): added after the last tests-first set and held by builder tests only (SPEC §5.1) | ruling 2026-12-16T10:54:25.328Z | tests | C (change request, with H-52) |
+| H-65 | The auth limits are code constants because every environment variable must also be passed by the compose file (AC-OPS-1); make them configurable, and set the hash gate from a measurement of Argon2id on the production server, which nobody has taken | ruling 2026-12-16T10:54:25.328Z | api, ops-docs | B |
+| H-66 | A rate limit in front of the app (Caddy or a protection service): an attacker with about 36 addresses can keep the hash gate full, and every new sign-in then answers 429 while it lasts | boundary 2026-12-16T10:54:25.201Z | ops-docs | B |
+| H-67 | After a change or reset of a password an older reset link can overwrite the new password within a window of milliseconds; the reset then ends every session, so the owner notices | boundary 2026-12-16T10:54:25.267Z | api | C (dropped: the boundary stands) |
+| H-68 | SEC-6: GitHub Actions are pinned to major tags in the jobs that hold `packages: write` and the server's SSH key; pin each to a commit id and let Dependabot update them (H-34) | security review, SEC-6 | ops-docs | B |
+| H-69 | SEC-7: the admin API of Garage listens on the compose network and nothing refuses the placeholder token; drop the section, bind it to the container itself, or refuse the placeholder in `storage-init.sh` | security review, SEC-7 | ops-docs | B |
+| H-70 | SEC-8: the api and web containers have a writable root file system; `read_only: true` with a tmpfs for `/tmp` | security review, SEC-8 | ops-docs | B |
+| H-71 | SEC-9: three moderate advisories in `pnpm audit --prod` (esbuild through drizzle-kit, minimatch twice through archiver), none reachable today; an override for minimatch and drizzle-kit out of the production graph | security review, SEC-9 | ops-docs | B |
+| H-72 | The rest of SEC-3: say how long a deleted client stays in the off-host backup copies, and put that period into the data-processing agreement and the privacy page (`docs/dpa-template.md` has the placeholder) | security review, SEC-3 | ops-docs | B |
 
-**Counts:** 63 open items: 10 A (4 to build or check, 6 spec touches), 24 B, 29 C.
+**Counts on 16 Dec 2026 before G4:** 72 items: 10 A (9 done, 1 not done: H-4), 31 B, 31 C. At the triage (commit `1567145`) there were 63: 10 A, 24 B, 29 C; H-64 to H-72 came from the security review and its two boundaries.
 
 ## 2. A items in integration batches
+
+**Status on 16 Dec 2026 before G4:** both batches are merged, the web batch as HARDEN-WEB-1 (H-1) and the ops/docs batch as HARDEN-OPS-1 (H-2, H-3); H-4 was not done (no WebKit on the build machine). The text below is the plan as it was triaged.
 
 Three batches at most were allowed; two are needed. **There is no api batch:** no open api item is a false statement to the user or a risk that a demo reaches (H-22, H-31 and H-32 need a client purge at the same moment, a database outage, or a change of a library default).
 
@@ -91,9 +115,9 @@ Three batches at most were allowed; two are needed. **There is no api batch:** n
 
 The two batches share no file. Spec touches H-5 to H-10 are the architect's, in `.forge/spec/**` only, and can be made while the batches run.
 
-## 3. Spec touches to make later (sentences now known to be untrue or stale)
+## 3. Spec touches (sentences that were untrue or stale) — made on 16 Dec 2026 before G4
 
-Not made in this commit. Each keeps `spec check` at 99: none adds or changes an acceptance row, a card or an NFR row.
+All made: SPEC §14, "Amendments of 16 Dec 2026 before Gate G4". The table is kept as the record of what was wrong. Each keeps `spec check` at 99: none adds or changes an acceptance row, a card or an NFR row.
 
 | ID | Where | What it says | What is true |
 |---|---|---|---|
@@ -131,5 +155,19 @@ Checked by reading the tests under `apps/*/test/ac`, `packages/*/test` and `e2e/
 
 ## 6. Security findings
 
-_Left empty for the orchestrator: the security review runs in parallel._
+From `.forge/security/FINDINGS.json` (release security review, 9 findings: 3 medium, 6 low; none high or critical) and the rulings of 16 Dec 2026. The file itself still shows every finding as open; the status below follows the merge of HARDEN-SEC-1 (`fde2c6c`, code review PASS on the recheck).
+
+| Finding | Severity | What it was | Status |
+|---|---|---|---|
+| SEC-1 | medium | Sign-in had no budget per client address: cycling through emails gave unlimited password hashing | **Fixed** (HARDEN-SEC-1): 30 failed sign-ins per 15 minutes per address, 10 reset requests and 20 reset confirms per hour per address, IPv6 by /64, and at most 4 hashes running with 32 waiting for 5 s (SPEC §5.1). Left over: H-64, H-65, H-66 |
+| SEC-2 | medium | The name of an upload was not reconciled with its detected type (a PDF that is also HTML downloaded as `.html`) | **Fixed** (HARDEN-SEC-1): the stored and served name gets the extension of the detected type; renamed, not refused, because AC-FILE-4 requires the upload to be accepted (SPEC §8) |
+| SEC-3 | medium | Backups were copied off the host unencrypted if `AGE_RECIPIENT` was empty | **Fixed** (HARDEN-SEC-1): the off-host copy is refused with exit 3 unless `BACKUP_ALLOW_PLAINTEXT_OFFSITE=1` (SPEC §2.4, §17). Left over: H-72 |
+| SEC-4 | low | A reset or change of password left the login's other reset and invitation links valid | **Fixed** (HARDEN-SEC-1): they are voided, and a reset ends every session (SPEC §6). Left over: the window of H-67 |
+| SEC-5 | low | Authenticated JSON answers carried no `Cache-Control: no-store` | **Fixed** (HARDEN-SEC-1): every answer without a policy of its own is `no-store` (SPEC §5) |
+| SEC-6 | low | GitHub Actions pinned to major tags in jobs with `packages: write` and the SSH key | **Open**, B: H-68 |
+| SEC-7 | low | Garage admin API on the compose network with a placeholder token that nothing refuses | **Open**, B: H-69 |
+| SEC-8 | low | api and web containers without a read-only root file system | **Open**, B: H-70 |
+| SEC-9 | low | Three moderate advisories in `pnpm audit --prod`, none reachable today | **Open**, B: H-71 |
+
+No finding of severity critical or high is open. Two boundaries were recorded with the fixes: H-66 and H-67.
 
