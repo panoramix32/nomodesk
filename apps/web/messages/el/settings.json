@@ -52,7 +52,9 @@
     "added": "Η κατηγορία «{name}» προστέθηκε.",
     "renamed": "Η κατηγορία μετονομάστηκε σε «{name}».",
     "archived": "Η κατηγορία «{name}» αρχειοθετήθηκε.",
-    "templates": "{count, plural, =0 {χωρίς πρότυπο} one {# πρότυπο} other {# πρότυπα}}"
+    "matters": "{count, plural, one {# φάκελος} other {# φάκελοι}}",
+    "templates": "{count, plural, =0 {χωρίς πρότυπο} one {# πρότυπο} other {# πρότυπα}}",
+    "counts": "{matters} · {templates}"
   },
   "failure": {
     "title": "Η αλλαγή δεν αποθηκεύτηκε.",

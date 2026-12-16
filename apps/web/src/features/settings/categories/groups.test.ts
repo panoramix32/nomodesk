@@ -9,6 +9,7 @@ const category = (n: number, name: string, groupName: string, sortOrder = n): Ca
   groupName,
   sortOrder,
   archived: false,
+  matterCount: 0,
 });
 
 describe("grouping the categories", () => {

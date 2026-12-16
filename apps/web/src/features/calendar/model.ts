@@ -7,6 +7,18 @@ export const MAX_RANGE_DAYS = 62;
 
 export type CalendarView = "month" | "week";
 
+/** The view named by `?view=`: `week` or `month`; a missing or unknown value means the month. */
+export function viewFromParam(value: string | null | undefined): CalendarView {
+  return value === "week" ? "week" : "month";
+}
+
+/** The address for a change of view: the path with `view` set and every other query parameter kept. */
+export function viewHref(pathname: string, search: URLSearchParams | { toString(): string }, view: CalendarView): string {
+  const params = new URLSearchParams(search.toString());
+  params.set("view", view);
+  return `${pathname}?${params.toString()}`;
+}
+
 export interface MonthModel {
   year: number;
   /** 1..12 */
