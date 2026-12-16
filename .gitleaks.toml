@@ -1,0 +1,14 @@
+# Secret-scan configuration. The default gitleaks rules apply unchanged.
+# One narrow allowlist: two test files hold Idempotency-Key header values (random-looking strings that are
+# not credentials), which the generic-api-key rule reports. Fingerprints in .gitleaksignore cover the same
+# lines but depend on the commit id, so they do not match in a shallow CI checkout.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Idempotency-Key test literals (not credentials)"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^apps/web/test/fixtures/keyed-fixture\.test\.ts$''',
+  '''^packages/api-client/src/client\.test\.ts$''',
+]
