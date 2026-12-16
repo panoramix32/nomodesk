@@ -108,6 +108,8 @@ function statusOf(person: Person | User): "inactive" | "invited" | "active" {
   return "invitePending" in person && person.invitePending ? "invited" : "active";
 }
 
+/* eslint-disable jsx-a11y/no-interactive-element-to-noninteractive-role -- the stylesheet re-displays these rows as stacked cards
+   on a phone, which can make a browser drop the table semantics; the roles name them again (Ledger explicitRoles). */
 function UsersLedger({
   users,
   admin,
@@ -128,17 +130,28 @@ function UsersLedger({
         <Ledger
           caption={t("caption")}
           className="usr-ledger"
+          explicitRoles
           head={
-            <tr>
-              <th scope="col">{t("name")}</th>
-              <th scope="col">{t("role")}</th>
-              <th scope="col">{t("office")}</th>
-              {admin ? <th scope="col">{t("status")}</th> : null}
-              <th scope="col" className="r">
+            <tr role="row">
+              <th scope="col" role="columnheader">
+                {t("name")}
+              </th>
+              <th scope="col" role="columnheader">
+                {t("role")}
+              </th>
+              <th scope="col" role="columnheader">
+                {t("office")}
+              </th>
+              {admin ? (
+                <th scope="col" role="columnheader">
+                  {t("status")}
+                </th>
+              ) : null}
+              <th scope="col" role="columnheader" className="r">
                 {t("rate")}
               </th>
               {admin ? (
-                <th scope="col">
+                <th scope="col" role="columnheader">
                   <span className="sr-only">{t("actions")}</span>
                 </th>
               ) : null}
@@ -149,17 +162,23 @@ function UsersLedger({
             const rate = rateText(user.defaultRateCents);
             const status = statusOf(user);
             return (
-              <tr key={user.id}>
-                <td>
+              <tr key={user.id} role="row">
+                <td role="cell" className="usr-c-name">
                   <span className="usr-name">{user.fullName}</span>
                   {user.isAdmin ? <span className="small muted"> {t("adminMark")}</span> : null}
                 </td>
-                <td>{user.roleTitle ?? ""}</td>
-                <td>{user.office ?? ""}</td>
+                <td role="cell" data-label={t("role")}>
+                  {user.roleTitle ?? ""}
+                </td>
+                <td role="cell" data-label={t("office")}>
+                  {user.office ?? ""}
+                </td>
                 {admin ? (
-                  <td className={status === "active" ? undefined : "usr-flag"}>{t(`statusText.${status}`)}</td>
+                  <td role="cell" data-label={t("status")} className={status === "active" ? undefined : "usr-flag"}>
+                    {t(`statusText.${status}`)}
+                  </td>
                 ) : null}
-                <td className="r num">
+                <td role="cell" data-label={t("rate")} className="r num">
                   {rate ?? (
                     <>
                       <span aria-hidden="true">—</span>
@@ -168,7 +187,7 @@ function UsersLedger({
                   )}
                 </td>
                 {admin && onEdit ? (
-                  <td className="r">
+                  <td role="cell" className="r usr-ac">
                     <Button
                       variant="link"
                       size="sm"
@@ -214,13 +233,22 @@ function ExternalsSection({
         <Ledger
           caption={t("caption")}
           className="usr-ledger"
+          explicitRoles
           head={
-            <tr>
-              <th scope="col">{t("name")}</th>
-              <th scope="col">{t("role")}</th>
-              {onEdit ? <th scope="col">{t("status")}</th> : null}
+            <tr role="row">
+              <th scope="col" role="columnheader">
+                {t("name")}
+              </th>
+              <th scope="col" role="columnheader">
+                {t("role")}
+              </th>
               {onEdit ? (
-                <th scope="col">
+                <th scope="col" role="columnheader">
+                  {t("status")}
+                </th>
+              ) : null}
+              {onEdit ? (
+                <th scope="col" role="columnheader">
                   <span className="sr-only">{t("actions")}</span>
                 </th>
               ) : null}
@@ -228,14 +256,20 @@ function ExternalsSection({
           }
         >
           {externals.map((person) => (
-            <tr key={person.id}>
-              <td>
+            <tr key={person.id} role="row">
+              <td role="cell" className="usr-c-name">
                 <span className="usr-name">{person.fullName}</span>
               </td>
-              <td className="muted">{person.roleTitle ?? ""}</td>
-              {onEdit ? <td>{person.active ? t("active") : t("inactive")}</td> : null}
+              <td role="cell" data-label={t("role")} className="muted">
+                {person.roleTitle ?? ""}
+              </td>
               {onEdit ? (
-                <td className="r">
+                <td role="cell" data-label={t("status")}>
+                  {person.active ? t("active") : t("inactive")}
+                </td>
+              ) : null}
+              {onEdit ? (
+                <td role="cell" className="r usr-ac">
                   <Button
                     variant="link"
                     size="sm"
@@ -253,3 +287,4 @@ function ExternalsSection({
     </>
   );
 }
+/* eslint-enable jsx-a11y/no-interactive-element-to-noninteractive-role */

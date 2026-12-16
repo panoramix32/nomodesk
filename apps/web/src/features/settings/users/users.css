@@ -30,12 +30,13 @@
 }
 .usr-name {
   font-family: var(--font-serif);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 /* Normal row height: the cells sit on the middle of the row and the edit action is the 28 px compact size, so its text is on
    the line of the name. */
+/* Words stay whole (a narrow screen stacks the rows instead, below); only a long unbroken token may wrap. */
 .usr-ledger td {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   padding-top: 8px;
   padding-bottom: 8px;
   vertical-align: middle;
@@ -126,5 +127,62 @@
 @media (max-width: 819.98px) {
   .usr-fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* Phone width: each person is a stacked row (the name on top, then the labelled cells, then the edit action), so no column is
+   squeezed and none is cut off. The table roles are named explicitly in the markup; the labels come from the catalogue
+   through data-label. */
+@media (max-width: 640px) {
+  .usr-ledger thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .usr-ledger,
+  .usr-ledger tbody {
+    display: block;
+    border: 0;
+    background: transparent;
+  }
+  .usr-ledger tr {
+    display: flex;
+    flex-direction: column;
+    padding: 8px 10px;
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule);
+    border-top: 0;
+  }
+  .usr-ledger tbody tr:first-child {
+    border-top: 1px solid var(--color-rule);
+  }
+  .usr-ledger td {
+    border: 0;
+    padding: 2px 0;
+    text-align: left;
+  }
+  .usr-ledger td:empty {
+    display: none;
+  }
+  .usr-ledger td.usr-c-name {
+    font-weight: 600;
+  }
+  .usr-ledger td[data-label] {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: right;
+  }
+  .usr-ledger td[data-label]::before {
+    content: attr(data-label);
+    color: var(--color-ink-3);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-align: left;
+  }
+  .usr-ledger td.usr-ac {
+    text-align: left;
+    padding-top: 4px;
   }
 }

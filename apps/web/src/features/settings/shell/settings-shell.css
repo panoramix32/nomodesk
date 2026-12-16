@@ -53,6 +53,8 @@
   }
   /* A soft edge on the side that still has links to scroll to (a fade that follows the scroll position). */
   .set-nav-list {
+    /* The first link keeps a gap from the left border. */
+    padding-inline: 6px;
     background:
       linear-gradient(to right, var(--color-paper) 30%, transparent) left / 28px 100% no-repeat local,
       linear-gradient(to left, var(--color-paper) 30%, transparent) right / 28px 100% no-repeat local,
