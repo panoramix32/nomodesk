@@ -47,14 +47,14 @@ describe("one-click time on Σήμερα with the Idempotency-Key", () => {
     expect(keyText(first), "the first press sends an Idempotency-Key of 16 to 64 characters").toMatch(KEY_FORMAT);
     expect(first.body).toEqual({ minutes: 15 });
     expect(first.outcome, "the API stored the write and dropped the connection").toBe("dropped");
-    await waitFor(() => expect(rowText()).toContain("Δεν καταγράφηκαν 15′"));
+    await waitFor(() => expect(rowText()).toContain("Δεν ξέρουμε αν καταγράφηκαν 15′"));
 
     await userEvent.click(within(rowOfFinalDraft()).getByRole("button", { name: /^Δοκιμή ξανά/ }));
     await waitFor(() => expect(seen.quickTime).toHaveLength(2));
     const second = seen.quickTime[1]!;
     expect(keyText(second), "the retry sends the key of the failed press").toBe(keyText(first));
     expect(second.body, "the retry sends the same minutes").toEqual(first.body);
-    await waitFor(() => expect(rowText()).not.toContain("Δεν καταγράφηκαν"));
+    await waitFor(() => expect(rowText()).not.toContain("Δεν ξέρουμε αν καταγράφηκαν"));
     await waitFor(() => expect(rowText()).toContain("καταγράφηκαν 15′ σήμερα"));
     expect(within(rowOfFinalDraft()).queryByRole("button", { name: /^Δοκιμή ξανά/ }), "the notice is gone").toBeNull();
 
