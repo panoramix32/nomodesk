@@ -15,6 +15,12 @@
 //     token cannot be guessed, so a 200 for a valid token reveals nothing a miss budget protects.
 //   - a miss is counted against 30 per hour per IP and answers 404, or 429 once that budget is spent.
 // Malformed URLs that the router cannot take reach the same miss through framework-errors.ts.
+// Only the canonical spelling is served (wave 4, SPEC §4.10, ADR-35; canonical.ts): the request target as the client sent
+// it (its first target if framework-errors.ts routed it again) must have the path `/ical/<token>/nomodesk.ics` with a
+// base64url token. Any other spelling the router decodes to this route (`/%69cal/…`, `nomodesk%2Eics`, a
+// percent-encoded token character) is a miss before any lookup: the same 404, counted against the IP, no row written.
+// Spellings the router does not take at all (`/ICAL/…`, a doubled or trailing slash) get the app-wide 404 of the
+// not-found handler, which is the same problem body; they reach no token lookup.
 // A served feed writes one `feed_read` row (owner as actor, the caller's IP) and the fetch time in one transaction
 // before the body is sent; a failed audit insert fails the request (fail closed). The token never reaches a log line
 // (request logs carry the route pattern, plugins/logging.ts), an audit row, a problem body or a rate-limit key.
@@ -26,6 +32,8 @@ import { problem } from "../../lib/problem.js";
 import { limit } from "../../lib/rate-limit.js";
 import { defineRoute } from "../../lib/route.js";
 import { requireAuth } from "../practice/auth.js";
+import { isCanonicalFeedTarget } from "./canonical.js";
+import { firstTarget } from "./framework-errors.js";
 import { buildIcs } from "./ics.js";
 import { icalRepo } from "./repo.js";
 import { FEED_CACHE_CONTROL, FEED_LIMITS, feedWindow, tokenLimitKey, unknownTokenLimitKey } from "./service.js";
@@ -97,6 +105,8 @@ export default async function icalRoutes(app: FastifyInstance): Promise<void> {
   };
 
   defineRoute(app, routes.calendarFeedIcs, async (request, reply) => {
+    // Judged on the target as it arrived, before the token is hashed: a spelling that is not canonical is a miss.
+    if (!isCanonicalFeedTarget(firstTarget(request.raw), request.params.token)) return miss(request);
     const tokenHash = hashFeedToken(request.params.token);
     const feed = await icalRepo.findByHash(app.db, tokenHash);
     if (!feed || !sameFeedHash(feed.tokenHash, tokenHash)) return miss(request);

@@ -46,7 +46,8 @@ The quality gate is `node scripts/gate.mjs quick|full|release` (see `CLAUDE.md`)
 
 Nomodesk is a demonstration system with fictional data. It is not cleared for real client data.
 
-- [Deploying and operating](docs/deploy.md): server setup, domains, storage, seed, users, updates, logs, backup and restore.
+- [Deploying and operating](docs/deploy.md): server setup, domains, storage, the first administrator (`create-admin`),
+  seed, users, updates, logs and the calendar-feed path, backup and restore.
 - [Pre-production checklist](docs/pre-production-checklist.md): the 12 items to close before any real client data.
 - [Data-processing agreement template](docs/dpa-template.md): for the controller and its lawyer to fill in.
 - [Subprocessors](docs/subprocessors.md): the roles to name before real data.
