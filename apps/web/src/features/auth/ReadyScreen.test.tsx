@@ -143,6 +143,32 @@ describe("ReadyScreen guidance for a practice without categories", () => {
     expect(within(panel).queryAllByRole("link")).toHaveLength(0);
   });
 
+  it("replaces the lead that says the taxonomy is loaded with one for an empty practice", async () => {
+    installApi(true);
+    server.use(http.get(`${API_URL}/practice/summary`, () => HttpResponse.json(emptySummary)));
+    renderWithProviders(<ReadyScreen />);
+    await firstPanel();
+    expect(screen.getByText(messages.auth.ready.leadEmpty)).toBeInTheDocument();
+    expect(screen.queryByText(messages.auth.ready.lead)).toBeNull();
+  });
+
+  it("keeps the usual lead while the summary is pending, after it failed and for a practice with categories", async () => {
+    installApi(true);
+    renderWithProviders(<ReadyScreen />);
+    expect(screen.getByText(messages.auth.ready.lead)).toBeInTheDocument();
+    await firstPanel();
+    expect(screen.getByText(messages.auth.ready.lead)).toBeInTheDocument();
+    expect(screen.queryByText(messages.auth.ready.leadEmpty)).toBeNull();
+  });
+
+  it("keeps the usual lead when the summary request fails", async () => {
+    installApi(true);
+    server.use(http.get(`${API_URL}/practice/summary`, () => HttpResponse.json({}, { status: 500 })));
+    renderWithProviders(<ReadyScreen />);
+    await screen.findByRole("alert");
+    expect(screen.getByText(messages.auth.ready.lead)).toBeInTheDocument();
+  });
+
   it("writes nothing of the kind when the practice has categories", async () => {
     installApi(true);
     renderWithProviders(<ReadyScreen />);

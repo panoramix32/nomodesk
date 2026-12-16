@@ -117,7 +117,8 @@ export function ReadyScreen() {
     <div className="ready">
       <p className="kicker">{t("kicker")}</p>
       <h1>{t("title")}</h1>
-      <p className="ready-lead">{t("lead")}</p>
+      {/* The lead says the taxonomy is loaded: true only once the summary has answered with at least one category. */}
+      <p className="ready-lead">{summary.data?.counts.categories === 0 ? t("leadEmpty") : t("lead")}</p>
       <QueryBoundary query={summary}>{(data) => <Counts summary={data} />}</QueryBoundary>
       <div className="ready-cta">
         <LinkButton variant="primary" size="lg" href={HOME_PATH}>

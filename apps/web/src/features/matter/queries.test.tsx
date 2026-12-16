@@ -29,7 +29,7 @@ function setup() {
   const hook = renderHook(() => useBusinessDate(), {
     wrapper: ({ children }) => <TestProviders client={client}>{children}</TestProviders>,
   });
-  return { hook, answer, answerNow: () => (answering = true) };
+  return { hook, client, answer, answerNow: () => (answering = true), hangNow: () => (answering = false) };
 }
 
 describe("business date wait on the matter page", () => {
@@ -70,6 +70,19 @@ describe("business date wait on the matter page", () => {
     expect(hook.result.current.failed).toBe(false);
     await pump(1000);
     expect(hook.result.current.failed).toBe(true);
+  });
+
+  it("keeps the date and shows no notice when a later refetch hangs past the bound", async () => {
+    const { hook, client, answer, answerNow, hangNow } = setup();
+    answerNow();
+    await pump(500);
+    expect(hook.result.current).toMatchObject({ date: answer.businessDate, failed: false });
+    hangNow();
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: ["business-date"] });
+    });
+    await pump(BUSINESS_DATE_WAIT_MS + 1000);
+    expect(hook.result.current).toMatchObject({ date: answer.businessDate, failed: false });
   });
 
   it("clears its timer when the page goes away and when the date arrives", async () => {
