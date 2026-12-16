@@ -175,6 +175,85 @@ describe("sign-in budget per client address", () => {
   });
 });
 
+describe("addresses that are not internet clients", () => {
+  const CADDY = "172.31.250.10";
+  const GATEWAY = "172.31.250.1";
+  const behindCaddy = () =>
+    newApp({
+      authLimits: { signInFailuresPerClient: { max: 3 }, resetRequestsPerClient: { max: 2 }, resetConfirmsPerClient: { max: 2 } },
+      config: { TRUST_PROXY: [CADDY], PROXY_NETWORK: ["172.31.250.0/24"] },
+    });
+  const viaCaddy = (clientAddress: string): From => ({ remoteAddress: CADDY, headers: { "x-forwarded-for": clientAddress } });
+
+  it("the bridge gateway forwarded by the proxy neither consumes nor hits the per-address budget, the per-email limit still applies", async () => {
+    const app = await behindCaddy();
+    for (let i = 0; i < 10; i += 1) {
+      expect((await signIn(app, `nobody-${i}@office.example.test`, WRONG_PASSWORD, viaCaddy(GATEWAY))).statusCode).toBe(401);
+    }
+    // The right password from the same shared address still signs in.
+    expect((await signIn(app, np.email, INITIAL_PASSWORD, viaCaddy(GATEWAY))).statusCode).toBe(200);
+    // Five failures for one email (SPEC §5.1) still close that email for that address.
+    for (let i = 0; i < 5; i += 1) {
+      expect((await signIn(app, "target@office.example.test", WRONG_PASSWORD, viaCaddy(GATEWAY))).statusCode).toBe(401);
+    }
+    expect((await signIn(app, "target@office.example.test", WRONG_PASSWORD, viaCaddy(GATEWAY))).statusCode).toBe(429);
+  });
+
+  it("the proxy itself without X-Forwarded-For is no client either, and reset budgets are skipped for it", async () => {
+    const app = await behindCaddy();
+    for (let i = 0; i < 6; i += 1) {
+      expect((await signIn(app, `nobody-${i}@office.example.test`, WRONG_PASSWORD, { remoteAddress: CADDY })).statusCode).toBe(401);
+    }
+    for (let i = 0; i < 4; i += 1) {
+      expect((await post(app, "/auth/request-password-reset", { email: `person-${i}@office.example.test` }, { remoteAddress: CADDY })).statusCode).toBe(200);
+      expect((await post(app, "/auth/reset-password", { token: `unknown-token-test-${i}`, newPassword: NEW_PASSWORD }, { remoteAddress: CADDY })).statusCode).toBe(400);
+    }
+  });
+
+  it("a real client address forwarded by the proxy still has its per-address budget", async () => {
+    const app = await behindCaddy();
+    for (let i = 0; i < 3; i += 1) {
+      expect((await signIn(app, `nobody-${i}@office.example.test`, WRONG_PASSWORD, viaCaddy("203.0.113.30"))).statusCode).toBe(401);
+    }
+    expect((await signIn(app, np.email, INITIAL_PASSWORD, viaCaddy("203.0.113.30"))).statusCode).toBe(429);
+    expect((await signIn(app, np.email, INITIAL_PASSWORD, viaCaddy(GATEWAY))).statusCode).toBe(200);
+  });
+
+  it("X-Forwarded-For naming the gateway from a peer outside TRUST_PROXY is ignored and the peer keeps its budget", async () => {
+    const app = await behindCaddy();
+    const spoofer = (): From => ({ remoteAddress: "203.0.113.40", headers: { "x-forwarded-for": GATEWAY } });
+    for (let i = 0; i < 3; i += 1) {
+      expect((await signIn(app, `nobody-${i}@office.example.test`, WRONG_PASSWORD, spoofer())).statusCode).toBe(401);
+    }
+    expect((await signIn(app, "next@office.example.test", WRONG_PASSWORD, spoofer())).statusCode).toBe(429);
+  });
+
+  it("logs one warning per process for non-client addresses, without any address in it", async () => {
+    const lines: string[] = [];
+    const logStream = { write: (line: string) => void lines.push(line) };
+    const app = await newApp({
+      logStream,
+      config: { LOG_LEVEL: "warn", TRUST_PROXY: [CADDY], PROXY_NETWORK: ["172.31.250.0/24"] },
+    });
+    for (let i = 0; i < 3; i += 1) {
+      expect((await signIn(app, `nobody-${i}@office.example.test`, WRONG_PASSWORD, viaCaddy(GATEWAY))).statusCode).toBe(401);
+    }
+    expect((await signIn(app, "x@office.example.test", WRONG_PASSWORD, viaCaddy("203.0.113.50"))).statusCode).toBe(401);
+    const warnings = lines.filter((l) => l.includes("auth.non-client-address"));
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).not.toContain(GATEWAY);
+    expect(warnings[0]).not.toContain(CADDY);
+  });
+
+  it("without TRUST_PROXY and PROXY_NETWORK no address is exempt", async () => {
+    const app = await newApp({ authLimits: { signInFailuresPerClient: { max: 3 } } });
+    for (let i = 0; i < 3; i += 1) {
+      expect((await signIn(app, `nobody-${i}@office.example.test`, WRONG_PASSWORD, { remoteAddress: GATEWAY })).statusCode).toBe(401);
+    }
+    expect((await signIn(app, "next@office.example.test", WRONG_PASSWORD, { remoteAddress: GATEWAY })).statusCode).toBe(429);
+  });
+});
+
 describe("password hashing bound", () => {
   it("attempts beyond the hashing capacity answer 429 rate-limited and write no failure row", async () => {
     const app = await newApp({ authLimits: { hashGate: { concurrency: 1, queue: 0 } } });

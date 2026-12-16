@@ -55,6 +55,12 @@ export interface Env {
   CORS_ORIGINS: string[];
   /** Addresses or CIDR ranges of the reverse proxy; empty = no proxy is trusted. Never `true`. */
   TRUST_PROXY: string[];
+  /**
+   * Addresses or CIDR ranges of the private network between the proxy and the api (the compose subnet); empty = none.
+   * A client address resolved inside them, or inside TRUST_PROXY, is not an internet client (Docker's bridge gateway
+   * stands in for every IPv6 client), so the auth module applies no per-address budget to it (SEC-12).
+   */
+  PROXY_NETWORK: string[];
   SMTP_URL?: string;
   MAIL_FROM: string;
   STORAGE_DRIVER: (typeof STORAGE_DRIVERS)[number];
@@ -159,6 +165,11 @@ const RawEnvSchema = z.object({
   PUBLIC_API_URL: httpUrl.optional(),
   CORS_ORIGINS: originList.optional(),
   TRUST_PROXY: proxyList.optional(),
+  PROXY_NETWORK: proxyList
+    .refine((ranges) => ranges.every((range) => !range.endsWith("/0")), {
+      message: "must not cover every address (/0): it would exempt every client from the per-address budgets",
+    })
+    .optional(),
   SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
   MAIL_FROM: z.string().optional(),
   STORAGE_DRIVER: z.enum(STORAGE_DRIVERS).optional(),
@@ -344,6 +355,7 @@ function finalize(raw: Partial<RawEnv> & Partial<Env>): Env {
     PUBLIC_API_URL: raw.PUBLIC_API_URL ?? "http://localhost:8080",
     CORS_ORIGINS: raw.CORS_ORIGINS ?? [new URL(publicWebUrl).origin],
     TRUST_PROXY: raw.TRUST_PROXY ?? [],
+    PROXY_NETWORK: raw.PROXY_NETWORK ?? [],
     SMTP_URL: raw.SMTP_URL ? withSmtpTimeouts(raw.SMTP_URL) : raw.SMTP_URL,
     MAIL_FROM: raw.MAIL_FROM ?? "Nomodesk <no-reply@nomodesk.localhost>",
     STORAGE_DRIVER: storageDriver,

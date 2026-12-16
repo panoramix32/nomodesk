@@ -12,6 +12,9 @@
 // requests and reset confirms are also counted per client address whatever the email, and every password hash runs
 // through one process-wide gate. The reset confirm stores the password itself (reset.ts) so that the other reset and
 // invitation links of the login are voided in the same transaction (SEC-4).
+// A request whose resolved address is not an internet client (the proxy itself or the compose network, SEC-12; see
+// abuse.ts) skips the per-address budgets and takes the sign-in lock per email instead of per address: that address
+// stands in for many people, and one of them must not lock out the rest. The per-email limits and the hash gate stay.
 import {
   AUTH_PATHS,
   Email,
@@ -27,13 +30,13 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import fp from "fastify-plugin";
 import { z } from "zod";
 import { authSession, authVerification } from "../../db/schema/auth.js";
-import { clientKey, resolveAuthLimits } from "./abuse.js";
+import { clientKey, createNonClientMatcher, resolveAuthLimits } from "./abuse.js";
 import { createHashGate } from "./hash-gate.js";
 import { hashPassword } from "./password.js";
 import { applyPasswordReset, findResetOwner, RESET_INVALID_TOKEN } from "./reset.js";
 import type { AuditEntry } from "../../lib/audit.js";
 import { problem, type AppError } from "../../lib/problem.js";
-import { limit } from "../../lib/rate-limit.js";
+import { limit, type RouteLimit } from "../../lib/rate-limit.js";
 import { defineRoute } from "../../lib/route.js";
 import { resolveMailer, type Mailer } from "../mail/mailer.js";
 import { createAuthAdmin, normalizeEmail, type AuthAdmin } from "./admin.js";
@@ -113,12 +116,35 @@ async function authModule(app: FastifyInstance): Promise<void> {
   });
 
   const client = (request: FastifyRequest) => clientKey(request.ip);
-  const signInLimit = limit(app, { ...SIGN_IN_LIMIT, key: emailAndIpKey("sign-in") });
-  const signInClientLimit = limit(app, { ...limits.signInFailuresPerClient, key: client });
+  const nonClient = createNonClientMatcher([...config.TRUST_PROXY, ...config.PROXY_NETWORK]);
+  let nonClientWarned = false;
+  /** False for an address that is not an internet client; the first such request of the process logs one warning. */
+  const isRealClient = (request: FastifyRequest): boolean => {
+    if (!nonClient(request.ip)) return true;
+    if (!nonClientWarned) {
+      nonClientWarned = true;
+      // No address in the line: the condition matters, not who triggered it.
+      app.log.warn(
+        { event: "auth.non-client-address" },
+        "an auth request reached the api from the proxy or its network instead of a client address (IPv6 or hairpin clients behind Docker's userland proxy?): per-address budgets are skipped for it; see docs/deploy.md",
+      );
+    }
+    return false;
+  };
+  /** A per-address budget that does nothing for a request from a non-client address. */
+  const perClient = (budget: RouteLimit) => ({
+    check: async (request: FastifyRequest) => (isRealClient(request) ? budget.check(request) : undefined),
+    hit: async (request: FastifyRequest) => (isRealClient(request) ? budget.hit(request) : undefined),
+    consume: async (request: FastifyRequest) => (isRealClient(request) ? budget.consume(request) : undefined),
+  });
+  const signInKey = emailAndIpKey("sign-in");
+  const signInLimit = limit(app, { ...SIGN_IN_LIMIT, key: signInKey });
+  const signInClientLimit = perClient(limit(app, { ...limits.signInFailuresPerClient, key: client }));
   const signInLock = createKeyedLock();
+  const signInLockKey = (request: FastifyRequest) => (isRealClient(request) ? client(request) : signInKey(request));
   const resetLimit = limit(app, { ...RESET_REQUEST_LIMIT, key: emailAndIpKey("reset") });
-  const resetClientLimit = limit(app, { ...limits.resetRequestsPerClient, key: client });
-  const resetConfirmLimit = limit(app, { ...limits.resetConfirmsPerClient, key: client });
+  const resetClientLimit = perClient(limit(app, { ...limits.resetRequestsPerClient, key: client }));
+  const resetConfirmLimit = perClient(limit(app, { ...limits.resetConfirmsPerClient, key: client }));
 
   const record = (request: FastifyRequest, entry: Omit<AuditEntry, "ip" | "requestId" | "entityType">) =>
     app.audit.record(db, { ...entry, entityType: "auth", ip: request.ip, requestId: request.id });
@@ -137,9 +163,10 @@ async function authModule(app: FastifyInstance): Promise<void> {
       const body = request.body as z.output<typeof SignInBody>;
       // check -> verify -> hit runs under the lock of the client address: parallel attempts from one client, for one
       // email or many, are taken one at a time, so each sees the failures counted before it; at most SIGN_IN_LIMIT.max
-      // are verified per email and signInFailuresPerClient.max per client. A success counts nothing, and unknown email
+      // are verified per email and signInFailuresPerClient.max per client. From a non-client address the lock is the
+      // email + address one, which keeps the per-email bound exact without serialising everybody behind that address. A success counts nothing, and unknown email
       // and wrong password take the same path (Better Auth hashes for an unknown email too, through the same gate).
-      const outcome = await signInLock(client(request), async () => {
+      const outcome = await signInLock(signInLockKey(request), async () => {
         await signInLimit.check(request);
         await signInClientLimit.check(request);
         try {

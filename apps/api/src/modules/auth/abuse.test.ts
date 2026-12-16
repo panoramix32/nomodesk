@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTH_ABUSE_LIMITS, clientKey, resolveAuthLimits } from "./abuse.js";
+import { AUTH_ABUSE_LIMITS, clientKey, createNonClientMatcher, plainAddress, resolveAuthLimits } from "./abuse.js";
 
 describe("clientKey", () => {
   it("keeps an IPv4 address, also when it is written IPv4-mapped", () => {
@@ -43,5 +43,54 @@ describe("resolveAuthLimits", () => {
   it("refuses an override that is not an object", () => {
     expect(() => resolveAuthLimits(3)).toThrow(TypeError);
     expect(() => resolveAuthLimits(null)).toThrow(TypeError);
+  });
+});
+
+describe("plainAddress", () => {
+  it("drops the zone, lowercases and unmaps IPv4-mapped addresses", () => {
+    expect(plainAddress("fe80::1%eth0")).toEqual({ address: "fe80::1", family: 6 });
+    expect(plainAddress("2001:DB8::1")).toEqual({ address: "2001:db8::1", family: 6 });
+    expect(plainAddress("::ffff:172.31.250.1")).toEqual({ address: "172.31.250.1", family: 4 });
+    expect(plainAddress("::ffff:ac1f:fa01")).toEqual({ address: "172.31.250.1", family: 4 });
+    expect(plainAddress("not-an-address")).toBeNull();
+  });
+});
+
+describe("createNonClientMatcher", () => {
+  const compose = createNonClientMatcher(["172.31.250.10", "172.31.250.0/24"]);
+
+  it("matches the proxy address and every address of the compose subnet, also IPv4-mapped", () => {
+    expect(compose("172.31.250.10")).toBe(true);
+    expect(compose("172.31.250.1")).toBe(true);
+    expect(compose("::ffff:172.31.250.1")).toBe(true);
+    expect(compose("172.31.250.200")).toBe(true);
+  });
+
+  it("does not match internet clients, neighbouring ranges or garbage", () => {
+    expect(compose("203.0.113.7")).toBe(false);
+    expect(compose("172.31.251.1")).toBe(false);
+    expect(compose("2001:db8::1")).toBe(false);
+    expect(compose("unknown")).toBe(false);
+  });
+
+  it("matches nothing when no range is configured, so loopback counts as a client without a proxy", () => {
+    const none = createNonClientMatcher([]);
+    expect(none("127.0.0.1")).toBe(false);
+    expect(none("172.31.250.1")).toBe(false);
+  });
+
+  it("expands named ranges and IPv6 ranges", () => {
+    const named = createNonClientMatcher(["loopback", "fd00:1::/64"]);
+    expect(named("127.0.0.1")).toBe(true);
+    expect(named("::1")).toBe(true);
+    expect(named("fd00:1::5")).toBe(true);
+    expect(named("fd00:2::5")).toBe(false);
+    expect(named("10.0.0.1")).toBe(false);
+  });
+
+  it("reads an IPv4-mapped range as its IPv4 range", () => {
+    const mapped = createNonClientMatcher(["::ffff:172.31.250.0/120"]);
+    expect(mapped("172.31.250.9")).toBe(true);
+    expect(mapped("172.31.249.9")).toBe(false);
   });
 });

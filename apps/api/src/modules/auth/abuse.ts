@@ -10,7 +10,12 @@
 // smaller values through `buildApp({ authLimits })`.
 // The client address is `request.ip`, which believes X-Forwarded-For only from TRUST_PROXY (wave 3). An IPv6 client
 // counts by its /64, because one host is usually given a whole /64 and could otherwise rotate addresses freely.
-import { isIP } from "node:net";
+// An address that is not an internet client gets no per-address budget (SEC-12): the proxy itself (TRUST_PROXY, i.e.
+// no usable X-Forwarded-For) and the private network between proxy and api (PROXY_NETWORK, the compose subnet). With
+// Docker's userland proxy every IPv6 client reaches Caddy from the bridge gateway, so a budget on that address would
+// be shared by all of them and 30 wrong passwords would lock every IPv6 user out. Such requests keep the per-email
+// limit (5 per email + IP, SPEC §5.1) and the hash gate.
+import { BlockList, isIP } from "node:net";
 import type { HashGateOptions } from "./hash-gate.js";
 
 export interface LimitWindow {
@@ -93,4 +98,51 @@ export function clientKey(ip: string): string {
     .slice(0, 4)
     .map((g) => g.toString(16))
     .join(":")}::/64`;
+}
+
+/** proxy-addr's named ranges (accepted in TRUST_PROXY and PROXY_NETWORK) as CIDR ranges. */
+const NAMED_RANGES: Record<string, string[]> = {
+  loopback: ["127.0.0.0/8", "::1/128"],
+  linklocal: ["169.254.0.0/16", "fe80::/10"],
+  uniquelocal: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"],
+};
+
+/** An address without its zone and, when written IPv4-mapped (`::ffff:a.b.c.d`), as the IPv4 address; else null. */
+export function plainAddress(ip: string): { address: string; family: 4 | 6 } | null {
+  const address = (ip.split("%")[0] ?? ip).toLowerCase();
+  const family = isIP(address);
+  if (family === 4) return { address, family: 4 };
+  if (family !== 6) return null;
+  const groups = ipv6Groups(address);
+  if (groups && groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
+    const [hi = 0, lo = 0] = groups.slice(6);
+    return { address: `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`, family: 4 };
+  }
+  return { address, family: 6 };
+}
+
+/**
+ * A test for "this resolved address is not an internet client": true for an address inside one of `ranges`
+ * (addresses, CIDR ranges or proxy-addr's named ranges, as validated by the config). An empty list matches nothing.
+ */
+export function createNonClientMatcher(ranges: readonly string[]): (ip: string) => boolean {
+  const list = new BlockList();
+  let rules = 0;
+  for (const entry of ranges.flatMap((r) => NAMED_RANGES[r] ?? [r])) {
+    const [raw = "", bits] = entry.split("/");
+    const plain = plainAddress(raw);
+    if (!plain) continue;
+    const type = plain.family === 4 ? "ipv4" : "ipv6";
+    // An IPv4-mapped range (::ffff:a.b.c.d/n with n >= 96) is the IPv4 range of n - 96 bits.
+    const prefix = bits === undefined ? undefined : Number(bits) - (plain.family === 4 && isIP(raw) === 6 ? 96 : 0);
+    if (prefix === undefined) list.addAddress(plain.address, type);
+    else if (prefix >= 0) list.addSubnet(plain.address, prefix, type);
+    else continue;
+    rules += 1;
+  }
+  if (rules === 0) return () => false;
+  return (ip) => {
+    const plain = plainAddress(ip);
+    return plain !== null && list.check(plain.address, plain.family === 4 ? "ipv4" : "ipv6");
+  };
 }

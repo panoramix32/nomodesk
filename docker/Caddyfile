@@ -1,4 +1,5 @@
-# Automatic HTTPS via Let's Encrypt. Point DNS A/AAAA records for both domains to the VPS before the first start.
+# Automatic HTTPS via Let's Encrypt. Point DNS A records for both domains to the VPS before the first start. No AAAA
+# record in version 0.1.0: IPv6 clients would arrive from the bridge gateway (below; docs/deploy.md, SEC-12).
 # WEB_DOMAIN / API_DOMAIN are bare host names in production (app.example.com). docker/compose.smoke.yml sets them to
 # http://web.localhost / http://api.localhost so the same file serves plain HTTP for the local prod smoke test.
 # Content-Security-Policy is owned by the app (Next.js / @fastify/helmet); Caddy only adds a frame-ancestors
@@ -11,6 +12,8 @@
 # IPv6 (and hairpin) clients arrive from the private bridge gateway, so they could spoof their address. Only if a CDN or
 # load balancer sits in front, add `servers { trusted_proxies static <its published ranges> }` to the block below.
 # The api believes X-Forwarded-For only from Caddy's fixed address (TRUST_PROXY = CADDY_IP in docker/compose.prod.yml).
+# The address Caddy forwards for such a client is in the compose subnet, which the api receives as PROXY_NETWORK and
+# never treats as one client (no shared per-address budget, SEC-12).
 #
 # Logs (SPEC §4.10, §2.4). An iCal feed URL carries a credential, and reset/invite links carry tokens in their query.
 # Caddy writes the request (uri and headers) in two places: the access log of each site (`log` in the common snippet:

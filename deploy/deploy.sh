@@ -33,6 +33,8 @@ API_DOMAIN="$(cfg API_DOMAIN '')"; WEB_DOMAIN="$(cfg WEB_DOMAIN '')"
 SMOKE_API="${DEPLOY_SMOKE_API_URL:-https://$API_DOMAIN}"
 SMOKE_WEB="${DEPLOY_SMOKE_WEB_URL:-https://$WEB_DOMAIN}"
 log "deploying $VERSION (current: ${PREV:-none})"
+# No AAAA records in version 0.1.0 (SEC-12, docs/deploy.md). A warning, not a refusal: the api copes, see there.
+warn_aaaa_records "$API_DOMAIN" "$WEB_DOMAIN"
 
 # 1. Backup — only possible when the database is already running (not on the very first deploy).
 if service_running db; then

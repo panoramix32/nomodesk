@@ -106,6 +106,17 @@ describe("loadConfig", () => {
     ]);
   });
 
+  it("reads PROXY_NETWORK as a list of ranges, empty by default, and refuses /0 and host names", () => {
+    expect(loadConfig({ NODE_ENV: "test" }).PROXY_NETWORK).toEqual([]);
+    expect(loadConfig({ NODE_ENV: "test", PROXY_NETWORK: "172.31.250.0/24, fd00::/64" }).PROXY_NETWORK).toEqual([
+      "172.31.250.0/24",
+      "fd00::/64",
+    ]);
+    expect(refusal({ NODE_ENV: "test", PROXY_NETWORK: "0.0.0.0/0" }).variables).toEqual(["PROXY_NETWORK"]);
+    expect(refusal({ NODE_ENV: "test", PROXY_NETWORK: "::/0" }).variables).toEqual(["PROXY_NETWORK"]);
+    expect(refusal({ NODE_ENV: "test", PROXY_NETWORK: "caddy" }).variables).toEqual(["PROXY_NETWORK"]);
+  });
+
   it("refuses a CORS origin with a path or a trailing slash", () => {
     expect(refusal({ NODE_ENV: "test", CORS_ORIGINS: "http://localhost:3000/" }).variables).toEqual(["CORS_ORIGINS"]);
   });
