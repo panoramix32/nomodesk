@@ -395,8 +395,12 @@ It keeps the newest `BACKUP_KEEP` of each kind (default 14).
 - `AGE_RECIPIENT` (a public key) encrypts the files with `age` before they are kept. Store the private identity offline.
 - `RCLONE_REMOTE` copies the files offsite with `rclone`. You configure the remote yourself (`rclone config`): manual.
   **An offsite copy must be encrypted** (SPEC §11.4 item 4): with `RCLONE_REMOTE` set and `AGE_RECIPIENT` empty the
-  script still keeps the local backup, but refuses the offsite copy, prints `OFFSITE COPY REFUSED` and exits with code 3
-  (`deploy.sh` then warns and goes on, a cron run mails the failure). Set `AGE_RECIPIENT` to fix it.
+  script still keeps the local backup, but refuses the offsite copy, writes `OFFSITE COPY REFUSED` and exits with code 3.
+  Set `AGE_RECIPIENT` to fix it. The refusal is visible only in that output and exit code: `deploy.sh` prints
+  "offsite copy REFUSED" and goes on, and the nightly cron line of `--print-cron` appends all output to
+  `deploy/backups/backup.log`, so **nothing is mailed and nobody is alerted by default**. Check that log
+  (`grep -n "REFUSED\|FAILED\|ERROR" deploy/backups/backup.log`), or alert on a non-zero exit by ending the installed cron
+  line with `|| <your alert command>` (for example a curl to your monitoring service).
 - `BACKUP_ALLOW_PLAINTEXT_OFFSITE=1` overrides that refusal and copies unencrypted dumps and attachment archives to the
   remote, with a warning on every run. It exists for throwaway test buckets only; never set it on a server with real
   client data. Default `0`; any value other than `0` or `1` is an error.

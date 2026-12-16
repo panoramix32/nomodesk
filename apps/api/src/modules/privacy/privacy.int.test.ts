@@ -527,8 +527,9 @@ describe("client export: archive, names and failures", () => {
       expect(name.split("/").some((part) => part === ".." || part.startsWith("."))).toBe(false);
       expect(name).not.toMatch(/[\u0000-\u001f\u202a-\u202e]/);
     }
+    // The stored type is PDF, so the archive name ends in .pdf whatever the stored name claims (SEC-2).
     expect(names.filter((n) => n.startsWith("files/")).sort()).toEqual(
-      ["files/Φ-2026-041/-..-evilfdp.exe", "files/Φ-2026-042/Αίτηση (2).pdf", "files/Φ-2026-042/Αίτηση.pdf"].sort(),
+      ["files/Φ-2026-041/-..-evilfdp.exe.pdf", "files/Φ-2026-042/Αίτηση (2).pdf", "files/Φ-2026-042/Αίτηση.pdf"].sort(),
     );
     const zip = new AdmZip(res.rawPayload);
     const manifest = JSON.parse(zip.getEntry("manifest.json")?.getData().toString("utf8") ?? "{}") as Record<string, unknown>;

@@ -39,7 +39,14 @@ if service_running db; then
   rc=0; bash deploy/backup.sh "pre-$VERSION" || rc=$?
   case "$rc" in
     0) ;;
-    3) warn "pre-deploy backup kept locally but the offsite copy failed — continuing" ;;
+    3)
+      # Same exit code for both; backup.sh refuses an unencrypted offsite copy (SPEC §11.4 item 4).
+      if [ -n "$(cfg RCLONE_REMOTE '')" ] && [ -z "$(cfg AGE_RECIPIENT '')" ] && [ "$(cfg BACKUP_ALLOW_PLAINTEXT_OFFSITE 0)" != 1 ]; then
+        warn "pre-deploy backup kept locally; offsite copy REFUSED (AGE_RECIPIENT is empty, see docs/deploy.md) — continuing"
+      else
+        warn "pre-deploy backup kept locally but the offsite copy failed or is not configured — continuing"
+      fi
+      ;;
     *) die "pre-deploy backup failed — aborting, nothing changed" ;;
   esac
 else

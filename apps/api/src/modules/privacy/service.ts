@@ -20,6 +20,7 @@ import { PROBLEM_CODES, type MyDataExport } from "@nomodesk/shared";
 import type { Db, Tx } from "../../db/client.js";
 import { problem } from "../../lib/problem.js";
 import { attachmentsRepo, type AttachmentRow } from "../attachments/repo.js";
+import { nameForType } from "../attachments/rules.js";
 import { attachmentsService, type AfterCommit, type OrphanReporter } from "../attachments/service.js";
 import type { ObjectStore } from "../attachments/storage/types.js";
 import { auditRepo, type AuditRow } from "../audit/repo.js";
@@ -377,7 +378,9 @@ export interface ClientArchivePlan {
 export function planClientArchive(data: ClientExportData, exportedAt: Date): ClientArchivePlan {
   const folders = matterFolders(data.matters.map((m) => ({ matterId: m.id, code: m.code })));
   const paths = filePaths(
-    data.attachments.map((a) => ({ attachmentId: a.id, matterId: a.matterId, fileName: a.fileName })),
+    // A row stored before the upload check of SEC-2 may hold a name of another type (a.html holding a PDF): the archive,
+    // like the download, names it with its stored type's extension (a.html.pdf), before the names are made unique.
+    data.attachments.map((a) => ({ attachmentId: a.id, matterId: a.matterId, fileName: nameForType(a.fileName, a.mimeType) })),
     folders,
   );
   const byMatter = <T extends { matterId: string }>(rows: readonly T[], matterId: string) =>
