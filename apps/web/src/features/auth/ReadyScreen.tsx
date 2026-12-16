@@ -1,9 +1,11 @@
 "use client";
 import type { MeResponse, PracticeSummaryResponse } from "@nomodesk/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, type ReactNode } from "react";
 import { LinkButton, QueryBoundary } from "@/components/ui";
+import { useIsAdmin } from "@/features/settings/shell/useIsAdmin";
 import { api } from "@/lib/api";
 import { ME_QUERY_KEY, useMe } from "@/lib/me";
 import { HOME_PATH } from "./redirect";
@@ -49,6 +51,27 @@ function NameList({ names, shown, item }: { names: string[]; shown: number; item
   );
 }
 
+/**
+ * What to do in a practice without categories (as `create-admin` leaves it): an administrator is pointed to the section,
+ * anyone else is told to ask one and gets no link under /settings. Nothing while the role is unknown (SPEC §4.11).
+ */
+function NoCategoriesGuidance() {
+  const t = useTranslations("auth.ready");
+  const admin = useIsAdmin();
+  if (admin === undefined) return null;
+  return (
+    <p className="ready-list">
+      {admin ? (
+        <>
+          {t("noCategoriesAdminLead")} <Link href="/settings/categories">{t("noCategoriesAdminLink")}</Link>
+        </>
+      ) : (
+        t("noCategoriesAsk")
+      )}
+    </p>
+  );
+}
+
 function Counts({ summary }: { summary: PracticeSummaryResponse }) {
   const t = useTranslations("auth.ready");
   const { categories, templates, matters, clients, activeMatters, archivedMatters } = summary.counts;
@@ -56,7 +79,11 @@ function Counts({ summary }: { summary: PracticeSummaryResponse }) {
     <ul className="ready-cols" aria-label={t("countsLabel")}>
       <li className="ready-panel">
         {t.rich("categories", { count: categories, big })}
-        <NameList names={summary.categoryNames} shown={CATEGORIES_SHOWN} item={(name) => t("categoryItem", { name })} />
+        {categories === 0 ? (
+          <NoCategoriesGuidance />
+        ) : (
+          <NameList names={summary.categoryNames} shown={CATEGORIES_SHOWN} item={(name) => t("categoryItem", { name })} />
+        )}
       </li>
       <li className="ready-panel">
         {t.rich("templates", { count: templates, big })}

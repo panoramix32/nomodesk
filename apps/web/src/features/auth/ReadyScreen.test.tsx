@@ -19,6 +19,15 @@ const summary = {
 
 const countsList = () => screen.findByRole("list", { name: messages.auth.ready.countsLabel });
 
+const ASK = messages.auth.ready.noCategoriesAsk;
+const LINK = messages.auth.ready.noCategoriesAdminLink;
+const emptySummary = { ...summary, counts: { ...summary.counts, categories: 0, templates: 0 }, categoryNames: [], templateNames: [] };
+const asNobody = () => {
+  const me = meFixture({ firstLogin: true });
+  return { ...me, person: { ...me.person, isAdmin: false } };
+};
+const firstPanel = async () => within(await countsList()).getAllByRole("listitem")[0] as HTMLElement;
+
 function installApi(firstLogin: boolean) {
   const seen = vi.fn();
   server.use(
@@ -98,5 +107,48 @@ describe("ReadyScreen", () => {
     expect(await countsList()).toBeInTheDocument();
     expect(screen.getByRole("link", { name: messages.auth.ready.open })).toHaveAttribute("href", "/today");
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("ReadyScreen guidance for a practice without categories", () => {
+  it("points an administrator to Categories in the first panel and does not tell the person to ask one", async () => {
+    installApi(true);
+    server.use(http.get(`${API_URL}/practice/summary`, () => HttpResponse.json(emptySummary)));
+    renderWithProviders(<ReadyScreen />);
+    const panel = await firstPanel();
+    const link = await within(panel).findByRole("link", { name: LINK });
+    expect(link).toHaveAttribute("href", "/settings/categories");
+    expect(panel).not.toHaveTextContent(ASK);
+  });
+
+  it("asks anyone else to ask an administrator and offers no link under /settings", async () => {
+    installApi(true);
+    server.use(meHandler(asNobody()), http.get(`${API_URL}/practice/summary`, () => HttpResponse.json(emptySummary)));
+    renderWithProviders(<ReadyScreen />);
+    const panel = await firstPanel();
+    await waitFor(() => expect(panel).toHaveTextContent(ASK));
+    expect(within(panel).queryAllByRole("link")).toHaveLength(0);
+  });
+
+  it("shows neither the link nor the sentence while the role is unknown", async () => {
+    installApi(true);
+    server.use(
+      http.get(`${API_URL}/me`, () => new Promise<never>(() => undefined)),
+      http.get(`${API_URL}/practice/summary`, () => HttpResponse.json(emptySummary)),
+    );
+    renderWithProviders(<ReadyScreen />);
+    const panel = await firstPanel();
+    await waitFor(() => expect(panel).toHaveTextContent(/^0\s/));
+    expect(panel).not.toHaveTextContent(ASK);
+    expect(within(panel).queryAllByRole("link")).toHaveLength(0);
+  });
+
+  it("writes nothing of the kind when the practice has categories", async () => {
+    installApi(true);
+    renderWithProviders(<ReadyScreen />);
+    const panel = await firstPanel();
+    await waitFor(() => expect(panel).toHaveTextContent(/^13\s/));
+    expect(panel).not.toHaveTextContent(ASK);
+    expect(within(panel).queryAllByRole("link")).toHaveLength(0);
   });
 });
