@@ -117,7 +117,8 @@
     "status": "open",
     "beforeRealData": true,
     "exploit": "The gate is process-wide (4 running + 32 waiting). An attacker holding about 36 addresses (or /64s, which is cheap over IPv6) sends a steady stream of sign-ins, each address within its 30-per-15-min budget, so the queue stays full. Every new legitimate sign-in or password reset then answers 429 for as long as the attack lasts. Seen in miniature during re-validation: 8 of 70 concurrent requests from distinct addresses were refused. Existing sessions keep working. Recorded as a boundary in .forge/DECISIONS.md (2026-12-16T10:54:25.192Z). It stays open because only the user can accept a risk; no user words of acceptance are recorded.",
-    "fix": "Before real data, put a limit in front of the app (Caddy rate_limit module or an upstream protection service). Optionally give a small reserved share of the gate to e-mails that signed in successfully before."
+    "fix": "Before real data, put a limit in front of the app (Caddy rate_limit module or an upstream protection service). Optionally give a small reserved share of the gate to e-mails that signed in successfully before.",
+    "acceptedBy": "User, 16 Dec 2026 14:27: «Ναι» to shipping v0.1.0 (demo, fictional data) with SEC-10 and SEC-11 open"
   },
   {
     "id": "SEC-11",
@@ -128,7 +129,8 @@
     "status": "open",
     "beforeRealData": true,
     "exploit": "change-password updates the hash through Better Auth, then voids the links in a separate transaction (routes.ts:264). Someone holding an older valid link who submits it in that gap of a few milliseconds sets their own password. The reset deletes every session, so the owner is signed out and notices. In practice the attacker cannot hit the window without knowing when the change happens. Recorded as a boundary in .forge/DECISIONS.md (2026-12-16T10:54:25.267Z); open until the user accepts it.",
-    "fix": "Lock the login before changing the password: take the auth_user row FOR UPDATE, delete its links, then call the update in the same transaction, or verify the current password and store the new hash yourself as reset.ts does."
+    "fix": "Lock the login before changing the password: take the auth_user row FOR UPDATE, delete its links, then call the update in the same transaction, or verify the current password and store the new hash yourself as reset.ts does.",
+    "acceptedBy": "User, 16 Dec 2026 14:27: «Ναι» to shipping v0.1.0 (demo, fictional data) with SEC-10 and SEC-11 open"
   },
   {
     "id": "SEC-12",
