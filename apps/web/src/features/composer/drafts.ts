@@ -12,6 +12,7 @@ import { OwnerWatch, watchPerson } from "./owner";
 import { holdUnloadGuard } from "./unloadGuard";
 import type { EntryDraft, NextStepDraft } from "./form";
 import type { LinkDraftItem } from "./links";
+import type { DraftKey } from "./keys";
 import type { SentEntry } from "./outcome";
 
 /** What the head of the composer can show before the matter page arrives (the caller already knows it). */
@@ -36,6 +37,11 @@ export interface ComposerSnapshot {
    * to the form shows the unknown outcome again, never a plain draft with a save button.
    */
   attempt: SaveAttempt | null;
+  /**
+   * The Idempotency-Key of the last request sent for this draft, with the body it was made for (keys.ts). Memory only: a draft
+   * that comes back after a reload has none, and the saved-copy check of outcome.ts is the protection then.
+   */
+  key?: DraftKey | null;
 }
 
 /** What was sent, and the ids of the matter's entries read before it was sent (null: that list could not be read). */

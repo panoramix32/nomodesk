@@ -14,12 +14,18 @@ function readAgainWhenStale(queryClient: QueryClient, matterId: string, error: A
   if (error.status === 404 || error.status === 409) void invalidateAfterEventWrite(queryClient, matterId);
 }
 
+/** One save: the request and the Idempotency-Key of this draft (the composer keeps the key, see keys.ts). */
+export interface CreateEventCall {
+  body: CreateEventRequest;
+  idempotencyKey: string;
+}
+
 export function useCreateEvent(
   matterId: string,
-): UseMutationResult<EventCreatedResponse, ApiError, CreateEventRequest> {
+): UseMutationResult<EventCreatedResponse, ApiError, CreateEventCall> {
   const queryClient = useQueryClient();
-  return useMutation<EventCreatedResponse, ApiError, CreateEventRequest>({
-    mutationFn: (body) => api.request("eventCreate", { params: { matterId }, body }),
+  return useMutation<EventCreatedResponse, ApiError, CreateEventCall>({
+    mutationFn: ({ body, idempotencyKey }) => api.request("eventCreate", { params: { matterId }, body, idempotencyKey }),
     // A failed save changes nothing on any screen, so only a saved entry refreshes anything.
     onSuccess: () => {
       void invalidateAfterEventWrite(queryClient, matterId);
