@@ -109,6 +109,7 @@ describe("the payment dialog after a refusal for the balance", () => {
     expect(alertWith(dialog, REFUSAL)).toBeUndefined();
     const note = within(dialog).getByRole("status");
     expect(note).toHaveAttribute("aria-live", "polite");
+    expect(norm(note.textContent)).toContain(finance.payment.notRecorded);
     expect(norm(note.textContent)).toContain(finance.payment.balanceChanged.split("{open}")[0]?.trim());
     expect(scenario.posts).toBe(1);
     expect(submitButton(dialog)).toBeEnabled();
