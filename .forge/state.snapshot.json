@@ -20,9 +20,9 @@
     },
     "locked": true,
     "directionCheck": {
-      "wave": 3,
-      "at": "2026-12-16T04:00:50.830Z",
-      "confirmedBy": "Προχώρησε με τις συστάσεις σου (16 Dec 2026 06:00, answering 'do the wave 3 screens follow the direction you chose, or do you want changes before the wave closes?' after viewing page https://claude.ai/artifact/FLmB2RJVDnewjds5JgmTp2; recommendation: they follow B+C after the W3-INT-6/7 fixes, known open items listed on the page)"
+      "wave": 4,
+      "at": "2026-12-16T09:00:28.771Z",
+      "confirmedBy": "Ναι (16 Dec 2026 11:00, answering 'do the wave 4 screens follow the direction you chose, or do you want changes before the wave closes?' after page https://claude.ai/artifact/59Gjk3Uv2LtgXx3tNpTgQT; read as: they follow the direction; the design director's judgement was that wave 4 follows B+C with no must-fix)"
     }
   },
   "ci": {
@@ -60,7 +60,8 @@
       "apps/web/test/ac/settings.test.tsx",
       "apps/web/test/ac/client-data.test.tsx",
       "apps/web/test/ac/legal.test.tsx",
-      "apps/web/test/ac/step-editing.test.tsx"
+      "apps/web/test/ac/step-editing.test.tsx",
+      "apps/web/test/ac/today-w4.test.tsx"
     ],
     "waves": {
       "0": {
@@ -1443,7 +1444,7 @@
     },
     "worktreeCleanup": [],
     "tasks": {},
-    "approvedTestEditsBy": "Earlier approvals of 15 Dec 20:38 and 16 Dec 06:00 (first five files) plus 'Προχώρησε με τις συστάσεις σου' of 15 Dec 2026 17:46 approving the AC-UX-5 frozen test edit in step-editing.test.tsx (title wording, one added msw handler for GET /business-date, one assertion message; no expected value changes)"
+    "approvedTestEditsBy": "Earlier approvals (15 Dec 17:46, 15 Dec 20:38, 16 Dec 06:00) for the first six files, plus 'Ναι' of 16 Dec 2026 11:00 answering: change the expected sentence at lines 50 and 57 of apps/web/test/ac/today-w4.test.tsx from 'Δεν καταγράφηκαν 15′' to 'Δεν ξέρουμε αν καταγράφηκαν 15′', together with the new notice text on Σήμερα"
   },
   "change": null,
   "closedChanges": [],
@@ -1474,5 +1475,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-16T07:18:02.190Z"
+  "updatedAt": "2026-12-16T09:00:28.771Z"
 }
