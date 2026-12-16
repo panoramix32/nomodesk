@@ -306,3 +306,15 @@
     grid-column: 1 / -1;
   }
 }
+
+/* The "how" field is named by the fold's summary above it (and keeps its own name for assistive technology), so its label is
+   not shown a second time. */
+.tp-howbox .field-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
