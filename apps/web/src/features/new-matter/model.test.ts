@@ -3,7 +3,7 @@ import type { Category, Template } from "@nomodesk/shared";
 import { describe, expect, it } from "vitest";
 import { groupCategories, proposedTitle, templatesOfCategory, titleAfterTemplateChange, titleNeedsWords } from "./model";
 
-const category = (id: string, groupName: string, archived = false): Category => ({ id, name: `cat ${id}`, groupName, sortOrder: 1, archived });
+const category = (id: string, groupName: string, archived = false): Category => ({ id, name: `cat ${id}`, groupName, sortOrder: 1, archived, matterCount: 0 });
 const template = (id: string, categoryId: string, archived = false): Template => ({
   id,
   categoryId,

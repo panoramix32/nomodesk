@@ -3,7 +3,7 @@
 // administrator the dialog also lists the recorded receipts of the invoice, each with its own confirmed delete. Same rules as
 // the invoice form: typed text stays, one press sends one request, a write without an answer is checked and not repeated.
 import { isApiError } from "@nomodesk/api-client";
-import { formatDate, formatMoney, type Invoice, type RecordPaymentRequest } from "@nomodesk/shared";
+import { PROBLEM_CODES, formatDate, formatMoney, type Invoice, type RecordPaymentRequest } from "@nomodesk/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
@@ -19,9 +19,6 @@ import { WriteFailure } from "./WriteFailure";
 import styles from "./finance.module.css";
 
 type Errors = Partial<Record<FieldKey, string>>;
-
-/** The code of a refusal that says the open balance is no longer what the form showed. */
-const BALANCE_CODE = "payment.exceeds-balance";
 
 const sameReceipt = (invoice: Invoice, receivedOn: string, amountCents: number): number =>
   invoice.payments.filter((payment) => payment.receivedOn === receivedOn && payment.amountCents === amountCents).length;
@@ -66,6 +63,8 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
   const [amount, setAmount] = useState(() => centsToInput(open));
   const [typedDate, setTypedDate] = useState<{ iso: string | null } | null>(null);
   const [errors, setErrors] = useState<Errors>({});
+  // The new open balance (cents) the amount field took after a refusal; the one-line note below the fields names it.
+  const [replacedBy, setReplacedBy] = useState<number | null>(null);
   const amountRef = useRef<HTMLInputElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
   const notice = useRef<HTMLDivElement>(null);
@@ -84,7 +83,12 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
       const current = (await readInvoicesAgain(queryClient)).find((candidate) => candidate.id === invoice.id);
       const left = current ? current.grossCents - current.paidCents : 0;
       // Only a balance that moved replaces what was typed: an amount above an unchanged balance stays for the person to correct.
-      if (left > 0 && left !== open) setAmount(centsToInput(left));
+      if (left > 0 && left !== open) {
+        setAmount(centsToInput(left));
+        // The refusal ("exceeds the balance") described the typed amount, which is gone: it would now contradict the field.
+        setErrors((currentErrors) => ({ ...currentErrors, amount: undefined }));
+        setReplacedBy(left);
+      }
     } catch {
       // The refusal stays on screen; the figures read again with the next refresh.
     }
@@ -104,7 +108,7 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
     },
     onFields: (codes) => {
       showErrors(Object.fromEntries(Object.entries(codes).map(([field, code]) => [field, fieldText(code)])) as Errors);
-      if (Object.values(codes).includes(BALANCE_CODE)) void resyncBalance();
+      if (Object.values(codes).includes(PROBLEM_CODES.paymentExceedsBalance)) void resyncBalance();
     },
   });
 
@@ -135,6 +139,7 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
       return;
     }
     setErrors({});
+    setReplacedBy(null);
     void write.run(
       { receivedOn: dateIso, amountCents: parsed.cents },
       // Receipts like this one before the write: a receipt found after a lost answer must raise this count.
@@ -223,6 +228,9 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
           />
         </Field>
       </div>
+      <p className="small muted" role="status" aria-live="polite">
+        {replacedBy !== null ? t("payment.balanceChanged", { open: formatMoney(replacedBy) }) : null}
+      </p>
       {failure}
       <div className={styles.dialogFoot}>
         <Button size="sm" onClick={onClose}>
