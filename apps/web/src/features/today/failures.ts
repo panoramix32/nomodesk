@@ -9,9 +9,19 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 /**
  * How long the server keeps an Idempotency-Key and its stored answer (SPEC section 4.2, 24 hours; the constant is the API's).
- * Counted in elapsed time from the failed press, not in business dates. Past it, a repeated key is a new write.
+ * Counted in elapsed time from the moment the press was sent (the server's clock starts at its insert, never later than
+ * the failure is noticed), not in business dates. Past it, a repeated key is a new write.
  */
 export const KEY_RETENTION_MS = IDEMPOTENCY_TTL_HOURS * 60 * 60 * 1000;
+
+/**
+ * Taken off the retention before the row stops trusting a key: it covers the latency of the request, timer slack and small
+ * steps of the browser clock, so the row never offers a retry at the very edge of what the server still remembers.
+ */
+export const KEY_SAFETY_MARGIN_MS = 10 * 60 * 1000;
+
+/** How long after the press the row still promises that a retry is counted once. */
+export const KEY_TRUSTED_MS = KEY_RETENTION_MS - KEY_SAFETY_MARGIN_MS;
 
 /**
  * What the failed press tells us. "lost": no usable answer arrived (no connection, a timeout, a 5xx), so the server may have
@@ -45,8 +55,8 @@ export interface QuickFailureEntry extends QuickFailureOutcome {
    * It lives in memory next to the entry and is never written to browser storage, the address or a log.
    */
   idempotencyKey: string;
-  /** When the press failed (epoch milliseconds, the browser clock): the server keeps the key for `KEY_RETENTION_MS` from about here. */
-  failedAt: number;
+  /** When the press was sent (epoch milliseconds, the browser clock): the server keeps the key for `KEY_RETENTION_MS` from about here. */
+  sentAt: number;
   /** A retry of this entry is in flight. */
   retrying: boolean;
 }
@@ -68,14 +78,23 @@ export interface QuickFailureGroup extends QuickFailureOutcome {
 const NONE: readonly QuickFailureEntry[] = Object.freeze([]);
 
 /** True for a lost answer whose key the server no longer keeps. A refusal recorded nothing, so it never expires. */
-export function isKeyExpired(entry: Pick<QuickFailureEntry, "kind" | "failedAt">, now: number): boolean {
-  return entry.kind === "lost" && now - entry.failedAt >= KEY_RETENTION_MS;
+export function isKeyExpired(entry: Pick<QuickFailureEntry, "kind" | "sentAt">, now: number): boolean {
+  return entry.kind === "lost" && now - entry.sentAt >= KEY_TRUSTED_MS;
 }
 
 export class QuickFailureStore {
   private byAction = new Map<string, readonly QuickFailureEntry[]>();
   private listeners = new Set<() => void>();
   private counter = 0;
+  private clockListeners = new Set<() => void>();
+
+  /** Asks every row that shows this store to re-read the clock (a refused expired retry, a window that woke up). */
+  pokeClock = (): void => this.clockListeners.forEach((listener) => listener());
+
+  onClock = (listener: () => void): (() => void) => {
+    this.clockListeners.add(listener);
+    return () => void this.clockListeners.delete(listener);
+  };
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -95,12 +114,12 @@ export class QuickFailureStore {
     minutes: 15 | 30,
     idempotencyKey: string,
     outcome: QuickFailureOutcome = { kind: "lost", reasonKey: null },
-    failedAt: number = Date.now(),
+    sentAt: number = Date.now(),
   ): void {
     this.counter += 1;
     this.put(actionId, [
       ...this.get(actionId),
-      { id: `failure-${this.counter}`, minutes, idempotencyKey, failedAt, retrying: false, kind: outcome.kind, reasonKey: outcome.reasonKey },
+      { id: `failure-${this.counter}`, minutes, idempotencyKey, sentAt, retrying: false, kind: outcome.kind, reasonKey: outcome.reasonKey },
     ]);
   }
 
@@ -183,10 +202,10 @@ export function quickFailuresOf(queryClient: QueryClient): QuickFailureStore {
 
 /**
  * The clock of a row with failures. It wakes the row at the moment the next lost answer passes the retention of its key (a
- * timer set to that moment), and again when the tab becomes visible (a sleeping laptop or a background tab may have held the
- * timer back), so a tab that simply stays open changes its text without any other event.
+ * timer set to that moment), and again when the tab becomes visible or the window gets focus (a sleeping laptop or
+ * a background tab may have held the timer back), or when a refused retry asks for it, so a tab that simply stays open changes its text without any other event.
  */
-function useKeyClock(entries: readonly QuickFailureEntry[]): number {
+function useKeyClock(store: QuickFailureStore, entries: readonly QuickFailureEntry[]): number {
   const [clock, setClock] = useState(() => ({ now: Date.now() }));
   useEffect(() => {
     const refresh = () => setClock({ now: Date.now() });
@@ -194,21 +213,26 @@ function useKeyClock(entries: readonly QuickFailureEntry[]): number {
     const pending = entries.filter((entry) => entry.kind === "lost" && !isKeyExpired(entry, now));
     let timer: ReturnType<typeof setTimeout> | undefined;
     if (pending.length) {
-      const wait = Math.min(...pending.map((entry) => entry.failedAt + KEY_RETENTION_MS - now));
+      const wait = Math.min(...pending.map((entry) => entry.sentAt + KEY_TRUSTED_MS - now));
       // A little late rather than early: a timer that fires a few milliseconds before the deadline would find nothing changed.
       timer = setTimeout(refresh, Math.max(wait, 0) + 50);
     }
     const onVisible = () => {
       if (document.visibilityState === "visible") refresh();
     };
+    // A laptop woken with the tab still visible fires no visibilitychange, but the window gets focus back.
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", refresh);
+    const stopClock = store.onClock(refresh);
     return () => {
       if (timer !== undefined) clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", refresh);
+      stopClock();
     };
-  }, [entries, clock]);
+  }, [store, entries, clock]);
   // The entries may be newer than the last tick (a failure just happened): never read a clock older than the entries.
-  return Math.max(clock.now, ...entries.map((entry) => entry.failedAt));
+  return Math.max(clock.now, ...entries.map((entry) => entry.sentAt));
 }
 
 export function useQuickFailures(actionId: string): { groups: QuickFailureGroup[]; dismiss: (group: QuickFailureGroup) => void } {
@@ -218,7 +242,7 @@ export function useQuickFailures(actionId: string): { groups: QuickFailureGroup[
     () => store.get(actionId),
     () => NONE,
   );
-  const now = useKeyClock(entries);
+  const now = useKeyClock(store, entries);
   const groups = useMemo(() => groupFailures(entries, now), [entries, now]);
   return {
     groups,

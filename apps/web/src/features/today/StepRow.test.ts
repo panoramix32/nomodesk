@@ -240,6 +240,26 @@ describe("a lost answer on a row", () => {
   });
 });
 
+describe("a retry that the guard refuses", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("sends nothing and switches the row to the expired text when the timer had not fired", async () => {
+    installDemoApi();
+    const state = scriptQuickTime(["fail"]);
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    const alert = await screen.findByRole("alert");
+    const retry = within(alert).getByRole("button", { name: /Δοκιμή ξανά.*15′/ });
+    // The clock jumps past the trusted time without any timer or event reaching the row (a woken laptop).
+    vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    await userEvent.click(retry);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("ελέγξτε το σύνολο του βήματος πριν καταγράψετε ξανά"));
+    expect(within(screen.getByRole("alert")).queryByRole("button", { name: /Δοκιμή ξανά/ })).toBeNull();
+    expect(state.calls).toBe(1);
+  });
+});
+
 describe("focus after completing a step", () => {
   it("lands on a neighbouring checkbox, not on the page body, once the row is gone", async () => {
     installDemoApi();
