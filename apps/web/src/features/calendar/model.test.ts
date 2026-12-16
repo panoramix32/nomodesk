@@ -1,7 +1,7 @@
 // Builder tests of the calendar's date arithmetic: weeks are complete Monday-to-Sunday, a month of six weeks fits the 62 day
 // cap, and every key moves the selection by the amount the selected design describes.
 import { describe, expect, it } from "vitest";
-import { MAX_RANGE_DAYS, buildMonth, moveSelection, rangeDays, weekRange, weekdayIndex } from "./model";
+import { MAX_RANGE_DAYS, buildMonth, moveSelection, rangeDays, viewFromParam, viewHref, weekRange, weekdayIndex } from "./model";
 
 describe("buildMonth", () => {
   it("shows December 2026 as five weeks from Monday 30/11 to Sunday 03/01", () => {
@@ -69,5 +69,19 @@ describe("moveSelection", () => {
 describe("weekRange", () => {
   it("is seven days from the business date, across a month end", () => {
     expect(weekRange("2026-12-29")).toEqual({ from: "2026-12-29", to: "2027-01-04" });
+  });
+});
+
+describe("the view in the address", () => {
+  it("reads week and month, and takes anything else for the month", () => {
+    expect(viewFromParam("week")).toBe("week");
+    expect(viewFromParam("month")).toBe("month");
+    for (const value of [null, undefined, "", "year", "WEEK", "week "]) expect(viewFromParam(value)).toBe("month");
+  });
+
+  it("writes the view into the path and keeps the other parameters, replacing an earlier view", () => {
+    expect(viewHref("/calendar", new URLSearchParams(), "week")).toBe("/calendar?view=week");
+    expect(viewHref("/calendar", new URLSearchParams("view=week"), "month")).toBe("/calendar?view=month");
+    expect(viewHref("/calendar", new URLSearchParams("a=1&view=year&b=2"), "week")).toBe("/calendar?a=1&view=week&b=2");
   });
 });

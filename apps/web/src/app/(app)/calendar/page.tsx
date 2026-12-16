@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { CalendarScreen } from "@/features/calendar/CalendarScreen";
 import { IcalPanel } from "@/features/ical/IcalPanel";
@@ -12,7 +13,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function CalendarPage() {
   return (
     <>
-      <CalendarScreen />
+      {/* The screen reads `?view=` with useSearchParams, which Next wants under a Suspense boundary. */}
+      <Suspense>
+        <CalendarScreen />
+      </Suspense>
       <IcalPanel />
     </>
   );

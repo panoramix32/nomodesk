@@ -3,7 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { API, ids } from "../../../../test/fixtures/demo-api";
+import { API, categoriesResponse, ids } from "../../../../test/fixtures/demo-api";
 import { installAdminApi } from "../../../../test/fixtures/demo-api-w3-admin";
 import { renderRouteW3 } from "../../../../test/fixtures/route-w3-admin";
 import { server } from "../../../../test/setup/server";
@@ -158,5 +158,41 @@ describe("the categories section", () => {
     await userEvent.click(within(alert).getByRole("button", { name: "Κλείσιμο" }));
     expect(within(dialog).queryByRole("alert")).toBeNull();
     expect(screen.getAllByText("Οικογενειακό")).not.toHaveLength(0);
+  });
+
+  describe("the counts of a row", () => {
+    const withCount = (count: number) =>
+      server.use(
+        http.get(`${API}/categories`, () =>
+          HttpResponse.json({ categories: categoriesResponse().categories.map((category) => ({ ...category, matterCount: count })) }),
+        ),
+      );
+
+    it("writes a count of a thousand with the Greek separator in the one line of the row, and does so for a colleague too", async () => {
+      installAdminApi({ user: "NP" });
+      withCount(1000);
+      await renderRouteW3("/settings/categories");
+      const lines = await screen.findAllByText(/^1\.000 φάκελοι · /);
+      expect(lines).toHaveLength(13);
+      expect(lines[0]?.tagName).toBe("SPAN");
+      expect(lines[0]?.className).toContain("set-counts");
+    });
+
+    it("keeps the matter count alone on the row when the template list fails", async () => {
+      installAdminApi();
+      withCount(4);
+      server.use(http.get(`${API}/templates`, () => HttpResponse.json({ code: "internal" }, { status: 500 })));
+      await renderRouteW3("/settings/categories");
+      const lines = await screen.findAllByText("4 φάκελοι");
+      expect(lines).toHaveLength(13);
+      expect(screen.queryAllByText(/φάκελοι · /)).toHaveLength(0);
+    });
+
+    it("says 0 φάκελοι for a category without matters", async () => {
+      installAdminApi();
+      withCount(0);
+      await renderRouteW3("/settings/categories");
+      expect((await screen.findAllByText(/^0 φάκελοι · /)).length).toBeGreaterThan(0);
+    });
   });
 });

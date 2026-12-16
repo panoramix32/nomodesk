@@ -2,13 +2,14 @@
 // The calendar screen: the month grid with the agenda of the selected day, and the week view. The state is the selected day and the
 // view; the month on screen is the month of the selected day, so the arrow keys, PageUp/PageDown, the month buttons and
 // "today" all move one thing. The business date comes from its own unaudited read (see queries.ts).
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, ErrorState, Skeleton, ToggleGroup } from "@/components/ui";
 import { addMonths } from "@nomodesk/shared";
 import { Agenda } from "./Agenda";
 import { MonthGrid } from "./MonthGrid";
-import { buildMonth, monthKey, monthKeyOf, weekRange, type CalendarView } from "./model";
+import { buildMonth, monthKey, monthKeyOf, viewFromParam, viewHref, weekRange, type CalendarView } from "./model";
 import { useCalendarBusinessDate, useCalendarRange } from "./queries";
 import { WeekList } from "./WeekList";
 import "@/features/today/today.css";
@@ -25,7 +26,25 @@ function Chevron({ direction }: { direction: "left" | "right" }) {
 function CalendarContent({ businessDate }: { businessDate: string }) {
   const t = useTranslations("calendar");
   const [selected, setSelected] = useState(businessDate);
-  const [view, setView] = useState<CalendarView>("month");
+  // The view lives in the address (`?view=week`), so a reload and a shared link keep it. The toggle is the only writer and it
+  // replaces the entry: Back leaves the calendar instead of stepping through views. The view is also held in state so the
+  // press shows at once, before the router has settled; a later change of the address (Back after a link, Forward) is
+  // followed. The selected day stays in state.
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const addressView = viewFromParam(search.get("view"));
+  const [view, setViewState] = useState<CalendarView>(addressView);
+  const [seenAddressView, setSeenAddressView] = useState(addressView);
+  if (seenAddressView !== addressView) {
+    // The address changed (Back, Forward, a link): the view follows it.
+    setSeenAddressView(addressView);
+    setViewState(addressView);
+  }
+  const setView = (next: CalendarView) => {
+    setViewState(next);
+    router.replace(viewHref(pathname, search, next), { scroll: false });
+  };
   const focusPending = useRef(false);
 
   const monthId = monthKey(selected);

@@ -62,7 +62,7 @@
   flex: 1 1 auto;
   min-width: 0;
   font-size: 13px;
-  color: var(--color-ink-3);
+  color: var(--color-ink-2);
 }
 .set-name::before {
   content: "§ ";

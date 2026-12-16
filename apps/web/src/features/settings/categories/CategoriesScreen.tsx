@@ -20,9 +20,9 @@ export function CategoriesScreen() {
   const t = useTranslations("settings.categories");
   const admin = useIsAdmin();
   const query = useCategories();
-  // The template count beside each name, from the (unaudited) template list. The matter count is left out: it exists only in the
-  // register, whose read is written to the access log, and the page does not make an audited read just to draw a number. A
-  // failed read only leaves the counts out; the list and its controls do not wait for them.
+  // The matter count of a row comes with the category list itself (matterCount): no register read, so the access log gets no
+  // row for drawing a number. The template count beside it comes from the (unaudited) template list; a failed or pending read
+  // leaves it out and the line keeps the matter count. The list and its controls never wait for it.
   const templates = useTemplates();
   const templateCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -73,11 +73,14 @@ export function CategoriesScreen() {
                     {group.categories.map((category) => (
                       <li key={category.id} className="set-row">
                         <span className="set-name">{category.name}</span>
-                        {countsKnown ? (
-                          <span className="set-counts">
-                            {t("templates", { count: templateCounts.get(category.id) ?? 0 })}
-                          </span>
-                        ) : null}
+                        <span className="set-counts">
+                          {countsKnown
+                            ? t("counts", {
+                                matters: t("matters", { count: category.matterCount }),
+                                templates: t("templates", { count: templateCounts.get(category.id) ?? 0 }),
+                              })
+                            : t("matters", { count: category.matterCount })}
+                        </span>
                         {canEdit ? (
                           <span className="set-actions">
                             <Button

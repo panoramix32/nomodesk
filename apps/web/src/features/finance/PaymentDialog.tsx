@@ -6,7 +6,7 @@ import { isApiError } from "@nomodesk/api-client";
 import { formatDate, formatMoney, type Invoice, type RecordPaymentRequest } from "@nomodesk/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/shell/Toast";
 import { Button, DateInput, Dialog, Field, TextInput } from "@/components/ui";
 import { useProblemText } from "@/features/new-client/useProblemText";
@@ -19,6 +19,9 @@ import { WriteFailure } from "./WriteFailure";
 import styles from "./finance.module.css";
 
 type Errors = Partial<Record<FieldKey, string>>;
+
+/** The code of a refusal that says the open balance is no longer what the form showed. */
+const BALANCE_CODE = "payment.exceeds-balance";
 
 const sameReceipt = (invoice: Invoice, receivedOn: string, amountCents: number): number =>
   invoice.payments.filter((payment) => payment.receivedOn === receivedOn && payment.amountCents === amountCents).length;
@@ -58,18 +61,33 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
   const toast = useToast();
   const queryClient = useQueryClient();
   const businessDate = useBusinessDate();
+  const problems = useProblemText();
   const record = useRecordPayment(invoice.id);
   const [amount, setAmount] = useState(() => centsToInput(open));
   const [typedDate, setTypedDate] = useState<{ iso: string | null } | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const amountRef = useRef<HTMLInputElement>(null);
   const dateRef = useRef<HTMLInputElement>(null);
+  const notice = useRef<HTMLDivElement>(null);
   const dateIso = typedDate ? typedDate.iso : (businessDate.data?.businessDate ?? null);
 
   function showErrors(next: Errors) {
     setErrors(next);
     if (next.amount !== undefined) amountRef.current?.focus();
     else if (next.date !== undefined) dateRef.current?.focus();
+  }
+
+  // A refusal for the balance means a colleague recorded a receipt meanwhile: read the invoices again. The list on screen
+  // follows; if something is still open the amount field takes the new balance, and if nothing is the dialog says so below.
+  async function resyncBalance() {
+    try {
+      const current = (await readInvoicesAgain(queryClient)).find((candidate) => candidate.id === invoice.id);
+      const left = current ? current.grossCents - current.paidCents : 0;
+      // Only a balance that moved replaces what was typed: an amount above an unchanged balance stays for the person to correct.
+      if (left > 0 && left !== open) setAmount(centsToInput(left));
+    } catch {
+      // The refusal stays on screen; the figures read again with the next refresh.
+    }
   }
 
   const write = useGuardedWrite<RecordPaymentRequest, Invoice, number>({
@@ -84,8 +102,27 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
       toast.show(t("payment.saved", { amount: formatMoney(body.amountCents), number: updated.externalNumber }));
       onClose();
     },
-    onFields: (codes) => showErrors(Object.fromEntries(Object.entries(codes).map(([field, code]) => [field, fieldText(code)])) as Errors),
+    onFields: (codes) => {
+      showErrors(Object.fromEntries(Object.entries(codes).map(([field, code]) => [field, fieldText(code)])) as Errors);
+      if (Object.values(codes).includes(BALANCE_CODE)) void resyncBalance();
+    },
   });
+
+  // With nothing open the form is gone, so its field error would land nowhere: the dialog states the refusal itself, with a
+  // button to close it and no retry, which could only fail again. Focus goes to that notice when it appears.
+  const settledNotice =
+    open > 0
+      ? null
+      : (errors.amount ??
+        errors.date ??
+        (write.state?.kind === "refused"
+          ? ((isApiError(write.state.error) ? problems.ofCode(write.state.error.code) : null) ?? t("failure.generic"))
+          : write.state?.kind === "absent"
+            ? t("payment.notRecorded")
+            : null));
+  useEffect(() => {
+    if (settledNotice !== null) notice.current?.focus();
+  }, [settledNotice]);
 
   function submit() {
     if (write.pending || write.blocked) return;
@@ -127,7 +164,20 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
     return (
       <>
         <p className={styles.settled}>{t("payment.settled")}</p>
-        {failure}
+        {settledNotice !== null ? (
+          <>
+            <div ref={notice} tabIndex={-1} className={styles.failure} role="alert">
+              <p>{settledNotice}</p>
+            </div>
+            <div className={styles.dialogFoot}>
+              <Button size="sm" onClick={onClose}>
+                {t("failure.close")}
+              </Button>
+            </div>
+          </>
+        ) : (
+          failure
+        )}
       </>
     );
   }
