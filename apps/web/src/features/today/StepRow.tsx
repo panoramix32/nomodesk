@@ -69,11 +69,11 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
     );
   };
 
-  // A lost answer says the outcome is unknown and that the retry of this very press is safe (same key, counted once). A
-  // refusal says nothing was recorded, with the problem's own text where the catalogue has one.
+  // A lost answer says the outcome is unknown and that the retry of this very press is safe (same key, counted once), until
+  // the server no longer keeps the key: then it says to check the step's total first and offers no retry. A refusal says nothing was recorded, with the problem's own text where the catalogue has one.
   const failureText = (failure: QuickFailureGroup): string => {
     const minutes = formatMinutes(failure.totalMinutes);
-    if (failure.kind === "lost") return t("outcomeUnknown", { minutes });
+    if (failure.kind === "lost") return t(failure.expired ? "outcomeUnknownExpired" : "outcomeUnknown", { minutes });
     return failure.reasonKey && reasons.has(failure.reasonKey)
       ? t("notRecordedWhy", { minutes, reason: reasons(failure.reasonKey) })
       : t("notRecorded", { minutes });
@@ -142,17 +142,19 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
           ) : null}
         </div>
         {failures.map((failure) => (
-          <div key={`${failure.minutes}:${failure.kind}:${failure.reasonKey ?? ""}`} role="alert" className="td-fail">
+          <div key={`${failure.minutes}:${failure.kind}:${failure.reasonKey ?? ""}:${failure.expired}`} role="alert" className="td-fail">
             <span>{failureText(failure)}</span>
-            <Button
-              variant="link"
-              size="sm"
-              disabled={failure.retryEntry === null}
-              aria-label={t("retryLabel", { minutes: formatMinutes(failure.minutes) })}
-              onClick={(event) => retry(event.currentTarget, failure.minutes, failure.retryEntry?.id)}
-            >
-              {t("retry")}
-            </Button>
+            {failure.expired ? null : (
+              <Button
+                variant="link"
+                size="sm"
+                disabled={failure.retryEntry === null}
+                aria-label={t("retryLabel", { minutes: formatMinutes(failure.minutes) })}
+                onClick={(event) => retry(event.currentTarget, failure.minutes, failure.retryEntry?.id)}
+              >
+                {t("retry")}
+              </Button>
+            )}
             <Button variant="link" size="sm" onClick={() => dismiss(failure)}>
               {t("dismissFailure")}
             </Button>

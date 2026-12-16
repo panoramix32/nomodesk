@@ -1,8 +1,8 @@
 // Builder tests of the step row: failed one-click time stays visible on the row, and focus survives completing a step.
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { API, ids, actionByTitle, installDemoApi } from "../../../test/fixtures/demo-api";
 import { renderRoute } from "../../../test/fixtures/route";
 import { server } from "../../../test/setup/server";
@@ -192,6 +192,71 @@ describe("the two kinds of failed one-click time", () => {
     await userEvent.click(within(alert).getByRole("button", { name: /Δοκιμή ξανά.*15′/ }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(screen.getByText("καταγράφηκαν 15′ σήμερα")).toBeInTheDocument();
+  });
+});
+
+describe("a lost answer on a row", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("stays lost with the same key when its retry fails again", async () => {
+    installDemoApi();
+    const keys: Array<string | null> = [];
+    const stepPath = `${API}/actions/${ids.action(actionByTitle(TITLE).id)}/quick-time`;
+    server.use(
+      http.post(stepPath, ({ request }) => {
+        keys.push(request.headers.get("Idempotency-Key"));
+        return failure();
+      }),
+    );
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    const alert = await screen.findByRole("alert");
+    await userEvent.click(within(alert).getByRole("button", { name: /Δοκιμή ξανά.*15′/ }));
+    await waitFor(() => expect(keys).toHaveLength(2));
+    await waitFor(() => expect(within(screen.getByRole("alert")).getByRole("button", { name: /Δοκιμή ξανά/ })).toBeEnabled());
+    expect(screen.getByRole("alert")).toHaveTextContent("Η «Δοκιμή ξανά» δεν θα τα μετρήσει δύο φορές");
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[0]).toBeTruthy();
+  });
+
+  it("drops the claim and the retry once the server no longer keeps the key, and tells to check the total", async () => {
+    installDemoApi();
+    scriptQuickTime(["fail"]);
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("δεν θα τα μετρήσει δύο φορές");
+
+    await act(async () => {
+      vi.advanceTimersByTime(24 * 60 * 60 * 1000 + 1000);
+    });
+    const later = await screen.findByRole("alert");
+    await waitFor(() => expect(later).toHaveTextContent("ελέγξτε το σύνολο του βήματος πριν καταγράψετε ξανά"));
+    expect(later).toHaveTextContent("Δεν ξέρουμε αν καταγράφηκαν 15′.");
+    expect(later).not.toHaveTextContent("δεν θα τα μετρήσει δύο φορές");
+    expect(within(later).queryByRole("button", { name: /Δοκιμή ξανά/ })).toBeNull();
+    expect(within(later).getByRole("button", { name: "Κλείσιμο" })).toBeEnabled();
+  });
+});
+
+describe("a retry that the guard refuses", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("sends nothing and switches the row to the expired text when the timer had not fired", async () => {
+    installDemoApi();
+    const state = scriptQuickTime(["fail"]);
+    vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    const alert = await screen.findByRole("alert");
+    const retry = within(alert).getByRole("button", { name: /Δοκιμή ξανά.*15′/ });
+    // The clock jumps past the trusted time without any timer or event reaching the row (a woken laptop).
+    vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000);
+    await userEvent.click(retry);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("ελέγξτε το σύνολο του βήματος πριν καταγράψετε ξανά"));
+    expect(within(screen.getByRole("alert")).queryByRole("button", { name: /Δοκιμή ξανά/ })).toBeNull();
+    expect(state.calls).toBe(1);
   });
 });
 
