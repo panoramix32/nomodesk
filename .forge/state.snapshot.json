@@ -1394,6 +1394,21 @@
         "verifiedAt": "2026-12-16T06:18:43.274Z",
         "blob": "a747a5b467964d521dbbfcf433ff8adaabfcd556",
         "changed": 1
+      },
+      "apps/web/test/ac/finance-w4.test.tsx": {
+        "class": "fixture",
+        "reason": "the test simulated a colleague's receipt by editing a structuredClone returned by the office fixture's invoices(), so the mock API never saw it and never refused the payment; the receipt is now posted through the fixture's own payments handler; no title, expected value or test count changes",
+        "openedAt": "2026-12-16T07:14:48.577Z",
+        "verifiedAt": null,
+        "blob": null
+      },
+      "apps/web/test/fixtures/demo-api-w3-office.ts": {
+        "class": "fixture",
+        "reason": "invoices() returned structuredClone copies, so a test that records a colleague's receipt by changing an invoice row (finance-w4, a wave 4 criterion) never reached the mock API; the accessor now returns the fixture's own rows; every wave 3 user reads it only",
+        "openedAt": "2026-12-16T07:15:05.254Z",
+        "verifiedAt": "2026-12-16T07:15:05.395Z",
+        "blob": "8703a47a10c4ae4d8e5849b17920c033249310ca",
+        "changed": 2
       }
     },
     "worktreeCleanup": [],
@@ -1429,5 +1444,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-16T07:04:12.345Z"
+  "updatedAt": "2026-12-16T07:15:05.397Z"
 }
