@@ -48,12 +48,17 @@
         "result": "pass",
         "url": "https://github.com/panoramix32/nomodesk/actions/runs/49716725865",
         "at": "2026-12-16T04:31:44.772Z"
+      },
+      "926402ecc2ff04d31d79fddf6292a36362bf556a": {
+        "result": "pass",
+        "url": "https://github.com/panoramix32/nomodesk/actions/runs/49767689177",
+        "at": "2026-12-16T10:08:46.748Z"
       }
     }
   },
   "build": {
     "maxParallel": 3,
-    "wave": 4,
+    "wave": null,
     "allowedTestEdits": [
       "apps/api/test/ac/links-w3.int.test.ts",
       "apps/api/test/ac/gdpr.int.test.ts",
@@ -464,13 +469,13 @@
         "ciSha": "a7c84690a6319764f5942d09f9c48b2606a61873"
       },
       "4": {
-        "status": "committed",
+        "status": "done",
         "startSha": "3dc1339a4e319882c547efbcd42c2fbb24100760",
         "testsSha": "ba62287d3960f2bc1079f3bca5530cbeca678573",
         "sha": "98e21bc42dd2bdea0f4b321306702bd282892beb",
         "startedAt": "2026-12-16T05:10:38.496Z",
         "committedAt": "2026-12-16T09:21:48.540Z",
-        "doneAt": null,
+        "doneAt": "2026-12-16T10:08:46.826Z",
         "testsAt": "2026-12-16T05:48:16.583Z",
         "testsProof": {
           "report": "last.json",
@@ -525,7 +530,8 @@
           "wrongReason": [],
           "redProof": true,
           "lint": "clean"
-        }
+        },
+        "ciSha": "926402ecc2ff04d31d79fddf6292a36362bf556a"
       }
     },
     "cards": {
@@ -1475,5 +1481,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-16T09:21:48.721Z"
+  "updatedAt": "2026-12-16T10:08:47.086Z"
 }
