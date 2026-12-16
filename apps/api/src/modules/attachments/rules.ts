@@ -125,6 +125,33 @@ export async function detectType(bytes: Buffer, fileName: string): Promise<Detec
   return null;
 }
 
+// --- Name and type agree -----------------------------------------------------------------------------------------------
+
+/** The extensions a stored type may carry in its name; the first is appended when the name has none of them. */
+const EXTENSIONS_BY_TYPE: Record<string, readonly string[]> = {
+  "application/pdf": ["pdf"],
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ["docx"],
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ["xlsx"],
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": ["pptx"],
+  "image/jpeg": ["jpg", "jpeg"],
+  "image/png": ["png"],
+  ...Object.fromEntries(Object.entries(COMPOUND_BY_EXTENSION).map(([ext, mime]) => [mime, [ext]])),
+  ...Object.fromEntries(Object.entries(TEXT_BY_EXTENSION).map(([ext, mime]) => [mime, [ext]])),
+};
+
+/**
+ * The name with an extension of its stored type (release security review, SEC-2). The type is decided from the bytes,
+ * so a name may claim something else: a PDF/HTML polyglot uploaded as `a.html` would download as `a.html` and open in
+ * a browser. A name whose extension is one of the type's keeps it; any other gets the type's extension appended
+ * (`a.html` -> `a.html.pdf`, `σημείωμα.pdf` holding a PNG -> `σημείωμα.pdf.png`), within the 255-character limit.
+ * A type outside the allow-list (never stored) leaves the name as it is.
+ */
+export function nameForType(name: string, mime: string): string {
+  const allowed = EXTENSIONS_BY_TYPE[mime];
+  if (!allowed || allowed.includes(extensionOf(name))) return name;
+  return truncate(`${name}.${allowed[0]}`, ATTACHMENT_LIMITS.fileNameMax);
+}
+
 // --- Downloads ---------------------------------------------------------------------------------------------------------
 
 /** What a stored type is served as; anything not on this list leaves as `application/octet-stream`. */

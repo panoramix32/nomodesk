@@ -8,8 +8,11 @@
 # A dump only counts once it is complete: pg_dump -> temp file -> gzip integrity check -> minimum size ->
 # "dump complete" trailer -> (encrypt) -> atomic rename. Failed dumps never enter the rotation.
 # Settings (environment or deploy/.env): BACKUP_DIR (deploy/backups), BACKUP_KEEP (14), BACKUP_MIN_BYTES (200),
-#   RCLONE_REMOTE (e.g. b2:bucket/app), BACKUP_REQUIRE_OFFSITE (0|1), AGE_RECIPIENT (age1...), COMPOSE_PROFILES.
-# Exit codes: 0 ok · 1 backup failed · 3 backup kept locally but the required offsite copy failed/missing.
+#   RCLONE_REMOTE (e.g. b2:bucket/app), BACKUP_REQUIRE_OFFSITE (0|1), AGE_RECIPIENT (age1...), COMPOSE_PROFILES,
+#   BACKUP_ALLOW_PLAINTEXT_OFFSITE (0|1).
+# Off-host copies are encrypted (SPEC §11.4 item 4): with RCLONE_REMOTE set and AGE_RECIPIENT empty the local backup is
+# still made, but the offsite copy is REFUSED (exit 3) unless BACKUP_ALLOW_PLAINTEXT_OFFSITE=1 is set explicitly.
+# Exit codes: 0 ok · 1 backup failed · 3 backup kept locally but the required offsite copy failed/missing/refused.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # shellcheck source=deploy/lib.sh
@@ -36,6 +39,13 @@ MIN_BYTES="$(cfg BACKUP_MIN_BYTES 200)"
 RCLONE_REMOTE="$(cfg RCLONE_REMOTE '')"
 REQUIRE_OFFSITE="$(cfg BACKUP_REQUIRE_OFFSITE 0)"
 AGE_RECIPIENT="$(cfg AGE_RECIPIENT '')"
+ALLOW_PLAINTEXT_OFFSITE="$(cfg BACKUP_ALLOW_PLAINTEXT_OFFSITE 0)"
+case "$ALLOW_PLAINTEXT_OFFSITE" in 0 | 1) ;; *) die "BACKUP_ALLOW_PLAINTEXT_OFFSITE must be 0 or 1" ;; esac
+# offsite_plaintext_refused -> 0 when an offsite copy is configured but would leave this host unencrypted.
+offsite_plaintext_refused() { [ -n "$RCLONE_REMOTE" ] && [ -z "$AGE_RECIPIENT" ] && [ "$ALLOW_PLAINTEXT_OFFSITE" != 1 ]; }
+if offsite_plaintext_refused; then
+  warn "RCLONE_REMOTE is set but AGE_RECIPIENT is empty: the local backup will be made, the offsite copy will be REFUSED"
+fi
 case "$KEEP" in '' | *[!0-9]*) die "BACKUP_KEEP must be a number" ;; esac
 [ "$KEEP" -ge 1 ] || die "BACKUP_KEEP must be >= 1"
 
@@ -109,7 +119,21 @@ rotate "$DIR/${SLUG}-"*.storage.tar.gz "$DIR/${SLUG}-"*.storage.tar.gz.age
 shopt -u nullglob
 
 # --- 4. Offsite copy ------------------------------------------------------------------------------------------------
-if [ -n "$RCLONE_REMOTE" ]; then
+if offsite_plaintext_refused; then
+  warn "=================================================================="
+  warn "OFFSITE COPY REFUSED: AGE_RECIPIENT is empty, so the dump and the"
+  warn "attachments would leave this server UNENCRYPTED (SPEC §11.4 item 4)."
+  warn "Set AGE_RECIPIENT=age1... in $ENV_FILE (see docs/deploy.md)."
+  warn "The backup exists ONLY on this server until then."
+  warn "=================================================================="
+  exit 3
+elif [ -n "$RCLONE_REMOTE" ]; then
+  if [ -z "$AGE_RECIPIENT" ]; then
+    warn "=================================================================="
+    warn "BACKUP_ALLOW_PLAINTEXT_OFFSITE=1: copying UNENCRYPTED backups to"
+    warn "$RCLONE_REMOTE. Not acceptable for real client data."
+    warn "=================================================================="
+  fi
   command -v rclone >/dev/null || { warn "RCLONE_REMOTE set but rclone is not installed"; exit 3; }
   for f in "${FILES[@]}"; do
     rclone copy --immutable "$f" "$RCLONE_REMOTE" || { warn "offsite copy of $f to $RCLONE_REMOTE FAILED"; exit 3; }

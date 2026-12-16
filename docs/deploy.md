@@ -95,7 +95,7 @@ and `deploy/storage-init.sh` refuses the all-zero Garage values. Fix the value; 
 | `GARAGE_RPC_SECRET`, `GARAGE_ADMIN_TOKEN` | Garage secrets. `GARAGE_RPC_SECRET` is generated with `openssl rand -hex 32`. |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE` | Object store. Keep the example endpoint `http://storage:3900`, region `garage` and path style `true`. The key id is `GK` plus 24 hex characters. The secret is 64 hex characters. |
 | `DEMO_MODE` | `false`, except on a demonstration server. |
-| `BACKUP_KEEP`, `RCLONE_REMOTE`, `BACKUP_REQUIRE_OFFSITE`, `AGE_RECIPIENT` | Read by `deploy/backup.sh`. See "Backup and restore". |
+| `BACKUP_KEEP`, `RCLONE_REMOTE`, `BACKUP_REQUIRE_OFFSITE`, `AGE_RECIPIENT`, `BACKUP_ALLOW_PLAINTEXT_OFFSITE` | Read by `deploy/backup.sh`. See "Backup and restore". |
 
 Compose sets these for the api itself and they are not in `deploy/.env`: `NODE_ENV=production`, `HOST=0.0.0.0`,
 `PORT=8080`, `PGHOST=db`, `PGPORT=5432`, `PUBLIC_WEB_URL`, `PUBLIC_API_URL`, and `TRUST_PROXY` (set to `CADDY_IP`).
@@ -394,6 +394,16 @@ It keeps the newest `BACKUP_KEEP` of each kind (default 14).
 
 - `AGE_RECIPIENT` (a public key) encrypts the files with `age` before they are kept. Store the private identity offline.
 - `RCLONE_REMOTE` copies the files offsite with `rclone`. You configure the remote yourself (`rclone config`): manual.
+  **An offsite copy must be encrypted** (SPEC §11.4 item 4): with `RCLONE_REMOTE` set and `AGE_RECIPIENT` empty the
+  script still keeps the local backup, but refuses the offsite copy, writes `OFFSITE COPY REFUSED` and exits with code 3.
+  Set `AGE_RECIPIENT` to fix it. The refusal is visible only in that output and exit code: `deploy.sh` prints
+  "offsite copy REFUSED" and goes on, and the nightly cron line of `--print-cron` appends all output to
+  `deploy/backups/backup.log`, so **nothing is mailed and nobody is alerted by default**. Check that log
+  (`grep -n "REFUSED\|FAILED\|ERROR" deploy/backups/backup.log`), or alert on a non-zero exit by ending the installed cron
+  line with `|| <your alert command>` (for example a curl to your monitoring service).
+- `BACKUP_ALLOW_PLAINTEXT_OFFSITE=1` overrides that refusal and copies unencrypted dumps and attachment archives to the
+  remote, with a warning on every run. It exists for throwaway test buckets only; never set it on a server with real
+  client data. Default `0`; any value other than `0` or `1` is an error.
 - `BACKUP_REQUIRE_OFFSITE=1` makes a backup without a successful offsite copy a failure (exit code 3). Recommended for real data.
 
 Scheduling is manual. `bash deploy/backup.sh --print-cron` prints the crontab lines; you install them with `crontab -e`.

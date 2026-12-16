@@ -1,7 +1,16 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { placeholderDocx, placeholderPdf, storedZip } from "../../seed/fixtures/placeholder-files.js";
-import { contentDisposition, detectType, extensionOf, rfc5987, safeFileName, servedContentType, sha256Hex } from "./rules.js";
+import {
+  contentDisposition,
+  detectType,
+  extensionOf,
+  nameForType,
+  rfc5987,
+  safeFileName,
+  servedContentType,
+  sha256Hex,
+} from "./rules.js";
 
 describe("safeFileName", () => {
   it("keeps a Greek name as it is", () => {
@@ -114,6 +123,37 @@ describe("detectType", () => {
     expect(await detectType(text, "σημείωση.html")).toBeNull();
     expect(await detectType(Buffer.concat([text, Buffer.from([0])]), "σημείωση.txt")).toBeNull();
     expect(await detectType(Buffer.concat([text, Buffer.from([0xff, 0xfe])]), "σημείωση.txt")).toBeNull();
+  });
+});
+
+describe("name and detected type", () => {
+  it("appends the detected type's extension to a name that claims another type", async () => {
+    const polyglot = Buffer.concat([Buffer.from("%PDF-1.4\n"), Buffer.from("<html><script>alert(1)</script></html>")]);
+    const type = await detectType(polyglot, "a.html");
+    expect(type).toEqual({ mime: "application/pdf", ext: "pdf" });
+    expect(nameForType(safeFileName("a.html", type!.ext), type!.mime)).toBe("a.html.pdf");
+    expect(nameForType("σημείωμα.pdf", "image/png")).toBe("σημείωμα.pdf.png");
+    expect(nameForType("έκθεση", "application/pdf")).toBe("έκθεση.pdf");
+    expect(nameForType("run.exe", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")).toBe("run.exe.docx");
+  });
+
+  it("keeps a name whose extension belongs to its type, in any case", () => {
+    expect(nameForType("Γνωμοδότηση 14-12.pdf", "application/pdf")).toBe("Γνωμοδότηση 14-12.pdf");
+    expect(nameForType("ΦΩΤΟ.JPEG", "image/jpeg")).toBe("ΦΩΤΟ.JPEG");
+    expect(nameForType("photo.jpg", "image/jpeg")).toBe("photo.jpg");
+    expect(nameForType("παλιό.doc", "application/msword")).toBe("παλιό.doc");
+    expect(nameForType("μήνυμα.eml", "message/rfc822")).toBe("μήνυμα.eml");
+    expect(nameForType("σημείωση.txt", "text/plain")).toBe("σημείωση.txt");
+  });
+
+  it("stays within 255 characters and keeps the appended extension", () => {
+    const name = nameForType(`${"α".repeat(251)}.html`, "application/pdf");
+    expect(Array.from(name).length).toBeLessThanOrEqual(255);
+    expect(extensionOf(name)).toBe("pdf");
+  });
+
+  it("leaves the name of a type outside the allow-list alone", () => {
+    expect(nameForType("x.html", "text/html")).toBe("x.html");
   });
 });
 

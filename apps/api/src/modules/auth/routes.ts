@@ -7,6 +7,11 @@
 // Answers: errors are problem+json like the rest of the API. A failed sign-in, for an unknown email, a wrong
 // password, a login without a password or an inactive person, is always 401 `auth.invalid-email-or-password` with
 // the same body. Bodies never carry the session token.
+//
+// Abuse budgets beyond SPEC §5.1 (release security review, SEC-1; values in abuse.ts): failed sign-ins, reset
+// requests and reset confirms are also counted per client address whatever the email, and every password hash runs
+// through one process-wide gate. The reset confirm stores the password itself (reset.ts) so that the other reset and
+// invitation links of the login are voided in the same transaction (SEC-4).
 import {
   AUTH_PATHS,
   Email,
@@ -17,11 +22,15 @@ import {
   type AuditAction,
 } from "@nomodesk/shared";
 import { isAPIError } from "better-auth/api";
-import { and, eq, gt, ne } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import fp from "fastify-plugin";
 import { z } from "zod";
 import { authSession, authVerification } from "../../db/schema/auth.js";
+import { clientKey, resolveAuthLimits } from "./abuse.js";
+import { createHashGate } from "./hash-gate.js";
+import { hashPassword } from "./password.js";
+import { applyPasswordReset, findResetOwner, RESET_INVALID_TOKEN } from "./reset.js";
 import type { AuditEntry } from "../../lib/audit.js";
 import { problem, type AppError } from "../../lib/problem.js";
 import { limit } from "../../lib/rate-limit.js";
@@ -33,7 +42,6 @@ import { createKeyedLock } from "./keyed-lock.js";
 import { cleanupAuth } from "./lifetime.js";
 import { activePersonOfLogin, defaultPracticeId, markReadySeen, readMe } from "./people.js";
 import { applySetCookies, authRequestHeaders, createSessionService } from "./session.js";
-import { storedResetIdentifier } from "./tokens.js";
 
 declare module "fastify" {
   interface FastifyInstance {
@@ -85,7 +93,9 @@ function emailAndIpKey(prefix: string) {
 async function authModule(app: FastifyInstance): Promise<void> {
   const { config, db } = app;
   const mailer = resolveMailer(config, app.injected.mailer);
-  const auth = createBetterAuth({ config, db, mailer, log: app.log });
+  const limits = resolveAuthLimits(app.injected.authLimits);
+  const passwordGate = createHashGate(limits.hashGate);
+  const auth = createBetterAuth({ config, db, mailer, log: app.log, passwordGate });
   const sessions = createSessionService(auth, db);
   const admin = createAuthAdmin({ db, mailer, webUrl: config.PUBLIC_WEB_URL });
 
@@ -102,10 +112,13 @@ async function authModule(app: FastifyInstance): Promise<void> {
     return payload;
   });
 
-  const signInKey = emailAndIpKey("sign-in");
-  const signInLimit = limit(app, { ...SIGN_IN_LIMIT, key: signInKey });
+  const client = (request: FastifyRequest) => clientKey(request.ip);
+  const signInLimit = limit(app, { ...SIGN_IN_LIMIT, key: emailAndIpKey("sign-in") });
+  const signInClientLimit = limit(app, { ...limits.signInFailuresPerClient, key: client });
   const signInLock = createKeyedLock();
   const resetLimit = limit(app, { ...RESET_REQUEST_LIMIT, key: emailAndIpKey("reset") });
+  const resetClientLimit = limit(app, { ...limits.resetRequestsPerClient, key: client });
+  const resetConfirmLimit = limit(app, { ...limits.resetConfirmsPerClient, key: client });
 
   const record = (request: FastifyRequest, entry: Omit<AuditEntry, "ip" | "requestId" | "entityType">) =>
     app.audit.record(db, { ...entry, entityType: "auth", ip: request.ip, requestId: request.id });
@@ -122,11 +135,13 @@ async function authModule(app: FastifyInstance): Promise<void> {
     schema: { body: SignInBody },
     handler: async (request, reply) => {
       const body = request.body as z.output<typeof SignInBody>;
-      // check -> verify -> hit runs under the lock of the limiter key: parallel attempts on one email and IP are taken
-      // one at a time, so each sees the failures counted before it and at most SIGN_IN_LIMIT.max are verified. A
-      // success counts nothing, and unknown email and wrong password take the same path.
-      const outcome = await signInLock(signInKey(request), async () => {
+      // check -> verify -> hit runs under the lock of the client address: parallel attempts from one client, for one
+      // email or many, are taken one at a time, so each sees the failures counted before it; at most SIGN_IN_LIMIT.max
+      // are verified per email and signInFailuresPerClient.max per client. A success counts nothing, and unknown email
+      // and wrong password take the same path (Better Auth hashes for an unknown email too, through the same gate).
+      const outcome = await signInLock(client(request), async () => {
         await signInLimit.check(request);
+        await signInClientLimit.check(request);
         try {
           const result = await auth.api.signInEmail({
             body: { email: body.email, password: body.password },
@@ -137,11 +152,13 @@ async function authModule(app: FastifyInstance): Promise<void> {
         } catch (error) {
           if (!(isAPIError(error) && error.statusCode >= 400 && error.statusCode < 500)) throw error;
           await signInLimit.hit(request);
+          await signInClientLimit.hit(request);
           return { ok: false as const };
         }
       });
       if (!outcome.ok) {
-        // SPEC §7: the IP and nothing about the attempted account.
+        // SPEC §7: one row per failed sign-in, the IP and nothing about the attempted account. The rows of one client
+        // are bounded by signInFailuresPerClient: an attempt refused with 429 is never verified and writes no row.
         const practiceId = await defaultPracticeId(db);
         if (practiceId) await record(request, { practiceId, actorPersonId: null, action: "login_failed" });
         throw problem(401, INVALID_CREDENTIALS);
@@ -190,6 +207,7 @@ async function authModule(app: FastifyInstance): Promise<void> {
     handler: async (request) => {
       const body = request.body as z.output<typeof RequestResetBody>;
       await resetLimit.consume(request);
+      await resetClientLimit.consume(request);
       // Without mail there is nothing to send (the web page tells the user to ask the admin); same answer either way.
       if (mailer.enabled) {
         try {
@@ -210,20 +228,13 @@ async function authModule(app: FastifyInstance): Promise<void> {
     schema: { body: ResetPasswordBody },
     handler: async (request) => {
       const body = request.body as z.output<typeof ResetPasswordBody>;
-      const owner = await db
-        .select({ authUserId: authVerification.value })
-        .from(authVerification)
-        .where(
-          and(eq(authVerification.identifier, storedResetIdentifier(body.token)), gt(authVerification.expiresAt, new Date())),
-        )
-        .limit(1);
-      try {
-        await auth.api.resetPassword({ body: { token: body.token, newPassword: body.newPassword }, headers: authRequestHeaders(request) });
-      } catch (error) {
-        throw toProblem(error);
-      }
-      const authUserId = owner[0]?.authUserId;
-      if (authUserId) await recordFor(request, authUserId, "password_reset");
+      await resetConfirmLimit.consume(request);
+      // An unknown or expired token costs one indexed lookup and no hash.
+      if (!(await findResetOwner(db, body.token))) throw problem(400, RESET_INVALID_TOKEN);
+      const passwordHash = await passwordGate.run(() => hashPassword(body.newPassword));
+      const result = await applyPasswordReset(db, { token: body.token, passwordHash });
+      if (!result.ok) throw problem(400, result.code);
+      await recordFor(request, result.authUserId, "password_reset");
       return { status: true };
     },
   });
@@ -248,13 +259,21 @@ async function authModule(app: FastifyInstance): Promise<void> {
       } catch (error) {
         throw toProblem(error);
       }
-      await db
-        .delete(authSession)
-        .where(and(eq(authSession.userId, session.auth.authUserId), ne(authSession.id, session.sessionId)));
-      await record(request, {
-        practiceId: session.auth.practiceId,
-        actorPersonId: session.auth.personId,
-        action: "password_change",
+      // One transaction: the other sessions, every outstanding reset and invitation link of the login (an older link
+      // must not overwrite the password just changed, SEC-4) and the audit row.
+      await db.transaction(async (tx) => {
+        await tx
+          .delete(authSession)
+          .where(and(eq(authSession.userId, session.auth.authUserId), ne(authSession.id, session.sessionId)));
+        await tx.delete(authVerification).where(eq(authVerification.value, session.auth.authUserId));
+        await app.audit.record(tx, {
+          practiceId: session.auth.practiceId,
+          actorPersonId: session.auth.personId,
+          action: "password_change",
+          entityType: "auth",
+          ip: request.ip,
+          requestId: request.id,
+        });
       });
       return { user: { id: result.user.id, email: result.user.email, name: result.user.name } };
     },

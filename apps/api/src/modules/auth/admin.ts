@@ -110,23 +110,7 @@ export function createAuthAdmin(deps: AuthAdminDeps): AuthAdmin {
       await deps.db.transaction(async (tx) => {
         const user = await tx.select({ id: authUser.id }).from(authUser).where(eq(authUser.id, authUserId)).limit(1);
         if (user.length === 0) throw new Error("no login with that id");
-        const updated = await tx
-          .update(authAccount)
-          .set({ password: passwordHash })
-          .where(and(eq(authAccount.userId, authUserId), eq(authAccount.providerId, CREDENTIAL_PROVIDER)))
-          .returning({ id: authAccount.id });
-        if (updated.length === 0) {
-          await tx.insert(authAccount).values({
-            id: newToken(),
-            accountId: authUserId,
-            providerId: CREDENTIAL_PROVIDER,
-            userId: authUserId,
-            password: passwordHash,
-          });
-        }
-        await tx.delete(authSession).where(eq(authSession.userId, authUserId));
-        // Outstanding reset and invitation links (value = the auth user id) must not overwrite this password later.
-        await tx.delete(authVerification).where(eq(authVerification.value, authUserId));
+        await storePasswordAndRevoke(tx, authUserId, passwordHash);
       });
     },
 
@@ -138,6 +122,31 @@ export function createAuthAdmin(deps: AuthAdminDeps): AuthAdmin {
       await tx.delete(authUser).where(eq(authUser.id, authUserId));
     },
   };
+}
+
+/**
+ * Inside the caller's transaction: sets the credential's password hash (creating the credential for an invited
+ * login), deletes every session of the login and voids every outstanding reset and invitation link (verification rows
+ * whose value is the auth user id), so an older link can never overwrite this password. Used by `setPassword` and by
+ * the public reset route (SEC-4).
+ */
+export async function storePasswordAndRevoke(tx: Db | Tx, authUserId: string, passwordHash: string): Promise<void> {
+  const updated = await tx
+    .update(authAccount)
+    .set({ password: passwordHash })
+    .where(and(eq(authAccount.userId, authUserId), eq(authAccount.providerId, CREDENTIAL_PROVIDER)))
+    .returning({ id: authAccount.id });
+  if (updated.length === 0) {
+    await tx.insert(authAccount).values({
+      id: newToken(),
+      accountId: authUserId,
+      providerId: CREDENTIAL_PROVIDER,
+      userId: authUserId,
+      password: passwordHash,
+    });
+  }
+  await tx.delete(authSession).where(eq(authSession.userId, authUserId));
+  await tx.delete(authVerification).where(eq(authVerification.value, authUserId));
 }
 
 /** The auth user id behind an email, or null. */

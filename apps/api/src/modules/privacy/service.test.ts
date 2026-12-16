@@ -208,4 +208,30 @@ describe("planClientArchive", () => {
     expect(manifest.files.map((f) => f.attachmentId)).toEqual([ID(51)]);
     expect(manifest.missingAttachmentIds).toEqual([ID(52)]);
   });
+
+  it("names a file with its stored type's extension in the archive and numbers duplicates after that", () => {
+    const matter = { id: ID(20), code: "Φ-2026/041" } as ClientExportData["matters"][number];
+    const event = { id: ID(30), practiceId: ID(1), matterId: ID(20), authorPersonId: ID(4), createdBy: ID(4) } as ClientExportData["events"][number];
+    const attachment = (n: number, fileName: string, mimeType: string) => ({
+      id: ID(50 + n), eventId: ID(30), matterId: ID(20), clientId: ID(10), fileName, mimeType, sizeBytes: 3,
+      sha256: "abc", storageKey: `p/${ID(1)}/c/${ID(10)}/m/${ID(20)}/${ID(50 + n)}`, uploadedBy: ID(4), createdAt: AT,
+    });
+    const data = exportData({
+      matters: [matter],
+      events: [event],
+      attachments: [
+        attachment(1, "a.html", "application/pdf"),
+        attachment(2, "a.html.pdf", "application/pdf"),
+        attachment(3, "σημείωμα.pdf", "image/png"),
+        attachment(4, "Αίτηση.pdf", "application/pdf"),
+      ],
+    });
+    const plan = planClientArchive(data, AT);
+    expect(plan.files.map((f) => f.path)).toEqual([
+      "files/Φ-2026-041/a.html.pdf",
+      "files/Φ-2026-041/a.html (2).pdf",
+      "files/Φ-2026-041/σημείωμα.pdf.png",
+      "files/Φ-2026-041/Αίτηση.pdf",
+    ]);
+  });
 });

@@ -14,7 +14,7 @@ nearly verbatim (item 2 leaves out a sentence about the build schedule). Every i
 - [ ] 3. Data-processing agreement signed; subprocessor list fixed (`docs/dpa-template.md`, `docs/subprocessors.md`).
   - Fill in both documents with the real parties and providers. Have a lawyer review the agreement.
 - [ ] 4. EU-owned host chosen; disk encryption at rest on the VPS; encrypted off-host backups (`AGE_RECIPIENT`, `RCLONE_REMOTE`) and one passed restore drill with RPO 24 h and RTO 2 h (AC-OPS-2, deferred by ruling 2026-12-14T18:08:23.947Z).
-  - `deploy/backup.sh` encrypts with `age` and copies offsite with `rclone`; set `BACKUP_REQUIRE_OFFSITE=1`.
+  - `deploy/backup.sh` encrypts with `age` and copies offsite with `rclone`; set `BACKUP_REQUIRE_OFFSITE=1`. It refuses an unencrypted offsite copy (`RCLONE_REMOTE` set, `AGE_RECIPIENT` empty) with exit code 3.
   - `deploy/restore-drill.sh` restores the database into a throwaway container. It does not cover the storage archive and does not measure RPO or RTO. Those parts are manual. See [deploy.md](deploy.md#backup-and-restore).
   - Disk encryption and the host choice are outside the repository.
 - [ ] 5. EU mail provider for `SMTP_URL`.

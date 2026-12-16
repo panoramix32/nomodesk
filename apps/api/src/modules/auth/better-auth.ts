@@ -1,7 +1,8 @@
 // The Better Auth instance (SPEC §6). Option names verified against better-auth 1.7.30 (@better-auth/core
 // dist/types/init-options.d.mts). The library's HTTP router is never mounted: routes.ts registers the six allowed
 // paths itself and calls `auth.api.*`, so every other Better Auth endpoint is unreachable (ADR-16).
-//   - email and password only, sign-up disabled, 12..128 characters, Argon2id (ADR-5);
+//   - email and password only, sign-up disabled, 12..128 characters, Argon2id (ADR-5), every hash and verification
+//     through the process-wide hash gate when one is given (SEC-1);
 //   - sessions: 12 h idle (`expiresIn`), refreshed at most hourly (`updateAge`), no cookie cache, so the session token
 //     is the only cookie; the 7-day absolute lifetime is the `/get-session` before-hook below (ADR-17);
 //   - a session is only created for a login whose person is active (`databaseHooks.session.create.before`);
@@ -19,6 +20,7 @@ import type { Env } from "../../config/env.js";
 import type { Db } from "../../db/client.js";
 import { authAccount, authSession, authUser, authVerification } from "../../db/schema/auth.js";
 import type { Mailer } from "../mail/mailer.js";
+import type { HashGate } from "./hash-gate.js";
 import { activePersonOfLogin } from "./people.js";
 import { hashPassword, PASSWORD_MAX, PASSWORD_MIN, verifyPassword } from "./password.js";
 import { IDLE_TIMEOUT_SECONDS, RESET_TOKEN_TTL_SECONDS, SESSION_UPDATE_AGE_SECONDS, sessionGate } from "./lifetime.js";
@@ -34,6 +36,8 @@ export interface BetterAuthDeps {
   db: Db;
   mailer: Mailer;
   log: FastifyBaseLogger;
+  /** Bounds concurrent Argon2id work (modules/auth/hash-gate.ts); without one, hashes run unbounded (CLI, tests). */
+  passwordGate?: HashGate;
 }
 
 /** The cookie header without the cookie `name` (other cookies are kept). */
@@ -72,6 +76,7 @@ function invalidCredentialsError(): APIError {
 
 export function createBetterAuth(deps: BetterAuthDeps) {
   const { config, db, mailer, log } = deps;
+  const gated = <T>(fn: () => Promise<T>): Promise<T> => (deps.passwordGate ? deps.passwordGate.run(fn) : fn());
 
   return betterAuth({
     appName: "Nomodesk",
@@ -94,8 +99,8 @@ export function createBetterAuth(deps: BetterAuthDeps) {
       resetPasswordTokenExpiresIn: RESET_TOKEN_TTL_SECONDS,
       revokeSessionsOnPasswordReset: true,
       password: {
-        hash: hashPassword,
-        verify: ({ hash, password }) => verifyPassword(hash, password),
+        hash: (password) => gated(() => hashPassword(password)),
+        verify: ({ hash, password }) => gated(() => verifyPassword(hash, password)),
       },
       sendResetPassword: async ({ user, token }) => {
         if (!mailer.enabled) return;
