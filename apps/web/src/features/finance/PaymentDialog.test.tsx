@@ -104,8 +104,12 @@ describe("the payment dialog after a refusal for the balance", () => {
     scenario.leave(30_000);
     await userEvent.click(submitButton(dialog));
 
-    await waitFor(() => expect(alertWith(dialog, REFUSAL)).toBeDefined());
     await waitFor(() => expect((within(dialog).getByRole("textbox", { name: new RegExp(`^${finance.payment.amount}`) }) as HTMLInputElement).value).toBe(centsToInput(30_000)));
+    // The stale refusal for the old amount is gone; one polite line says the open amount changed.
+    expect(alertWith(dialog, REFUSAL)).toBeUndefined();
+    const note = within(dialog).getByRole("status");
+    expect(note).toHaveAttribute("aria-live", "polite");
+    expect(norm(note.textContent)).toContain(finance.payment.balanceChanged.split("{open}")[0]?.trim());
     expect(scenario.posts).toBe(1);
     expect(submitButton(dialog)).toBeEnabled();
     expect(within(dialog).queryAllByRole("button", { name: RETRY })).toHaveLength(0);
@@ -115,5 +119,18 @@ describe("the payment dialog after a refusal for the balance", () => {
     await userEvent.click(submitButton(dialog));
     await waitFor(() => expect(scenario.posts).toBe(2));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("keeps a typed amount above an unchanged balance, with its error and no note", async () => {
+    const { dialog, amount, scenario } = await openDialog();
+    const typed = centsToInput((Number(amount.value.replace(/\./g, "").replace(",", "")) || 0) + 100);
+    await userEvent.clear(amount);
+    await userEvent.type(amount, typed);
+    await userEvent.click(submitButton(dialog));
+
+    await waitFor(() => expect(alertWith(dialog, REFUSAL)).toBeDefined());
+    expect(scenario.posts).toBe(1);
+    expect(amount.value).toBe(typed);
+    expect(norm(within(dialog).getByRole("status").textContent)).toBe("");
   });
 });

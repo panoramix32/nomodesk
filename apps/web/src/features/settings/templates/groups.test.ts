@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { orderTemplates } from "./groups";
 
 const guid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
-const category = (n: number, sortOrder: number) => CategorySchema.parse({ id: guid(n), name: `K${n}`, groupName: "G", sortOrder, archived: false });
+const category = (n: number, sortOrder: number) => CategorySchema.parse({ id: guid(n), name: `K${n}`, groupName: "G", sortOrder, archived: false, matterCount: 0 });
 const template = (n: number, categoryN: number, sortOrder: number) =>
   TemplateSchema.parse({ id: guid(100 + n), categoryId: guid(categoryN), name: `T${n}`, sortOrder, reviewedAt: null, reviewedBy: null, archived: false, anchors: [], steps: [] });
 
