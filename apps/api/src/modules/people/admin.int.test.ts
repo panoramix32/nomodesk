@@ -46,11 +46,26 @@ interface World {
   otherPerson: string;
 }
 
+/** A user of the practice; an admin gets a login with a password, so the last-admin guard counts her (SPEC §6.1). */
 async function person(practiceId: string, name: string, initials: string, isAdmin: boolean, slug: string) {
+  const email = `${slug}@office.example.test`;
+  const authUserId = isAdmin ? await withPassword(`auth-${slug}`, name, email) : null;
   return one(
-    `insert into people (practice_id, kind, full_name, initials, email, is_admin) values ($1, 'user', $2, $3, $4, $5) returning id`,
-    [practiceId, name, initials, `${slug}@office.example.test`, isAdmin],
+    `insert into people (practice_id, kind, full_name, initials, email, is_admin, auth_user_id) values ($1, 'user', $2, $3, $4, $5, $6) returning id`,
+    [practiceId, name, initials, email, isAdmin, authUserId],
   );
+}
+
+/** A login, and with `password` false an open invitation (a login without a credential account). */
+async function withPassword(authUserId: string, name: string, email: string, password = true): Promise<string> {
+  await q(`insert into auth_user (id, name, email) values ($1, $2, $3)`, [authUserId, name, email]);
+  if (password) {
+    await q(
+      `insert into auth_account (id, account_id, provider_id, user_id, password) values ($1, $2, 'credential', $2, 'fake-hash-test')`,
+      [`acc-${authUserId}`, authUserId],
+    );
+  }
+  return authUserId;
 }
 
 async function buildWorld(): Promise<World> {
@@ -446,5 +461,189 @@ describe("scope of the admin routes", () => {
         meta: { fields: ["roleTitle", "defaultRateCents"] },
       }),
     ]);
+  });
+});
+
+/** Active admins of the practice whose login has a password: the ones who can still sign in. */
+const adminsWhoCanSignIn = async () =>
+  Number(
+    (
+      await q<{ n: string }>(
+        `select count(*)::text as n from people p join auth_account ac on ac.user_id = p.auth_user_id and ac.provider_id = 'credential'
+         where p.practice_id = $1 and p.is_admin and p.active`,
+        [world.practiceId],
+      )
+    )[0]?.n,
+  );
+
+const remove = (a: FastifyInstance, who: string, personId: string) =>
+  a.inject({ method: "DELETE", url: `/users/${personId}`, headers: as(who) });
+
+describe("the last-admin guard counts only admins who can sign in", () => {
+  /** B keeps the admin flag but loses her password: her login becomes an open invitation. */
+  const bWithoutPassword = () => q(`delete from auth_account where user_id = 'auth-vita'`);
+  const peopleDigest = () => q(`select id, is_admin, active, auth_user_id from people order by id`);
+
+  it("refuses A's demotion, deactivation and removal of herself while B's invitation is open, and allows it once B set a password", async () => {
+    const a = await start();
+    await bWithoutPassword();
+    const before = await peopleDigest();
+    for (const [label, run] of [
+      ["demotion", () => send(a, "a", "PATCH", `/users/${world.a}`, { isAdmin: false })],
+      ["deactivation", () => send(a, "a", "PATCH", `/users/${world.a}`, { active: false })],
+      ["removal", () => remove(a, "a", world.a)],
+    ] as const) {
+      const res = await run();
+      expect(res.statusCode, label).toBe(409);
+      expect(res.json(), label).toMatchObject({ code: "people.last-admin" });
+      expect(await peopleDigest(), label).toEqual(before);
+    }
+    expect(audit.entries).toEqual([]);
+
+    // B sets her password: her login now has a credential account and she counts.
+    await q(
+      `insert into auth_account (id, account_id, provider_id, user_id, password) values ('acc-b-new', 'auth-vita', 'credential', 'auth-vita', 'fake-hash-test')`,
+    );
+    expect((await send(a, "a", "PATCH", `/users/${world.a}`, { isAdmin: false })).statusCode).toBe(200);
+    expect(await adminsWhoCanSignIn()).toBe(1);
+  });
+
+  it("refuses the removal of the last admin with a password while another admin has no login at all", async () => {
+    const a = await start();
+    await q(`update people set auth_user_id = null where id = $1`, [world.b]);
+    const res = await remove(a, "a", world.a);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: "people.last-admin" });
+    expect(await q(`select active, auth_user_id from people where id = $1`, [world.a])).toEqual([
+      { active: true, auth_user_id: "auth-alfa" },
+    ]);
+  });
+
+  it("deactivates a user who is no admin while an admin who can sign in remains", async () => {
+    const a = await start();
+    expect((await send(a, "a", "PATCH", `/users/${world.np}`, { active: false })).statusCode).toBe(200);
+  });
+
+  it("one admin clearing the other's flag while the other removes her: one wins, the other answers 409, an admin with a password is left", async () => {
+    for (let round = 0; round < 4; round += 1) {
+      world = await buildWorld();
+      const a = await start();
+      const [demote, removal] = await Promise.all([
+        send(a, "a", "PATCH", `/users/${world.b}`, { isAdmin: false }),
+        remove(a, "b", world.a),
+      ]);
+      const codes = [demote.statusCode, removal.statusCode];
+      expect(codes.includes(409), `round ${round}: ${codes.join(",")}`).toBe(true);
+      expect(
+        codes.filter((c) => c !== 409),
+        `round ${round}: ${codes.join(",")}`,
+      ).toHaveLength(1);
+      const refused = demote.statusCode === 409 ? demote : removal;
+      expect(refused.json()).toMatchObject({ code: "people.last-admin" });
+      expect(await adminsWhoCanSignIn(), `round ${round}`).toBe(1);
+      await app?.close();
+      app = null;
+    }
+  });
+});
+
+describe("a removed person stays removed", () => {
+  const record = (id: string) => q(`select is_admin, active, auth_user_id, role_title from people where id = $1`, [id]);
+
+  it("refuses active or admin for a removed user with 409 person.removed and writes nothing, other fields stay editable", async () => {
+    const a = await start();
+    await q(`update people set is_admin = true where id = $1`, [world.np]);
+    expect((await remove(a, "a", world.np)).statusCode).toBe(204);
+    const removed = await record(world.np);
+    audit.entries = [];
+    for (const change of [
+      { active: true },
+      { isAdmin: true },
+      { active: true, isAdmin: false },
+      { isAdmin: true, active: false },
+    ]) {
+      const res = await send(a, "a", "PATCH", `/users/${world.np}`, change);
+      expect(res.statusCode, JSON.stringify(change)).toBe(409);
+      expect(res.json()).toMatchObject({ code: "person.removed" });
+      expect(await record(world.np)).toEqual(removed);
+    }
+    expect(audit.entries).toEqual([]);
+    expect((await send(a, "a", "PATCH", `/users/${world.np}`, { active: false, isAdmin: false })).statusCode).toBe(200);
+    expect(audit.entries).toEqual([]);
+    expect((await send(a, "a", "PATCH", `/users/${world.np}`, { office: "Πειραιάς" })).statusCode).toBe(200);
+    expect(audit.entries).toHaveLength(1);
+  });
+
+  it("lets a user who was only deactivated, still holding a login, be made active and admin again", async () => {
+    const a = await start();
+    expect((await send(a, "a", "PATCH", `/users/${world.b}`, { active: false })).statusCode).toBe(200);
+    const res = await send(a, "a", "PATCH", `/users/${world.b}`, { active: true, isAdmin: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ active: true, isAdmin: true });
+  });
+
+  it("lets an invited user who has not set a password be given the admin flag, without counting him", async () => {
+    const a = await start({ mail: true });
+    const invited = await send(a, "a", "POST", "/users", {
+      fullName: "Άννα Δήμου",
+      email: "a.dimou@office.example.test",
+    });
+    const userId = (invited.json() as { user: { id: string } }).user.id;
+    const res = await send(a, "a", "PATCH", `/users/${userId}`, { isAdmin: true });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ isAdmin: true, invitePending: true });
+    expect(await adminsWhoCanSignIn()).toBe(2);
+  });
+
+  it("leaves external associates alone: one without a login is made active again", async () => {
+    const a = await start();
+    const created = await send(a, "a", "POST", "/externals", { fullName: "Εξωτερικός Συνεργάτης", active: false });
+    expect(created.statusCode).toBe(201);
+    const id = (created.json() as { id: string }).id;
+    const res = await a.inject({
+      method: "PATCH",
+      url: `/externals/${id}`,
+      headers: as("a"),
+      payload: { fullName: "Εξωτερικός Συνεργάτης", active: true },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ active: true });
+  });
+});
+
+describe("a resend that the mail server does not take", () => {
+  it("answers 502 mail.failed with nothing of the server's text, keeps the resend row, and a later resend works", async () => {
+    const options = { mail: true, failMail: false };
+    const a = await start(options);
+    const email = "eleni.dimou@office.example.test";
+    const invited = await send(a, "a", "POST", "/users", { fullName: "Ελένη Δήμου", email });
+    const userId = (invited.json() as { user: { id: string } }).user.id;
+    expect(mails).toHaveLength(1);
+    audit.entries = [];
+
+    options.failMail = true;
+    const failed = await send(a, "a", "POST", `/users/${userId}/resend-invite`);
+    expect(failed.statusCode).toBe(502);
+    expect(String(failed.headers["content-type"])).toMatch(/^application\/problem\+json/);
+    expect(failed.json()).toMatchObject({ status: 502, code: "mail.failed" });
+    expect(failed.body).not.toContain("mail server refused");
+    expect(audit.entries.map((e) => e.action)).toEqual(["resend_invite"]);
+    expect(logText).not.toContain("mail server refused");
+    expect(logText).not.toContain(email);
+    expect(logText).not.toContain("reset-password?");
+
+    options.failMail = false;
+    expect((await send(a, "a", "POST", `/users/${userId}/resend-invite`)).statusCode).toBe(204);
+    expect(mails).toHaveLength(2);
+  });
+
+  it("keeps answering the first invitation 201 with inviteSent false when the mail fails", async () => {
+    const a = await start({ mail: true, failMail: true });
+    const res = await send(a, "a", "POST", "/users", {
+      fullName: "Πέτρος Δήμου",
+      email: "p.dimou@office.example.test",
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ inviteSent: false });
   });
 });

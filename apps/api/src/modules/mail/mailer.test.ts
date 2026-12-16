@@ -1,9 +1,12 @@
+import net from "node:net";
 import { describe, expect, it } from "vitest";
 import {
   CapturingMailer,
   DisabledMailer,
+  MAIL_TIMEOUTS,
   MailDisabledError,
   SmtpMailer,
+  smtpTransportOptions,
   isMailer,
   renderMail,
   resolveMailer,
@@ -33,7 +36,11 @@ describe("mail templates", () => {
   });
 
   it("escapes the link inside the HTML part", () => {
-    const mail = renderMail({ to: "a@example.test", template: "invite", data: { url: "https://w.example.test/r?a=1&b=<2>" } });
+    const mail = renderMail({
+      to: "a@example.test",
+      template: "invite",
+      data: { url: "https://w.example.test/r?a=1&b=<2>" },
+    });
     expect(mail.html).toContain('href="https://w.example.test/r?a=1&amp;b=&lt;2&gt;"');
     expect(escapeHtml(`"'`)).toBe("&quot;&#39;");
   });
@@ -43,7 +50,9 @@ describe("mail templates", () => {
     expect(() => renderMail({ to: "a@example.test", template: "reset", data: { url: "javascript:alert(1)" } })).toThrow(
       TypeError,
     );
-    expect(() => renderMail({ to: "a@example.test", template: "other" as "reset", data: { url: LINK } })).toThrow(TypeError);
+    expect(() => renderMail({ to: "a@example.test", template: "other" as "reset", data: { url: LINK } })).toThrow(
+      TypeError,
+    );
   });
 });
 
@@ -89,5 +98,43 @@ describe("mailers", () => {
     expect(() => resolveMailer({ SMTP_URL: undefined, MAIL_FROM: "x" }, { send: "no" })).toThrow(TypeError);
     expect(isMailer({ send: async () => {}, enabled: false })).toBe(true);
     expect(isMailer(null)).toBe(false);
+  });
+});
+
+describe("SMTP time limits", () => {
+  it("puts the three limits into the one transport options object, overrides limit by limit", () => {
+    expect(smtpTransportOptions("smtp://mail.example.test:25")).toEqual({
+      url: "smtp://mail.example.test:25",
+      connectionTimeout: MAIL_TIMEOUTS.connectionMs,
+      greetingTimeout: MAIL_TIMEOUTS.greetingMs,
+      socketTimeout: MAIL_TIMEOUTS.socketMs,
+    });
+    expect(smtpTransportOptions("smtp://m.example.test", { socketMs: 500, greetingMs: undefined })).toMatchObject({
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 500,
+    });
+  });
+
+  it("refuses a limit that is not a positive number", () => {
+    expect(() => smtpTransportOptions("smtp://m.example.test", { connectionMs: 0 })).toThrow(RangeError);
+    expect(() => smtpTransportOptions("smtp://m.example.test", { socketMs: Number.NaN })).toThrow(RangeError);
+  });
+
+  it("keeps the constants frozen", () => {
+    expect(Object.isFrozen(MAIL_TIMEOUTS)).toBe(true);
+  });
+
+  it("a mailer built for a port nobody listens on rejects the send", async () => {
+    const probe = net.createServer();
+    await new Promise<void>((resolve) => probe.listen(0, "127.0.0.1", () => resolve()));
+    const { port } = probe.address() as net.AddressInfo;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+    const mailer = resolveMailer({ SMTP_URL: `smtp://127.0.0.1:${port}`, MAIL_FROM: "x@example.test" }, undefined, {
+      timeouts: { connectionMs: 500, greetingMs: 500, socketMs: 500 },
+    });
+    await expect(mailer.send({ to: "b@example.test", template: "invite", data: { url: LINK } })).rejects.toBeInstanceOf(
+      Error,
+    );
   });
 });

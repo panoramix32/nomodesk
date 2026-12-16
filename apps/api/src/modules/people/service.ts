@@ -3,7 +3,7 @@
 // `peopleService` is pure: `assertNotLastAdmin` runs inside the caller's transaction, `sendInviteIfActive` in its own.
 import { PROBLEM_CODES, type AuditAction, type Person, type PersonKind, type User } from "@nomodesk/shared";
 import { withTransaction, type Db, type Tx } from "../../db/client.js";
-import { problem } from "../../lib/problem.js";
+import { isAppError, problem, type AppError } from "../../lib/problem.js";
 import { normalizeEmail } from "../auth/admin.js";
 import { peopleRepo } from "./repo.js";
 
@@ -135,6 +135,53 @@ export function takesAdminAway(change: { isAdmin?: boolean | undefined; active?:
 }
 
 /**
+ * A removed person (SPEC §6.1, §11.2): a user whose login is gone (`DELETE /users/:personId` deletes it and clears
+ * `auth_user_id`). A user who was only deactivated keeps the login, and an invited user who has not set a password has
+ * one too: neither is removed. An external associate never has a login and is never «removed» by this rule.
+ */
+export function isRemovedPerson(row: Pick<PersonFields, "kind"> & { authUserId: string | null }): boolean {
+  return row.kind === "user" && row.authUserId === null;
+}
+
+/**
+ * True when an edit asks to bring a removed person back: `active: true` or `isAdmin: true` present in the request
+ * (whatever the stored value), on a removed person. Such an edit answers 409 `person.removed` and changes nothing.
+ */
+export function revivesRemoved(
+  row: Pick<PersonFields, "kind"> & { authUserId: string | null },
+  change: { isAdmin?: boolean | undefined; active?: boolean | undefined },
+): boolean {
+  return isRemovedPerson(row) && (change.active === true || change.isAdmin === true);
+}
+
+/**
+ * True for an error that comes from the database (a Postgres error, or one Drizzle wraps as `cause`) rather than from
+ * the mail server: such an error stays a 500, every other failure of an invitation send is the mail's (502).
+ */
+export function isDatabaseError(error: unknown): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < 3 && current && typeof current === "object"; depth += 1) {
+    const candidate = current as { name?: unknown; severity?: unknown; routine?: unknown; cause?: unknown };
+    // pg's DatabaseError carries the server's severity and the routine that raised it; a mail error carries neither.
+    if (candidate.name === "DatabaseError" || (typeof candidate.severity === "string" && "routine" in candidate)) {
+      return true;
+    }
+    current = candidate.cause;
+  }
+  return false;
+}
+
+/**
+ * The answer to a failed invitation send of a resend (SPEC §6): 502 `mail.failed` for a failure of the mail (connection
+ * refused, a time limit, a recipient refused), carrying nothing of the error; null for a problem answer or a database
+ * error, which the caller rethrows unchanged.
+ */
+export function mailFailureOf(error: unknown): AppError | null {
+  if (isAppError(error) || isDatabaseError(error)) return null;
+  return problem(502, PROBLEM_CODES.mailFailed);
+}
+
+/**
  * SPEC §7 "Names of a write row": one row per edit, `deactivate` when it clears the active flag, otherwise
  * `rate_change` when it changes the rate, otherwise `update`.
  */
@@ -171,7 +218,9 @@ export const peopleService = {
   /**
    * The last-admin guard (SPEC §6.1), one place for every path that can take an admin away (`PATCH /users/:personId`
    * here, `DELETE /users/:personId` in the privacy module). Locks every active admin row of the practice `for update`
-   * in id order, then throws 409 `people.last-admin` when no active admin other than `personId` remains.
+   * in id order, then throws 409 `people.last-admin` when no admin other than `personId` remains who can sign in: an
+   * active admin whose login has a password (`peopleRepo.lockActiveAdminIds`). An admin without a login, or with an
+   * open invitation, does not count until the password is set.
    *
    * Concurrency: two admins demoting or deactivating each other at the same moment both reach this lock; the second
    * waits for the first to commit, and Postgres then re-checks the `is_admin and active` condition on the rows the

@@ -95,7 +95,13 @@ export class SmtpMailer implements Mailer {
 
   async send(message: MailMessage): Promise<void> {
     const mail = renderMail(message);
-    await this.transport.sendMail({ from: this.from, to: mail.to, subject: mail.subject, text: mail.text, html: mail.html });
+    await this.transport.sendMail({
+      from: this.from,
+      to: mail.to,
+      subject: mail.subject,
+      text: mail.text,
+      html: mail.html,
+    });
   }
 }
 
@@ -108,14 +114,63 @@ export function isMailer(value: unknown): value is Mailer {
   );
 }
 
+/**
+ * The time limits of the SMTP client (SPEC §6, ADR-36): to open the connection, to wait for the server's greeting, and of
+ * silence on an open connection. Code constants, not environment variables. With them a send gives up after 35 s at most,
+ * so a silent mail server cannot hold the invited person's row share-locked for minutes.
+ */
+export const MAIL_TIMEOUTS = Object.freeze({ connectionMs: 10_000, greetingMs: 10_000, socketMs: 15_000 });
+
+export type MailTimeouts = { connectionMs: number; greetingMs: number; socketMs: number };
+
+export interface ResolveMailerOptions {
+  /** Overrides of single limits (tests); the others keep their `MAIL_TIMEOUTS` value. */
+  timeouts?: Partial<MailTimeouts>;
+}
+
+/**
+ * The nodemailer transport options for `url`: one options object, because nodemailer reads its time limits from the
+ * transport options only (a second argument of `createTransport` holds message defaults and is ignored for them). A
+ * limit set in the URL's query string wins over these, as nodemailer merges the URL last.
+ */
+export function smtpTransportOptions(
+  url: string,
+  timeouts: Partial<MailTimeouts> = {},
+): { url: string; connectionTimeout: number; greetingTimeout: number; socketTimeout: number } {
+  const limits = { ...MAIL_TIMEOUTS, ...definedOnly(timeouts) };
+  return {
+    url,
+    connectionTimeout: limits.connectionMs,
+    greetingTimeout: limits.greetingMs,
+    socketTimeout: limits.socketMs,
+  };
+}
+
+function definedOnly(timeouts: Partial<MailTimeouts>): Partial<MailTimeouts> {
+  const out: Partial<MailTimeouts> = {};
+  for (const key of ["connectionMs", "greetingMs", "socketMs"] as const) {
+    const value = timeouts[key];
+    if (value !== undefined) {
+      if (!Number.isFinite(value) || value <= 0)
+        throw new RangeError(`mail time limit ${key} must be a positive number`);
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
 /** The mailer of an app: the injected one (tests), SMTP when SMTP_URL is set, otherwise disabled. */
-export function resolveMailer(config: Pick<Env, "SMTP_URL" | "MAIL_FROM">, injected?: unknown): Mailer {
+export function resolveMailer(
+  config: Pick<Env, "SMTP_URL" | "MAIL_FROM">,
+  injected?: unknown,
+  options: ResolveMailerOptions = {},
+): Mailer {
   if (injected !== undefined) {
     if (!isMailer(injected)) throw new TypeError("the injected mailer must have send() and enabled");
     return injected;
   }
   if (!config.SMTP_URL) return new DisabledMailer();
   // nodemailer logs nothing unless a logger is configured, so no recipient or link reaches the logs.
-  const transport = nodemailer.createTransport(config.SMTP_URL);
+  const transport = nodemailer.createTransport(smtpTransportOptions(config.SMTP_URL, options.timeouts));
   return new SmtpMailer(config.MAIL_FROM, transport);
 }

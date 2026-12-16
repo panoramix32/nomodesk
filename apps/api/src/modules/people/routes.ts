@@ -29,8 +29,10 @@ import {
   buildExternalPatch,
   buildUserPatch,
   deriveInitials,
+  mailFailureOf,
   peopleService,
   personAuditAction,
+  revivesRemoved,
   takesAdminAway,
   textOrNull,
   toPerson,
@@ -150,6 +152,9 @@ export default async function peopleRoutes(app: FastifyInstance): Promise<void> 
       }
       const current = await peopleRepo.lockById(tx, auth.practiceId, personId, "user");
       if (!current) throw problem(404, PROBLEM_CODES.notFound);
+      // A removed person (no login any more) is never made active or admin again: judged on the request, after the row
+      // is locked and before any change, so nothing is written and no audit row is added.
+      if (revivesRemoved(current, body)) throw problem(409, PROBLEM_CODES.personRemoved);
       const { set, fields } = buildUserPatch(current, body);
       if (fields.length === 0) return current;
       const updated = await peopleRepo.update(tx, auth.practiceId, personId, set);
@@ -197,7 +202,17 @@ export default async function peopleRoutes(app: FastifyInstance): Promise<void> 
         auditEntryFor(request, { action: "resend_invite", entityType: "person", entityId: personId }),
       );
     });
-    await peopleService.sendInviteIfActive(app.db, auth.practiceId, personId, (id) => app.authAdmin.sendInvite(id));
+    try {
+      await peopleService.sendInviteIfActive(app.db, auth.practiceId, personId, (id) => app.authAdmin.sendInvite(id));
+    } catch (err) {
+      // The resend is committed (earlier links void, `resend_invite` written), so the admin can simply resend. A mail
+      // failure answers 502 `mail.failed` with nothing of the server's text; the error is logged by class and code only
+      // (plugins/logging.ts), never with the address or the link.
+      const failure = mailFailureOf(err);
+      if (!failure) throw err;
+      request.log.warn({ err }, "invitation mail not sent");
+      throw failure;
+    }
   });
 
   // POST /externals: a person of kind `external`, never a login, never an admin, rate 0 (SPEC §4.3).
