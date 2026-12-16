@@ -4,7 +4,7 @@ import { act, renderHook } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BUSINESS_DATE_WAIT_MS, useBusinessDate } from "./queries";
-import { API, installDemoApi, newTodayState, todayResponse } from "../../../test/fixtures/demo-api";
+import { API, installDemoApi } from "../../../test/fixtures/demo-api";
 import { makeTestQueryClient, TestProviders } from "../../../test/setup/render";
 import { server } from "../../../test/setup/server";
 
@@ -23,13 +23,13 @@ async function pump(ms: number, slice = 50): Promise<void> {
 function setup() {
   installDemoApi();
   let answering = false;
-  const answer = todayResponse(newTodayState(), "office");
-  server.use(http.get(`${API}/today`, () => (answering ? HttpResponse.json(answer) : new Promise<never>(() => {}))));
+  const answer = { businessDate: "2026-12-14" };
+  server.use(http.get(`${API}/business-date`, () => (answering ? HttpResponse.json(answer) : new Promise<never>(() => {}))));
   const client = makeTestQueryClient();
   const hook = renderHook(() => useBusinessDate(), {
     wrapper: ({ children }) => <TestProviders client={client}>{children}</TestProviders>,
   });
-  return { hook, answer, answerNow: () => (answering = true) };
+  return { hook, client, answer, answerNow: () => (answering = true), hangNow: () => (answering = false) };
 }
 
 describe("business date wait on the matter page", () => {
@@ -56,7 +56,7 @@ describe("business date wait on the matter page", () => {
     answerNow();
     await act(async () => hook.result.current.retry());
     await pump(500);
-    expect(hook.result.current).toMatchObject({ date: answer.date, failed: false });
+    expect(hook.result.current).toMatchObject({ date: answer.businessDate, failed: false });
   });
 
   it("starts a new bound when retry is pressed and the answer is still missing", async () => {
@@ -70,6 +70,19 @@ describe("business date wait on the matter page", () => {
     expect(hook.result.current.failed).toBe(false);
     await pump(1000);
     expect(hook.result.current.failed).toBe(true);
+  });
+
+  it("keeps the date and shows no notice when a later refetch hangs past the bound", async () => {
+    const { hook, client, answer, answerNow, hangNow } = setup();
+    answerNow();
+    await pump(500);
+    expect(hook.result.current).toMatchObject({ date: answer.businessDate, failed: false });
+    hangNow();
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: ["business-date"] });
+    });
+    await pump(BUSINESS_DATE_WAIT_MS + 1000);
+    expect(hook.result.current).toMatchObject({ date: answer.businessDate, failed: false });
   });
 
   it("clears its timer when the page goes away and when the date arrives", async () => {

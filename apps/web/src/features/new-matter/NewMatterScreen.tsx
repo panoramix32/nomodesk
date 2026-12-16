@@ -12,11 +12,13 @@ import { useToast } from "@/components/shell/Toast";
 import { Button, DateInput, ErrorState, Field, Notice, Select, Skeleton, TextInput } from "@/components/ui";
 import { useBusinessDate } from "@/features/matter/queries";
 import { fieldErrorFor, fieldErrorsOf, useProblemText } from "@/features/matter/steps/problemText";
+import { useIsAdmin } from "@/features/settings/shell/useIsAdmin";
 import { useMe } from "@/lib/me";
 import { usePeopleList } from "@/lib/people";
 import "@/features/matter/matter.css";
 import { groupCategories, templatesOfCategory, titleAfterTemplateChange, titleNeedsWords } from "./model";
 import { useOpenMatter } from "./mutations";
+import { NoCategories } from "./NoCategories";
 import { Preview } from "./Preview";
 import { useCategories, useClientList, useNextCode, useTemplates } from "./queries";
 import "./new-matter.css";
@@ -47,6 +49,7 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
   const clients = useClientList();
   const people = usePeopleList();
   const me = useMe();
+  const isAdmin = useIsAdmin();
   const business = useBusinessDate();
   const nextCode = useNextCode();
   const open = useOpenMatter();
@@ -85,6 +88,8 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
   }
   if (required.some((query) => query.isPending)) return <Skeleton />;
 
+  // Only once GET /categories has answered (the checks above): a pending or failed read is never "no categories".
+  const noCategories = (categories.data?.categories ?? []).length === 0;
   const groups = groupCategories(categories.data?.categories ?? []);
   const allTemplates = templates.data?.templates ?? [];
   const category = groups.flatMap((group) => group.categories).find((candidate) => candidate.id === categoryId) ?? null;
@@ -103,11 +108,11 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
   const ownerName = (personId: string) => everyone.find((person) => person.id === personId)?.fullName;
   const templateAnchors = template?.anchors ?? [];
   // Something chosen is no longer offered (archived or removed meanwhile): the choice is void, submit and retry stay blocked
-  // until the user chooses again. "No template" is never a fallback, only a choice.
+  // until the user chooses again. "No template" is never a fallback, only a choice. A practice without categories blocks both too.
   const withdrawnClient = clientId !== "" && !client;
   const withdrawnCategory = categoryId !== "" && !category;
   const withdrawnTemplate = !withdrawnCategory && templateId !== "" && !template;
-  const unresolved = withdrawnClient || withdrawnCategory || withdrawnTemplate;
+  const unresolved = withdrawnClient || withdrawnCategory || withdrawnTemplate || noCategories;
 
   const server = fieldErrorsOf(open.error);
   const serverMessage = (path: string): string | undefined => {
@@ -248,104 +253,112 @@ export function NewMatterScreen({ initialClientId }: NewMatterScreenProps) {
 
           <fieldset className="nm-fs">
             <legend id={categoryLegend}>{t("category.legend")}</legend>
-            <p className="field-hint">{t("category.hint")}</p>
-            {withdrawnCategory ? <Notice small role="alert">{t("withdrawn.category", { name: categoryName })}</Notice> : null}
-            {categoryError ? (
-              <div className="field-error" role="alert">
-                {categoryError}
-              </div>
-            ) : null}
-            <div className="nm-catgrid" role="radiogroup" aria-labelledby={categoryLegend}>
-              {groups.map((group) => (
-                <div key={group.name}>
-                  <div className="nm-grp">{group.name}</div>
-                  {group.categories.map((candidate) => {
-                    const count = templatesOfCategory(allTemplates, candidate.id).length;
-                    return (
-                      <label key={candidate.id} className="nm-ropt">
+            {noCategories ? (
+              <NoCategories admin={isAdmin} />
+            ) : (
+              <>
+                <p className="field-hint">{t("category.hint")}</p>
+                {withdrawnCategory ? <Notice small role="alert">{t("withdrawn.category", { name: categoryName })}</Notice> : null}
+                {categoryError ? (
+                  <div className="field-error" role="alert">
+                    {categoryError}
+                  </div>
+                ) : null}
+                <div className="nm-catgrid" role="radiogroup" aria-labelledby={categoryLegend}>
+                  {groups.map((group) => (
+                    <div key={group.name}>
+                      <div className="nm-grp">{group.name}</div>
+                      {group.categories.map((candidate) => {
+                        const count = templatesOfCategory(allTemplates, candidate.id).length;
+                        return (
+                          <label key={candidate.id} className="nm-ropt">
+                            <input
+                              type="radio"
+                              name="nm-cat"
+                              value={candidate.id}
+                              checked={categoryId === candidate.id}
+                              onChange={() => chooseCategory(candidate.id)}
+                            />
+                            <span className="nm-lab">
+                              {candidate.name}
+                              <small>
+                                {count > 0 ? (
+                                  t("category.templates", { count })
+                                ) : (
+                                  <>
+                                    <span aria-hidden="true">{t("category.noTemplates")}</span>
+                                    <span className="sr-only">{t("category.noTemplatesLabel")}</span>
+                                  </>
+                                )}
+                              </small>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </fieldset>
+
+          {noCategories ? null : (
+            <fieldset className="nm-fs">
+              <legend id={templateLegend}>
+                {category ? t("template.legendFor", { category: category.name }) : t("template.legend")}
+              </legend>
+              {withdrawnTemplate ? <Notice small role="alert">{t("withdrawn.template", { name: templateName })}</Notice> : null}
+              {templateError ? (
+                <div className="field-error" role="alert">
+                  {templateError}
+                </div>
+              ) : null}
+              {category ? (
+                <>
+                  {offered.length === 0 ? <Notice small>{t("template.unavailable", { category: category.name })}</Notice> : null}
+                  <div className="nm-tplgrid" role="radiogroup" aria-labelledby={templateLegend} aria-invalid={templateError ? true : undefined}>
+                    {offered.map((candidate) => (
+                      <label key={candidate.id} className="nm-tpl">
                         <input
                           type="radio"
-                          name="nm-cat"
+                          name="nm-tpl"
                           value={candidate.id}
-                          checked={categoryId === candidate.id}
-                          onChange={() => chooseCategory(candidate.id)}
+                          checked={templateId === candidate.id}
+                          onChange={() => chooseTemplate(candidate.id)}
                         />
                         <span className="nm-lab">
                           {candidate.name}
+                          <small className="muted">{t("template.stepCount", { count: candidate.steps.length })}</small>
                           <small>
-                            {count > 0 ? (
-                              t("category.templates", { count })
-                            ) : (
-                              <>
-                                <span aria-hidden="true">{t("category.noTemplates")}</span>
-                                <span className="sr-only">{t("category.noTemplatesLabel")}</span>
-                              </>
-                            )}
+                            {candidate.steps
+                              .slice(0, 3)
+                              .map((step) => step.title)
+                              .join(t("template.arrow"))}
+                            {candidate.steps.length > 3 ? t("template.more") : ""}
                           </small>
                         </span>
                       </label>
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </fieldset>
-
-          <fieldset className="nm-fs">
-            <legend id={templateLegend}>
-              {category ? t("template.legendFor", { category: category.name }) : t("template.legend")}
-            </legend>
-            {withdrawnTemplate ? <Notice small role="alert">{t("withdrawn.template", { name: templateName })}</Notice> : null}
-            {templateError ? (
-              <div className="field-error" role="alert">
-                {templateError}
-              </div>
-            ) : null}
-            {category ? (
-              <>
-                {offered.length === 0 ? <Notice small>{t("template.unavailable", { category: category.name })}</Notice> : null}
-                <div className="nm-tplgrid" role="radiogroup" aria-labelledby={templateLegend} aria-invalid={templateError ? true : undefined}>
-                  {offered.map((candidate) => (
-                    <label key={candidate.id} className="nm-tpl">
+                    ))}
+                    <label className="nm-tpl">
                       <input
                         type="radio"
                         name="nm-tpl"
-                        value={candidate.id}
-                        checked={templateId === candidate.id}
-                        onChange={() => chooseTemplate(candidate.id)}
+                        value=""
+                        checked={templateId === ""}
+                        onChange={() => chooseTemplate("")}
                       />
                       <span className="nm-lab">
-                        {candidate.name}
-                        <small className="muted">{t("template.stepCount", { count: candidate.steps.length })}</small>
-                        <small>
-                          {candidate.steps
-                            .slice(0, 3)
-                            .map((step) => step.title)
-                            .join(t("template.arrow"))}
-                          {candidate.steps.length > 3 ? t("template.more") : ""}
-                        </small>
+                        {t("template.none")}
+                        <small className="muted">{t("template.noneHint")}</small>
                       </span>
                     </label>
-                  ))}
-                  <label className="nm-tpl">
-                    <input
-                      type="radio"
-                      name="nm-tpl"
-                      value=""
-                      checked={templateId === ""}
-                      onChange={() => chooseTemplate("")}
-                    />
-                    <span className="nm-lab">
-                      {t("template.none")}
-                      <small className="muted">{t("template.noneHint")}</small>
-                    </span>
-                  </label>
-                </div>
-              </>
-            ) : (
-              <p className="field-hint">{t("template.chooseCategory")}</p>
-            )}
-          </fieldset>
+                  </div>
+                </>
+              ) : (
+                <p className="field-hint">{t("template.chooseCategory")}</p>
+              )}
+            </fieldset>
+          )}
 
           <fieldset className="nm-fs">
             <legend>{t("details.legend")}</legend>

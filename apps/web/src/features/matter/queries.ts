@@ -1,6 +1,6 @@
 "use client";
-// The matter page reads: the page itself, its timeline (cursor pages), the business date (from GET /today, never from the
-// browser clock) and, only when a step owner is not among the matter's people, the people directory (lib/people.ts).
+// The matter page reads: the page itself, its timeline (cursor pages), the business date (from GET /business-date, never
+// from the browser clock) and, only when a step owner is not among the matter's people, the people directory (lib/people.ts).
 import type { MatterPageResponse, Person, TimelineEvent, TimelineResponse } from "@nomodesk/shared";
 import {
   useInfiniteQuery,
@@ -12,8 +12,8 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
+import { BUSINESS_DATE_QUERY_KEY, useBusinessDateQuery } from "@/lib/business-date";
 import { usePeopleList } from "@/lib/people";
-import { todayQueryKey, useToday } from "@/features/today/queries";
 
 export const matterQueryKey = (matterId: string) => ["matter", matterId] as const;
 export const timelineQueryKey = (matterId: string) => ["timeline", matterId] as const;
@@ -68,12 +68,12 @@ export interface BusinessDate {
 export const BUSINESS_DATE_WAIT_MS = 3000;
 
 /**
- * The business date comes from GET /today (the matter page carries none). No fallback to the browser clock. The wait is
+ * The business date comes from GET /business-date (lib/business-date.ts; the matter page carries none). No fallback to the browser clock. The wait is
  * bounded: after BUSINESS_DATE_WAIT_MS without an answer the date counts as failed; a retry starts a new bound, and a
  * date that arrives later replaces the plain dates and removes the notice.
  */
 export function useBusinessDate(): BusinessDate {
-  const query = useToday("office");
+  const query = useBusinessDateQuery();
   const queryClient = useQueryClient();
   const hasDate = query.data !== undefined;
   // The attempt (first load = 0, each retry +1) and the attempt whose bound ran out; derived, so nothing is reset by hand.
@@ -86,7 +86,7 @@ export function useBusinessDate(): BusinessDate {
   }, [hasDate, attempt]);
   const expired = !hasDate && expiredAttempt === attempt;
   return {
-    date: query.data?.date,
+    date: query.data?.businessDate,
     failed: !hasDate && (query.isError || expired),
     // A retry in flight disables the button; once its own bound has run out it can be pressed again.
     retrying: attempt > 0 && query.isFetching && !expired,
@@ -94,7 +94,7 @@ export function useBusinessDate(): BusinessDate {
       setAttempt((current) => current + 1);
       // A request that never answers is still "in flight" for React Query, and a refetch would return that same promise:
       // cancel it first so the retry sends a new request.
-      void queryClient.cancelQueries({ queryKey: todayQueryKey("office") }).then(() => query.refetch());
+      void queryClient.cancelQueries({ queryKey: BUSINESS_DATE_QUERY_KEY }).then(() => query.refetch());
     },
   };
 }

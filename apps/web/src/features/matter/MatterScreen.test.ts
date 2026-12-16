@@ -34,21 +34,8 @@ function serveTimeline(body: TimelineBody | ((cursor: string | null) => Timeline
     }),
   );
 }
-function serveToday(date: string | null) {
-  server.use(
-    http.get(`${API}/today`, () =>
-      date === null
-        ? problem(500, "internal")
-        : HttpResponse.json({
-            date,
-            scope: "office",
-            overdue: [],
-            today: [],
-            upcoming: [],
-            logged: { events: [], myMinutes: 0, officeMinutes: 0 },
-          }),
-    ),
-  );
+function serveBusinessDate(date: string | null) {
+  server.use(http.get(`${API}/business-date`, () => (date === null ? problem(500, "internal") : HttpResponse.json({ businessDate: date }))));
 }
 const standaloneStep = (dueOn: string | null) => ({
   ...matterPageResponse(OPEN.id).chains[0]!.steps[3]!,
@@ -136,7 +123,7 @@ describe("matter page", () => {
 
   it("words due dates against the business date of the API", async () => {
     installDemoApi();
-    serveToday("2026-12-14");
+    serveBusinessDate("2026-12-14");
     servePage((page) => ({ ...page, standaloneSteps: [standaloneStep("2026-12-01")] }));
     await renderRoute(OPEN_URL);
     expect(await screen.findByText("εκπρόθεσμο από 01/12")).toBeInTheDocument();
@@ -145,14 +132,14 @@ describe("matter page", () => {
 
   it("shows plain dates and a visible notice with a retry while the business date is unknown", async () => {
     installDemoApi();
-    serveToday(null);
+    serveBusinessDate(null);
     servePage((page) => ({ ...page, standaloneSteps: [standaloneStep("2026-12-01")] }));
     await renderRoute(OPEN_URL);
     const notice = await screen.findByText(/Η σημερινή ημερομηνία δεν φορτώθηκε/);
     expect(screen.getByText(/01\/12\/2026/)).toBeInTheDocument();
     expect(screen.queryByText(/εκπρόθεσμο από/)).toBeNull();
 
-    serveToday("2026-12-14");
+    serveBusinessDate("2026-12-14");
     await userEvent.click(within(notice.parentElement as HTMLElement).getByRole("button", { name: "Δοκιμή ξανά" }));
     expect(await screen.findByText("εκπρόθεσμο από 01/12")).toBeInTheDocument();
     expect(screen.queryByText(/Η σημερινή ημερομηνία δεν φορτώθηκε/)).toBeNull();

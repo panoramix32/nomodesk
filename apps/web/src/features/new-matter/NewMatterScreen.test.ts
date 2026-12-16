@@ -5,9 +5,11 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
-import { API, ids } from "../../../test/fixtures/demo-api";
+import { API, ids, problem } from "../../../test/fixtures/demo-api";
 import { installDemoApiW2, templatesResponse } from "../../../test/fixtures/demo-api-w2";
-import { within } from "../../../test/fixtures/dom";
+import { installEmptyPractice } from "../../../test/fixtures/demo-api-w4";
+import { messages } from "@/i18n/messages";
+import { main, norm, within } from "../../../test/fixtures/dom";
 import { nav, renderRouteW2 } from "../../../test/fixtures/route-w2";
 import { server } from "../../../test/setup/server";
 
@@ -149,7 +151,7 @@ describe("what the form offers", () => {
 
   it("shows no date counted from the opening day while the business date is missing, and says so", async () => {
     installDemoApiW2();
-    server.use(http.get(`${API}/today`, () => HttpResponse.json({}, { status: 500 })));
+    server.use(http.get(`${API}/business-date`, () => HttpResponse.json({}, { status: 500 })));
     const rendered = await renderRouteW2(`/matters/new?clientId=${RAFAILIDIS}`);
     expect(rendered.found).toBe(true);
     await screen.findByRole("radiogroup", { name: /^Νομική κατηγορία/ });
@@ -267,5 +269,52 @@ describe("a template or category that is withdrawn while the form is open", () =
     const field = group.closest("fieldset") as HTMLElement;
     await waitFor(() => expect(within(field).getByRole("alert")).toBeInTheDocument());
     expect(group).toHaveAttribute("aria-invalid", "true");
+  });
+});
+
+describe("a practice without categories", () => {
+  const copy = messages.newMatter.noCategories;
+  const text = () => norm(document.body.textContent);
+
+  async function openEmpty(user: "MT" | "NP") {
+    installDemoApiW2({ user });
+    installEmptyPractice();
+    const rendered = await renderRouteW2("/matters/new");
+    expect(rendered.found).toBe(true);
+    await screen.findByText(copy.notice);
+  }
+
+  it("leaves the open button disabled and the category index out, and does not mention templates to choose", async () => {
+    await openEmpty("MT");
+    expect(screen.queryByRole("radiogroup", { name: /^Νομική κατηγορία/ })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: /Πρότυπο διαδικασίας/ })).toBeNull();
+    expect(screen.getByRole("button", { name: OPEN })).toBeDisabled();
+  });
+
+  it("offers an administrator the link to Categories and nobody else a link under /settings", async () => {
+    await openEmpty("MT");
+    expect(await screen.findByRole("link", { name: copy.adminLink })).toHaveAttribute("href", "/settings/categories");
+    expect(text()).not.toContain(copy.askAdmin);
+  });
+
+  it("tells anyone else to ask an administrator", async () => {
+    await openEmpty("NP");
+    await waitFor(() => expect(text()).toContain(copy.askAdmin));
+    expect(screen.queryByRole("link", { name: copy.adminLink })).toBeNull();
+    expect(within(main()).queryAllByRole("link").filter((link) => (link.getAttribute("href") ?? "").startsWith("/settings"))).toHaveLength(0);
+  });
+
+  it("keeps the error state when the categories fail to load, never the notice", async () => {
+    installDemoApiW2({ user: "MT" });
+    server.use(http.get(`${API}/categories`, () => problem(500, "internal")));
+    await renderRouteW2("/matters/new");
+    await screen.findByRole("button", { name: /^Δοκιμή ξανά$|^Δοκιμάστε ξανά$/ });
+    expect(text()).not.toContain(copy.notice);
+  });
+
+  it("shows no notice for a practice that has categories", async () => {
+    await openForm();
+    expect(text()).not.toContain(copy.notice);
+    expect(text()).not.toContain(copy.askAdmin);
   });
 });
