@@ -180,6 +180,20 @@ describe("the reset", () => {
     const summary = await seed({ reset: true });
     expect(summary.clients).toBe(11);
   });
+
+  it("leaves no stored Idempotency-Key answer behind", async () => {
+    await seed();
+    const [event] = await rows<{ id: string; practice_id: string; author_person_id: string }>(
+      "select id, practice_id, author_person_id from events order by id limit 1",
+    );
+    await pool.query(
+      `insert into idempotency_keys (practice_id, person_id, route_key, key, request_hash, response_status, response_body, event_id)
+       values ($1, $2, 'eventCreate', 'seed-reset-key-0123456789', repeat('b', 64), 201, '{}'::jsonb, $3)`,
+      [event?.practice_id, event?.author_person_id, event?.id],
+    );
+    await seed({ reset: true });
+    expect(await rows("select 1 from idempotency_keys")).toEqual([]);
+  });
 });
 
 describe("the refusals", () => {

@@ -8,6 +8,7 @@ export { actions, chains, matterAnchorDates, matterCounters, matterPeople, matte
 export { attachments, eventLinks, events } from "./events.js";
 export { invoices, payments } from "./finance.js";
 export { calendarFeeds } from "./calendar.js";
+export { idempotencyKeys } from "./idempotency.js";
 export { auditLog } from "./audit.js";
 export {
   actionStatuses,

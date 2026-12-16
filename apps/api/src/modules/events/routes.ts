@@ -2,15 +2,18 @@
 // with cursor paging (default 50, at most 100); a detail read, so one `read` audit row (entity `timeline`) is written
 // after the query and before the answer. Write: `POST /matters/:matterId/events` (the composer), `PATCH` and
 // `DELETE /events/:eventId`. Every write runs in one transaction with its audit rows (a failing audit insert rolls the
-// write back and answers 500). The rules live in writes.ts and rules.ts. The module is wrapped with fastify-plugin so
+// write back and answers 500). The rules live in writes.ts and rules.ts. `POST /matters/:matterId/events` honours the
+// Idempotency-Key header (wave 4, SPEC §4.2, modules/idempotency): a repeat under the same key gets the stored answer. The module is wrapped with fastify-plugin so
 // that `app.eventDeleteHooks` is visible to the modules registered before it (attachments).
 import { PROBLEM_CODES, routes } from "@nomodesk/shared";
 import type { FastifyInstance } from "fastify";
 import fp from "fastify-plugin";
-import { withTransaction } from "../../db/client.js";
+import { withTransaction, type Tx } from "../../db/client.js";
 import { auditEntryFor } from "../../lib/audit.js";
 import { problem } from "../../lib/problem.js";
 import { defineRoute } from "../../lib/route.js";
+import { idempotencyClaimOf, sendOutcome } from "../idempotency/http.js";
+import { answerOf, withIdempotency } from "../idempotency/service.js";
 import { mattersRepo } from "../matters/repo.js";
 import { requireAuth } from "../practice/auth.js";
 import { decodeTimelineCursor } from "./cursor.js";
@@ -53,11 +56,15 @@ async function eventsRoutes(app: FastifyInstance): Promise<void> {
     return page;
   });
 
-  defineRoute(app, routes.eventCreate, async (request) => {
+  defineRoute(app, routes.eventCreate, async (request, reply) => {
     const auth = requireAuth(request);
     const { matterId } = request.params;
     const body = request.body;
-    return withTransaction(app.db, async (tx) => {
+    // Read and checked before the transaction opens: a malformed key answers 400 and touches nothing.
+    const claim = idempotencyClaimOf(request, "eventCreate", auth);
+
+    /** The entry with its links, the optional completed and next step, and their audit rows, inside `tx`. */
+    const create = async (tx: Tx) => {
       const created = await eventsService.createEvent(tx, auth, matterId, body);
       const { event, matter, nextStep, completedStep } = created;
       await app.audit.record(
@@ -98,7 +105,19 @@ async function eventsRoutes(app: FastifyInstance): Promise<void> {
         );
       }
       return { event, nextStep, completedStep };
-    });
+    };
+
+    if (claim === null) return withTransaction(app.db, create);
+    // With a key: the claim first (the first lock of the transaction), then the entry and its audit rows, then the
+    // stored answer, in one COMMIT; a repeat is answered from the stored row and writes nothing (SPEC §4.2). The
+    // stored body holds the note: it is never logged and goes with the entry (event_id cascades).
+    const outcome = await withTransaction(app.db, (tx) =>
+      withIdempotency(tx, claim, async () => {
+        const result = await create(tx);
+        return answerOf("eventCreate", result, result.event.id);
+      }),
+    );
+    return sendOutcome(reply, outcome);
   });
 
   defineRoute(app, routes.eventUpdate, async (request) => {

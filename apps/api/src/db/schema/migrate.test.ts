@@ -58,25 +58,28 @@ describe("describeMigrationError", () => {
   });
 });
 
-/** The one follow-up migration of v1 (SPEC §3, ADR-26). */
+/** The follow-up migration of wave 3 (SPEC §3, ADR-26). */
 const FOLLOW_UP = "0001_links_order_chain_matter";
+/** The follow-up migration of wave 4: idempotency_keys and nothing else (SPEC §3, ADR-37). */
+const IDEMPOTENCY = "0002_idempotency_keys";
 
 describe("migration files", () => {
   const sqlFiles = readdirSync(MIGRATIONS_FOLDER).filter((f) => f.endsWith(".sql"));
   const initial = readFileSync(path.join(MIGRATIONS_FOLDER, "0000_init.sql"), "utf8");
   const followUp = readFileSync(path.join(MIGRATIONS_FOLDER, `${FOLLOW_UP}.sql`), "utf8");
+  const idempotency = readFileSync(path.join(MIGRATIONS_FOLDER, `${IDEMPOTENCY}.sql`), "utf8");
 
-  it("ship the initial migration and the one follow-up of wave 3, both listed in the journal", () => {
+  it("ship the initial migration and the follow-ups of waves 3 and 4, all listed in the journal", () => {
     expect(existsSync(path.join(MIGRATIONS_FOLDER, "meta", "_journal.json"))).toBe(true);
     const journal = JSON.parse(readFileSync(path.join(MIGRATIONS_FOLDER, "meta", "_journal.json"), "utf8")) as {
       entries: { tag: string }[];
     };
-    expect(journal.entries.map((e) => e.tag)).toEqual(["0000_init", FOLLOW_UP]);
-    expect(sqlFiles).toEqual(["0000_init.sql", `${FOLLOW_UP}.sql`]);
+    expect(journal.entries.map((e) => e.tag)).toEqual(["0000_init", FOLLOW_UP, IDEMPOTENCY]);
+    expect(sqlFiles).toEqual(["0000_init.sql", `${FOLLOW_UP}.sql`, `${IDEMPOTENCY}.sql`]);
   });
 
   it("never qualify a name with a schema", () => {
-    for (const file of [initial, followUp]) {
+    for (const file of [initial, followUp, idempotency]) {
       expect(file).not.toMatch(/"public"\./);
       expect(file).not.toMatch(/\bpublic\./);
     }
@@ -101,7 +104,7 @@ describe("migration files", () => {
   });
 
   it("separate every statement with a breakpoint", () => {
-    const statements = [...initial.split("--> statement-breakpoint"), ...followUp.split("--> statement-breakpoint")];
+    const statements = [initial, followUp, idempotency].flatMap((file) => file.split("--> statement-breakpoint"));
     for (const statement of statements) {
       const code = statement
         .split("\n")
@@ -157,5 +160,36 @@ describe("the follow-up migration 0001", () => {
   it("drops, renames and retypes nothing", () => {
     expect(text).not.toMatch(/\b(DROP|RENAME)\b/i);
     expect(text).not.toMatch(/ALTER COLUMN .* TYPE/i);
+  });
+});
+
+describe("the follow-up migration 0002", () => {
+  const text = readFileSync(path.join(MIGRATIONS_FOLDER, `${IDEMPOTENCY}.sql`), "utf8");
+  /** The file without its comment lines. */
+  const code = text
+    .split("\n")
+    .filter((l) => !l.trim().startsWith("--"))
+    .join("\n");
+
+  it("creates idempotency_keys and alters no table that existed before", () => {
+    expect(code.match(/CREATE TABLE "[a-z_]+"/g)).toEqual(['CREATE TABLE "idempotency_keys"']);
+    const altered = code.match(/ALTER TABLE "?[a-z_]+"?/g) ?? [];
+    expect(altered.length).toBeGreaterThan(0);
+    for (const statement of altered) expect(statement).toBe('ALTER TABLE "idempotency_keys"');
+    expect(code).not.toMatch(/\b(DROP|RENAME)\b/i);
+    expect(code).not.toMatch(/ALTER COLUMN/i);
+  });
+
+  it("cascades the stored answer from its entry", () => {
+    expect(code).toMatch(/FOREIGN KEY \("event_id"\) REFERENCES "events"\("id"\) ON DELETE cascade/);
+  });
+
+  it("adds the completeness check as a deferred constraint trigger that re-reads the row and raises 23514", () => {
+    expect(code).toMatch(
+      /CREATE CONSTRAINT TRIGGER idempotency_keys_complete AFTER INSERT OR UPDATE ON idempotency_keys DEFERRABLE INITIALLY DEFERRED FOR EACH ROW/,
+    );
+    expect(code).toMatch(/FROM %I\.%I WHERE id = \$1/);
+    expect(code).toMatch(/IF incomplete IS NULL THEN\s+RETURN NULL;/);
+    expect(code).toMatch(/ERRCODE = '23514', CONSTRAINT = 'idempotency_keys_complete'/);
   });
 });

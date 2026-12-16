@@ -143,7 +143,8 @@ describe("migration 0001 on a database with a step on a chain of another matter"
   it("runs after the operator detaches the step: links numbered per entry by id, an entry without links untouched, and a second run changes nothing", async () => {
     await q(`update actions set chain_id = null, position = null where id = $1`, [world.foreignStep]);
     await runMigrations(schemaUrl);
-    expect(await journalRows()).toBe(2);
+    // 0000 was applied before; this run applies 0001 and every later migration (0002 of wave 4).
+    expect(await journalRows()).toBe(3);
     const positions = await q<{ event_id: string; id: string; position: number }>(
       `select event_id, id, position from event_links order by event_id, position`,
     );
@@ -153,7 +154,8 @@ describe("migration 0001 on a database with a step on a chain of another matter"
     expect(of(world.noLinks)).toEqual([]);
 
     await runMigrations(schemaUrl);
-    expect(await journalRows()).toBe(2);
+    // A second run applies nothing: still 0000, 0001 and 0002.
+    expect(await journalRows()).toBe(3);
     expect(await q(`select event_id, id, position from event_links order by event_id, position`)).toEqual(positions);
   });
 

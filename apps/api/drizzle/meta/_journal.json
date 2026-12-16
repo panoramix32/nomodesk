@@ -15,6 +15,13 @@
       "when": 1797352602149,
       "tag": "0001_links_order_chain_matter",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797402655192,
+      "tag": "0002_idempotency_keys",
+      "breakpoints": true
     }
   ]
 }

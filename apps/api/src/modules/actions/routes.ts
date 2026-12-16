@@ -13,14 +13,18 @@
 //
 // One-click time: one quick event per step, author and business day (the Europe/Athens date of the clock). The first
 // click inserts it, later clicks add their minutes in the same SQL statement (`eventsRepo.addQuickMinutes`), so two
-// clicks sent at once both count. Every click is a new click: there is no idempotency key in the contract.
-import { PROBLEM_CODES, routes } from "@nomodesk/shared";
+// clicks sent at once both count. A click without the Idempotency-Key header is a new click every time; with it, the
+// key is claimed first (before the matter, chain and step locks) and a repeat gets the stored answer (wave 4, SPEC
+// §4.2, modules/idempotency).
+import { PROBLEM_CODES, routes, type QuickTimeResponse } from "@nomodesk/shared";
 import type { FastifyInstance } from "fastify";
 import { withTransaction, type Tx } from "../../db/client.js";
 import { auditEntryFor } from "../../lib/audit.js";
 import { problem } from "../../lib/problem.js";
 import { defineRoute } from "../../lib/route.js";
 import { eventsRepo, resolveRateCents } from "../events/repo.js";
+import { idempotencyClaimOf, sendOutcome } from "../idempotency/http.js";
+import { answerOf, withIdempotency } from "../idempotency/service.js";
 import { peopleRepo } from "../people/repo.js";
 import { requireAuth } from "../practice/auth.js";
 import { actionsRepo } from "./repo.js";
@@ -90,53 +94,68 @@ export default async function actionsRoutes(app: FastifyInstance): Promise<void>
     });
   });
 
-  defineRoute(app, routes.actionQuickTime, async (request) => {
+  defineRoute(app, routes.actionQuickTime, async (request, reply) => {
     const auth = requireAuth(request);
     const { actionId } = request.params;
     const { minutes } = request.body;
+    // Read and checked before the transaction opens: a malformed key answers 400 and touches nothing.
+    const claim = idempotencyClaimOf(request, "actionQuickTime", auth);
     const today = app.clock.today();
-    try {
-      return await withTransaction(app.db, async (tx) => {
-        const { action, matter } = await loadForWrite(tx, auth.practiceId, actionId, { lock: "share" });
-        assertOpenForTime(action);
-        const author = await peopleRepo.getById(tx, auth.practiceId, auth.personId);
-        if (!author) throw problem(404, PROBLEM_CODES.notFound);
-        const rateCents = await resolveRateCents(tx, matter.id, auth.personId, auth.practiceId);
-        const event = await eventsRepo.addQuickMinutes(tx, {
-          practiceId: auth.practiceId,
-          matterId: matter.id,
-          actionId,
-          authorPersonId: auth.personId,
-          occurredOn: today,
-          minutes,
-          note: action.title,
-          rateCents,
-          // Entries of an external associate are never billable (SPEC §4.3).
-          billable: author.kind === "user",
-        });
-        const totals = await eventsRepo.minutesOn(tx, auth.practiceId, today, auth.personId);
-        await app.audit.record(
-          tx,
-          auditEntryFor(request, {
-            action: "quick_time",
-            entityType: "action",
-            entityId: actionId,
-            clientId: matter.clientId,
-            matterId: matter.id,
-            meta: { fields: ["minutes"] },
-          }),
-        );
-        return {
-          eventId: event.id,
-          actionId,
-          matterId: matter.id,
-          matterCode: matter.code,
-          occurredOn: today,
-          minutes: event.minutes,
-          myMinutesToday: totals.mine,
-          officeMinutesToday: totals.office,
-        };
+
+    /** The click itself, inside `tx`: step and matter locks, the one quick entry, the audit row (as in wave 1). */
+    const addMinutes = async (tx: Tx): Promise<QuickTimeResponse> => {
+      const { action, matter } = await loadForWrite(tx, auth.practiceId, actionId, { lock: "share" });
+      assertOpenForTime(action);
+      const author = await peopleRepo.getById(tx, auth.practiceId, auth.personId);
+      if (!author) throw problem(404, PROBLEM_CODES.notFound);
+      const rateCents = await resolveRateCents(tx, matter.id, auth.personId, auth.practiceId);
+      const event = await eventsRepo.addQuickMinutes(tx, {
+        practiceId: auth.practiceId,
+        matterId: matter.id,
+        actionId,
+        authorPersonId: auth.personId,
+        occurredOn: today,
+        minutes,
+        note: action.title,
+        rateCents,
+        // Entries of an external associate are never billable (SPEC §4.3).
+        billable: author.kind === "user",
       });
+      const totals = await eventsRepo.minutesOn(tx, auth.practiceId, today, auth.personId);
+      await app.audit.record(
+        tx,
+        auditEntryFor(request, {
+          action: "quick_time",
+          entityType: "action",
+          entityId: actionId,
+          clientId: matter.clientId,
+          matterId: matter.id,
+          meta: { fields: ["minutes"] },
+        }),
+      );
+      return {
+        eventId: event.id,
+        actionId,
+        matterId: matter.id,
+        matterCode: matter.code,
+        occurredOn: today,
+        minutes: event.minutes,
+        myMinutesToday: totals.mine,
+        officeMinutesToday: totals.office,
+      };
+    };
+
+    try {
+      if (claim === null) return await withTransaction(app.db, addMinutes);
+      // With a key: the claim is the first statement (and lock) of the transaction, then the click, then the stored
+      // answer, all in one COMMIT; a repeat is answered from the stored row and writes nothing (SPEC §4.2).
+      const outcome = await withTransaction(app.db, (tx) =>
+        withIdempotency(tx, claim, async () => {
+          const body = await addMinutes(tx);
+          return answerOf("actionQuickTime", body, body.eventId);
+        }),
+      );
+      return sendOutcome(reply, outcome);
     } catch (error) {
       throw mapQuickTimeError(error);
     }
