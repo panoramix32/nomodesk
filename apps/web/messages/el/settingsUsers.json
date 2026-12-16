@@ -290,7 +290,6 @@
     "details": "Κωδικοί",
     "entityId": "Κωδικός αντικειμένου",
     "requestId": "Κωδικός αιτήματος",
-    "clientOf": "Πελάτης: {name}",
     "metaCount": {
       "count": "{n, plural, one {# εγγραφή} other {# εγγραφές}}",
       "length": "{n, plural, one {# χαρακτήρας} other {# χαρακτήρες}}",

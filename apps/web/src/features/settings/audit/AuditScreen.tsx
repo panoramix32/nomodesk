@@ -234,7 +234,7 @@ function AuditTable({
     return key && t.has(`${group}.${key}`) ? t(`${group}.${key}`) : value;
   };
   const clientNames = new Map(clients.map((client) => [client.id, client.shortName ?? client.name]));
-  /** A count as a Greek phrase ("11 εγγραφές"); a key without a catalogue entry keeps its own name. */
+  /** A count as a Greek phrase from the catalogue; a key without a catalogue entry keeps its own name. */
   const count = (key: string, value: number): string => {
     const safe = metaKey(key);
     return safe && t.has(`metaCount.${safe}`) ? t(`metaCount.${safe}`, { n: value }) : `${key}: ${value}`;

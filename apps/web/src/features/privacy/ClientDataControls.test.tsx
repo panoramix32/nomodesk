@@ -126,6 +126,20 @@ describe("client deletion dialog", () => {
     expect(within(dialog).getByRole("button", { name: t("export.action") })).toBeInTheDocument();
   });
 
+  it("shows the whole list of what is destroyed without any action: every item is visible, none inside a closed disclosure", async () => {
+    await openCard("c4");
+    const { dialog } = await openDialog();
+    const items = within(dialog).getAllByRole("listitem");
+    expect(items.length).toBeGreaterThanOrEqual(6);
+    const texts = items.map((item) => item.textContent ?? "");
+    for (const key of ["steps", "events", "links", "files", "finance", "client"] as const) expect(texts).toContain(t(`delete.items.${key}`));
+    expect(texts.some((text) => /\d/.test(text)), "the matters with their counts").toBe(true);
+    for (const item of items) {
+      const closed = item.closest("details:not([open])");
+      expect(closed, "no list item sits inside a closed details").toBeNull();
+    }
+  });
+
   it("does not submit on Enter while the names differ and accepts a pasted name with a trailing space", async () => {
     const { api } = await openCard("c4");
     const { dialog, field, confirm } = await openDialog();

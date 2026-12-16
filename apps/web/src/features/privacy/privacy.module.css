@@ -103,21 +103,6 @@
 }
 
 /* Deletion dialog */
-.matterCount {
-  margin: 0 0 8px;
-  font-weight: 600;
-}
-.details {
-  margin: 0 0 12px;
-  font-size: 14px;
-}
-.details summary {
-  cursor: pointer;
-  color: var(--color-ox);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  min-height: 24px;
-}
 .deleteList {
   list-style: disc;
   margin: 6px 0 4px;

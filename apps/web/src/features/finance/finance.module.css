@@ -265,9 +265,6 @@
 /* Phone width: the billable ledger shows the current month only, and each invoice is a stacked row (number, client and
    status on the first line; amounts and the actions under them). The labels come from the catalogue through data-label. */
 @media (max-width: 640px) {
-  .fin .past {
-    display: none;
-  }
   .fin th,
   .fin td {
     padding: 8px 6px;
@@ -286,12 +283,6 @@
   .billable th[scope="row"] {
     padding: 8px 4px 8px 10px;
     font-size: 13px;
-  }
-  .fin th[scope="row"] {
-    position: static;
-  }
-  .billable {
-    min-width: 0;
   }
   .invoiceCell {
     white-space: normal;
@@ -323,6 +314,7 @@
     border-top: 1px solid var(--color-rule);
   }
   .invoices th,
+  .invoices th[scope="row"],
   .invoices td {
     border: 0;
     padding: 1px 0;

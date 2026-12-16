@@ -241,22 +241,16 @@ export function DeleteClientDialog({
       }
     >
       <p>{t("delete.intro", { name: client.name })}</p>
-      {card ? (
-        <p className={styles.matterCount}>
-          {t("delete.items.matters", { count: active + archived, active, archived })}
-        </p>
-      ) : null}
-      <details className={styles.details}>
-        <summary>{t("delete.detailsSummary")}</summary>
-        <ul className={styles.deleteList}>
-          <li>{t("delete.items.steps")}</li>
-          <li>{t("delete.items.events")}</li>
-          <li>{t("delete.items.links")}</li>
-          <li>{t("delete.items.files")}</li>
-          <li>{t("delete.items.finance")}</li>
-          <li>{t("delete.items.client")}</li>
-        </ul>
-      </details>
+      {/* The whole list is on screen at once: nobody confirms an irreversible deletion seeing only a count. */}
+      <ul className={styles.deleteList}>
+        {card ? <li>{t("delete.items.matters", { count: active + archived, active, archived })}</li> : null}
+        <li>{t("delete.items.steps")}</li>
+        <li>{t("delete.items.events")}</li>
+        <li>{t("delete.items.links")}</li>
+        <li>{t("delete.items.files")}</li>
+        <li>{t("delete.items.finance")}</li>
+        <li>{t("delete.items.client")}</li>
+      </ul>
       <p className={styles.remains}>{t("delete.remains")}</p>
       <p className={styles.cannotUndo}>
         <WarningIcon className={styles.icon} />

@@ -364,11 +364,11 @@
   .dialog {
     position: fixed;
     z-index: var(--z-palette);
-    top: 10vh;
+    top: 5vh;
     left: 50%;
     transform: translateX(-50%);
     width: min(560px, 94vw);
-    max-height: 80vh;
+    max-height: 90vh;
     /* The panel never outgrows the screen: the head and the footer stay in view and only the body scrolls. */
     display: flex;
     flex-direction: column;
@@ -397,7 +397,7 @@
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    padding: 2px 22px 16px;
+    padding: 8px 24px 16px;
     /* A soft edge at the top and bottom shows that there is more to scroll to. */
     background:
       linear-gradient(var(--color-sheet) 30%, transparent) top / 100% 18px no-repeat local,
