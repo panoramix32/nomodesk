@@ -2682,7 +2682,7 @@
     ],
     "interfaces": {
       "produces": [
-        "migration `apps/api/drizzle/0002_*.sql` (one file, forward-only): the table `idempotency_keys` of SPEC §3 and nothing else",
+        "migration `apps/api/drizzle/0002_*.sql` (one file, forward-only): the table `idempotency_keys` of SPEC §3, whose three answer columns (`response_status`, `response_body`, `event_id`) are nullable, and its deferred constraint trigger `idempotency_keys_complete`; nothing else",
         "`idempotencyKeys` in the Drizzle schema (apps/api/src/db/schema/idempotency.ts, exported from the schema index)",
         "`withIdempotency` (apps/api/src/modules/idempotency/service.ts): runs a write inside the caller's transaction under a key, or answers the stored status and body; used by the handlers of the route keys actionQuickTime and eventCreate, which honour the header as SPEC §4.2 states",
         "job `idempotency.cleanup` (hourly at minute 40), registered by the idempotency module; its handler is a plain function"
@@ -2700,7 +2700,7 @@
     "reviewFocus": [
       "the first request commits and its connection drops before the answer leaves: the repeat finds the row and writes nothing (read the transaction boundaries: the key row, the write, its audit rows and the stored answer commit together or not at all, and nothing is written after COMMIT)",
       "a key of yesterday's click repeated today, inside the 24 hours: the stored answer of yesterday is sent and today's entry is not touched; an entry edited or deleted after its create: the replay sends the first answer, and after the deletion the key is unknown and the request runs against the present rules (409 `matter.archived` on an archived matter)",
-      "two different keys on the same step at the same moment still add 30 minutes to one quick entry (the rule of wave 1 holds); the same key from two requests at once cannot deadlock with the matter, chain and step locks, because the key row is taken first"
+      "two different keys on the same step at the same moment still add 30 minutes to one quick entry (the rule of wave 1 holds); the same key from two requests at once cannot deadlock with the matter, chain and step locks, because the claim is the first lock a request takes; two repeats of an expired key at once write once"
     ]
   },
   {
@@ -2742,7 +2742,7 @@
   },
   {
     "id": "T-46",
-    "title": "People and mail: a removed person stays removed, the last admin has a login, a failed resend answers 502, the SMTP client has time limits",
+    "title": "People and mail: a removed person stays removed, the last admin can sign in, a failed resend answers 502, the SMTP client has time limits",
     "wave": 4,
     "agent": "api-builder",
     "size": "S",
@@ -2766,7 +2766,7 @@
     "interfaces": {
       "produces": [
         "`MAIL_TIMEOUTS` (`{ connectionMs: 10000, greetingMs: 10000, socketMs: 15000 }`) and the third parameter of `resolveMailer`, `options?: { timeouts?: Partial<typeof MAIL_TIMEOUTS> }`, in apps/api/src/modules/mail/mailer.ts",
-        "the last-admin guard counts only active admins of kind `user` that have a login (apps/api/src/modules/people/repo.ts), for both of its callers; `PATCH /users/:personId` answers 409 `person.removed` for a removed person made active or admin; `POST /users/:personId/resend-invite` answers 502 `mail.failed` if the mail server does not take the mail"
+        "the last-admin guard counts only active admins of kind `user` whose login has a password (apps/api/src/modules/people/repo.ts), for both of its callers; `PATCH /users/:personId` answers 409 `person.removed` for a removed person made active or admin; `POST /users/:personId/resend-invite` answers 502 `mail.failed` if the mail server does not take the mail"
       ],
       "consumes": [
         "`PROBLEM_CODES.personRemoved` from T-43",
@@ -2774,7 +2774,7 @@
       ]
     },
     "reviewFocus": [
-      "a user who was only deactivated still has a login and is made active and admin again as before; an invited user who never set a password has a login too and is not «removed»; an external associate is not touched by the rule",
+      "a user who was only deactivated still has a login and is made active and admin again as before; an invited user who never set a password has a login, is not «removed» and may be given the admin flag, but does not count as the admin who is left until he has set a password; an external associate is not touched by either rule",
       "two admins at the same moment, one clearing the other's flag while the other is being removed: one request wins, the other answers 409 `people.last-admin`, and the practice keeps an admin with a login",
       "every way mail can fail (connection refused, a time limit, the recipient rejected) answers 502 `mail.failed`; the SMTP server's text reaches neither the answer nor the log; a resend for a person deactivated between the commit and the mail sends nothing"
     ]
@@ -2862,40 +2862,49 @@
   },
   {
     "id": "T-49",
-    "title": "Web: business date of the matter page and Νέος φάκελος from GET /business-date",
+    "title": "Web: business date of the matter page and Νέος φάκελος from GET /business-date; a practice without categories on Νέος φάκελος and the ready screen",
     "wave": 4,
     "agent": "web-builder",
-    "size": "S",
+    "size": "M",
     "risk": "normal",
     "scope": [
       "apps/web/src/lib/business-date*",
       "apps/web/src/features/matter/queries.ts",
       "apps/web/src/features/matter/queries.test.tsx",
       "apps/web/src/features/matter/MatterScreen.test.ts",
-      "apps/web/src/features/new-matter/**"
+      "apps/web/src/features/new-matter/**",
+      "apps/web/messages/el/newMatter.json",
+      "apps/web/src/features/auth/ReadyScreen*",
+      "apps/web/messages/el/auth.json"
     ],
     "acs": [
       "AC-UX-7",
-      "AC-NEWM-12"
+      "AC-NEWM-12",
+      "AC-NEWM-13"
     ],
     "deps": [],
     "dependsOn": [
       "T-33",
       "T-35",
-      "T-41"
+      "T-41",
+      "T-27",
+      "T-11"
     ],
     "interfaces": {
       "produces": [
-        "`useBusinessDate` (apps/web/src/features/matter/queries.ts; name, result type `BusinessDate` and the bound of 3 s unchanged) reads `GET /business-date` through the query of apps/web/src/lib/business-date.ts (key `[\"business-date\"]`, the raw answer cached, `staleTime` at most 60 s)"
+        "`useBusinessDate` (apps/web/src/features/matter/queries.ts; name, result type `BusinessDate` and the bound of 3 s unchanged) reads `GET /business-date` through the query of apps/web/src/lib/business-date.ts (key `[\"business-date\"]`, the raw answer cached, `staleTime` at most 60 s)",
+        "Νέος φάκελος and the first panel of the ready screen for a practice without categories: the notice «Δεν υπάρχουν ακόμη κατηγορίες», a link to `/settings/categories` for an admin, the sentence «Ζητήστε από διαχειριστή του γραφείου να προσθέσει κατηγορίες» for anyone else (SPEC §4.11)"
       ],
       "consumes": [
-        "`routes.businessDate` from T-33"
+        "`routes.businessDate` from T-33",
+        "`useIsAdmin` from T-27"
       ]
     },
     "reviewFocus": [
       "a page left open across midnight in Athens shows the new date within 60 s of its next refetch, and never decides anything by the browser clock",
       "a retry while the request hangs cancels it and starts a new bound of 3 s; a date that arrives late replaces the plain dates and removes the notice",
-      "with `GET /business-date` failing, Νέος φάκελος shows the notice and plain dates as before; a failing `GET /today` has no effect on either screen, and neither screen writes a `today` row any more"
+      "with `GET /business-date` failing, Νέος φάκελος shows the notice and plain dates as before; a failing `GET /today` has no effect on either screen, and neither screen writes a `today` row any more",
+      "a practice with categories and no template: Νέος φάκελος behaves as before (the notice of S-WEB-11c for a category without a template), and the new notice is not shown; `useIsAdmin` still pending shows neither the link nor the sentence"
     ]
   },
   {
