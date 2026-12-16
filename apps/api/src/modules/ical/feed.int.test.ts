@@ -189,7 +189,8 @@ describe("dead tokens", () => {
       expect(bodyWithoutRequestId(res)).toEqual(bodyWithoutRequestId(reference));
       expect(stableHeaders(res)).toEqual(stableHeaders(reference));
     }
-    expect(reference.headers["cache-control"]).toBeUndefined();
+    // Like every API answer without a policy of its own, the 404 is no-store (SEC-5), the same for all of them.
+    expect(reference.headers["cache-control"]).toBe("no-store");
   });
 });
 

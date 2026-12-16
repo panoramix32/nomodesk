@@ -46,6 +46,8 @@ export interface AppOverrides {
   mailer?: unknown;
   /** Read by the storage module (T-16) as `app.injected.storage` before it builds its own. */
   storage?: unknown;
+  /** Read by the auth module as `app.injected.authLimits`: smaller abuse budgets for tests (modules/auth/abuse.ts). */
+  authLimits?: unknown;
   /** Where the logs go (tests capture them); stdout by default. */
   logStream?: DestinationStream;
   /** The modules directory to autoload, or false for none (foundation tests). */
@@ -78,7 +80,7 @@ export async function buildApp(overrides: AppOverrides = {}): Promise<FastifyIns
 
   app.decorate("config", config);
   app.decorate("clock", overrides.clock ?? createClock(config.FIXED_NOW));
-  app.decorate("injected", { mailer: overrides.mailer, storage: overrides.storage });
+  app.decorate("injected", { mailer: overrides.mailer, storage: overrides.storage, authLimits: overrides.authLimits });
 
   const { db, pool } = createDb(config, (err) => app.log.error({ err }, "idle database client error"));
   app.decorate("db", db);

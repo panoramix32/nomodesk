@@ -21,7 +21,7 @@ import { defineRoute } from "../../lib/route.js";
 import { requireAuth } from "../practice/auth.js";
 import { isGone, receiveUploadGuarded } from "./receive.js";
 import { attachmentsRepo, type AttachmentRow } from "./repo.js";
-import { contentDisposition, detectType, safeFileName, servedContentType, sha256Hex } from "./rules.js";
+import { contentDisposition, detectType, nameForType, safeFileName, servedContentType, sha256Hex } from "./rules.js";
 import { attachmentsService, storageProblem, type AfterCommit, type OrphanReporter } from "./service.js";
 import { createObjectStore } from "./storage/index.js";
 import { OffObjectStore } from "./storage/off.js";
@@ -128,7 +128,8 @@ async function attachmentRoutes(app: FastifyInstance): Promise<void> {
           const provisional = safeFileName(received.fileName, "");
           const type = await detectType(received.bytes, provisional);
           if (!type) throw problem(415, PROBLEM_CODES.uploadType);
-          const fileName = safeFileName(received.fileName, type.ext);
+          // The stored name carries an extension of the detected type (SEC-2): a.html holding PDF bytes -> a.html.pdf.
+          const fileName = nameForType(safeFileName(received.fileName, type.ext), type.mime);
 
           const row = await attachmentsService.storeUpload(
             {
@@ -206,7 +207,8 @@ async function attachmentRoutes(app: FastifyInstance): Promise<void> {
       return reply
         .code(200)
         .header("content-type", servedContentType(row.mimeType))
-        .header("content-disposition", contentDisposition(row.fileName))
+        // Rows stored before SEC-2 may still hold a name of another type; the served name never does.
+        .header("content-disposition", contentDisposition(nameForType(row.fileName, row.mimeType)))
         .header("x-content-type-options", "nosniff")
         .header("content-security-policy", "default-src 'none'; sandbox")
         .header("cache-control", "private, no-store")

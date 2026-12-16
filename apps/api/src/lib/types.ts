@@ -56,6 +56,7 @@ export interface JobRegistry {
 export interface InjectedServices {
   mailer?: unknown;
   storage?: unknown;
+  authLimits?: unknown;
 }
 
 declare module "fastify" {

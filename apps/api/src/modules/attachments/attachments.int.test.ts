@@ -325,6 +325,24 @@ describe("uploading", () => {
     expect((await upload("mt", world.event, "παλιό.DOC", cfb)).json().mimeType).toBe("application/msword");
   });
 
+  it("stores a PDF/HTML polyglot named a.html as a.html.pdf, and it downloads under that name", async () => {
+    await start();
+    const polyglot = Buffer.from("%PDF-1.4\n<html><script>alert(1)</script></html>", "latin1");
+    const res = await upload("mt", world.event, "a.html", polyglot);
+    expect(res.statusCode).toBe(201);
+    const created = res.json() as { id: string; fileName: string; mimeType: string };
+    expect(created).toMatchObject({ fileName: "a.html.pdf", mimeType: "application/pdf" });
+    expect((await q<{ file_name: string }>(`select file_name from attachments where id = $1`, [created.id]))[0]?.file_name).toBe("a.html.pdf");
+    const served = await download("mt", created.id);
+    expect(String(served.headers["content-disposition"])).toBe(`attachment; filename="a.html.pdf"; filename*=UTF-8''a.html.pdf`);
+  });
+
+  it("keeps a name whose extension already belongs to the detected type", async () => {
+    await start();
+    expect((await upload("mt", world.event, "Γνωμοδότηση.PDF")).json().fileName).toBe("Γνωμοδότηση.PDF");
+    expect((await upload("mt", world.event, "σύμβαση", placeholderDocx())).json().fileName).toBe("σύμβαση.docx");
+  });
+
   it("stores a name of control characters only under a safe non-empty name", async () => {
     await start();
     const res = await upload("mt", world.event, "\u0001\u0002\u0003", placeholderDocx());
@@ -469,6 +487,15 @@ describe("downloading", () => {
     const res = await download("mt", id);
     expect(res.headers["content-type"]).toBe("application/octet-stream");
     expect(String(res.headers["content-disposition"]).startsWith("attachment")).toBe(true);
+  });
+
+  it("serves a row stored before the name check under its type's extension", async () => {
+    await start();
+    const { id } = await stored("έγγραφο.pdf");
+    await q(`update attachments set file_name = 'a.html' where id = $1`, [id]);
+    const res = await download("mt", id);
+    expect(res.statusCode).toBe(200);
+    expect(String(res.headers["content-disposition"])).toContain(`filename="a.html.pdf"`);
   });
 
   it("sends nothing when the download cannot be audited", async () => {

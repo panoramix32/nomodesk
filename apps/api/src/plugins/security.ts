@@ -1,7 +1,7 @@
 // Transport-level protections (SPEC §6 CSRF, §11.1): helmet headers, strict CORS from CORS_ORIGINS with credentials,
 // and the Origin check. The Origin rule has three cases for every method other than GET, HEAD and OPTIONS:
 // a foreign Origin -> 403; a Cookie header without an Origin -> 403; neither -> on to authentication. The check runs
-// in onRequest, before the body is read and before any handler.
+// in onRequest, before the body is read and before any handler. Answers default to `Cache-Control: no-store`.
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import type { FastifyInstance, FastifyRequest } from "fastify";
@@ -59,9 +59,12 @@ async function securityPlugin(app: FastifyInstance): Promise<void> {
     }
   });
 
-  // The request id the UI shows next to an error (SPEC §2.4).
+  // The request id the UI shows next to an error (SPEC §2.4). Every answer is `Cache-Control: no-store` unless its
+  // route chose a policy itself (the calendar feed's `private, max-age=300`, downloads, exports): API answers carry
+  // client data and must not stay in a browser's disk cache after sign-out (release security review, SEC-5).
   app.addHook("onSend", async (request, reply) => {
     reply.header("x-request-id", request.id);
+    if (!reply.hasHeader("cache-control")) reply.header("cache-control", "no-store");
   });
 }
 
