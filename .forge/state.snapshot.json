@@ -1281,6 +1281,21 @@
           "at": "2026-12-15T23:21:54.900Z",
           "files": 23
         }
+      },
+      "T-49": {
+        "fails": 1,
+        "status": "todo",
+        "attempts": [
+          {
+            "at": "2026-12-16T06:06:36.500Z",
+            "hypothesis": "reviewer read query-client.ts:16: refetchOnWindowFocus is false globally and the business-date query does not override it, so a tab left open past midnight keeps yesterday's date until navigation; fix: refetch on window focus for this query with a test"
+          }
+        ],
+        "review": {
+          "result": "fail",
+          "at": "2026-12-16T06:06:36.424Z",
+          "summary": "VERDICT: FAIL"
+        }
       }
     },
     "testRepairs": {},
@@ -1317,5 +1332,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-16T05:48:17.244Z"
+  "updatedAt": "2026-12-16T06:06:36.500Z"
 }
