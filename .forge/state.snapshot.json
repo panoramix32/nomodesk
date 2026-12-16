@@ -53,13 +53,14 @@
   },
   "build": {
     "maxParallel": 3,
-    "wave": null,
+    "wave": 4,
     "allowedTestEdits": [
       "apps/api/test/ac/links-w3.int.test.ts",
       "apps/api/test/ac/gdpr.int.test.ts",
       "apps/web/test/ac/settings.test.tsx",
       "apps/web/test/ac/client-data.test.tsx",
-      "apps/web/test/ac/legal.test.tsx"
+      "apps/web/test/ac/legal.test.tsx",
+      "apps/web/test/ac/step-editing.test.tsx"
     ],
     "waves": {
       "0": {
@@ -460,6 +461,15 @@
           "lint": "clean"
         },
         "ciSha": "a7c84690a6319764f5942d09f9c48b2606a61873"
+      },
+      "4": {
+        "status": "tests",
+        "startSha": "3dc1339a4e319882c547efbcd42c2fbb24100760",
+        "testsSha": null,
+        "sha": null,
+        "startedAt": "2026-12-16T05:10:38.496Z",
+        "committedAt": null,
+        "doneAt": null
       }
     },
     "cards": {
@@ -1218,49 +1228,10 @@
         }
       }
     },
-    "testRepairs": {
-      "apps/web/test/fixtures/demo-api.ts": {
-        "class": "fixture",
-        "reason": "wave 3 preparation (TASKS.md): handler for GET /business-date added; demo-api-w2 lookup clients gain nextStep; no assertion, title or test count changed",
-        "openedAt": "2026-12-15T15:21:29.528Z",
-        "verifiedAt": "2026-12-15T15:21:29.738Z",
-        "blob": "46f52ace8295264842a21398dac688ad6c950894",
-        "changed": 1
-      },
-      "apps/web/test/fixtures/demo-api-w2.ts": {
-        "class": "fixture",
-        "reason": "T-33 made LookupClient.nextStep required: the fixture parses LookupResponse after withClientSteps adds nextStep instead of before; no assertion, title or test count changed",
-        "openedAt": "2026-12-15T15:21:29.616Z",
-        "verifiedAt": "2026-12-15T16:32:59.371Z",
-        "blob": "2ec1f333f55b004be64b3d60987c5ac85cc296f3",
-        "changed": 6
-      },
-      "apps/api/test/ac/links-w3.int.test.ts": {
-        "class": "await",
-        "reason": "AC-LINK-3 counted audit rows after an audited timeline read (SPEC §7 audits GET /matters/:id/events): the three audit expectations move before the timeline read; no assertion, title or test count changed",
-        "openedAt": "2026-12-15T16:55:59.861Z",
-        "verifiedAt": null,
-        "blob": null
-      },
-      "apps/web/test/ac/settings.test.tsx": {
-        "class": "await",
-        "reason": "mount() returned while AuthGate still showed its loading skeleton, so within(main()) captured a detached main; one await for the signed-in shell's navigation is added at the end of mount; no assertion, title or test count changed",
-        "openedAt": "2026-12-15T17:27:52.274Z",
-        "verifiedAt": null,
-        "blob": null
-      },
-      "e2e/tests/wave3-screens.spec.ts": {
-        "class": "label",
-        "reason": "the invoice form's submit button is labelled 'Καταγραφή' (finance.json, and the frozen unit test finance.test.tsx:69 uses that name); the e2e locator said 'Αποθήκευση'",
-        "openedAt": "2026-12-15T23:38:09.315Z",
-        "verifiedAt": "2026-12-15T23:38:09.418Z",
-        "blob": "7410973d4b2db542b4e92435b12a8e844f198d6b",
-        "changed": 2
-      }
-    },
+    "testRepairs": {},
     "worktreeCleanup": [],
     "tasks": {},
-    "approvedTestEditsBy": "Two approvals, both 'Προχώρησε με τις συστάσεις σου': 15 Dec 2026 20:38 for repairs a-d in links-w3, gdpr and settings tests (commit 45edf4e); 16 Dec 2026 06:00 for the navigation wait line in client-data and legal tests (commit ec5c51e). The second set call had replaced the first list; this restores both."
+    "approvedTestEditsBy": "Earlier approvals of 15 Dec 20:38 and 16 Dec 06:00 (first five files) plus 'Προχώρησε με τις συστάσεις σου' of 15 Dec 2026 17:46 approving the AC-UX-5 frozen test edit in step-editing.test.tsx (title wording, one added msw handler for GET /business-date, one assertion message; no expected value changes)"
   },
   "change": null,
   "closedChanges": [],
@@ -1291,5 +1262,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-16T04:31:45.219Z"
+  "updatedAt": "2026-12-16T05:10:38.503Z"
 }
