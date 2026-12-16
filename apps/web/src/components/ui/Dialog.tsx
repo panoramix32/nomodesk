@@ -91,7 +91,7 @@ export function Dialog({ open, onClose, title, children, footer }: DialogProps) 
             {t("dialog.close")}
           </Button>
         </div>
-        {children}
+        <div className="dialog-body">{children}</div>
         {footer ? <div className="dialog-foot">{footer}</div> : null}
       </div>
     </div>,

@@ -61,12 +61,13 @@ export function TemplateCard({
         {template.name}
         {categoryName ? <span className="tp-cat">{categoryName}</span> : null}
       </h2>
-      <p className={template.reviewedAt ? "small muted tp-review" : "small tp-review tp-unreviewed"}>
+      {/* The sentence about an unreviewed template stands once at the top of the page; a card carries a small mark only. */}
+      <p className={template.reviewedAt ? "small muted tp-review" : "small muted tp-review tp-unreviewed"}>
         {template.reviewedAt
           ? reviewer
             ? t("reviewedBy", { name: reviewer, date: formatDate(template.reviewedAt) })
             : t("reviewed", { date: formatDate(template.reviewedAt) })
-          : t("unreviewed")}
+          : t("unreviewedMark")}
       </p>
       {template.anchors.length > 0 ? (
         <p className="small muted tp-anchors">

@@ -4,6 +4,7 @@
 import { formatHours, formatMoney, type FinanceStatementResponse } from "@nomodesk/shared";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { useEffect, useRef } from "react";
 import { Ledger } from "@/components/ui";
 import { monthKey } from "./months";
 import styles from "./finance.module.css";
@@ -13,9 +14,22 @@ type Ledgerdata = FinanceStatementResponse["ledger"];
 export function BillableLedger({ ledger }: { ledger: Ledgerdata }) {
   const t = useTranslations("finance");
   const columns = ledger.months.length + 2;
-  const cell = (minutes: number, cents: number) => t("billable.cell", { hours: formatHours(minutes), amount: formatMoney(cents) });
+  const section = useRef<HTMLElement>(null);
+  // On a phone the table is wider than its container and scrolls inside it. It opens scrolled to the end, so the running month
+  // and the invoices are in view; the earlier months are one swipe to the left (the client column stays in view).
+  useEffect(() => {
+    const scroller = section.current?.querySelector<HTMLElement>(".tw");
+    if (scroller && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 640px)").matches) {
+      scroller.scrollLeft = scroller.scrollWidth;
+    }
+  }, [ledger]);
+  // Rows follow the name that is shown (the short name when there is one), so the order can be read at a glance.
+  const label = (client: Ledgerdata["clients"][number]) => client.clientShortName ?? client.clientName;
+  const clients = [...ledger.clients].sort((a, b) => label(a).localeCompare(label(b), "el"));
+  const cell = (minutes: number, cents: number) =>
+    t("billable.cell", { hours: formatHours(minutes), amount: formatMoney(cents) });
   return (
-    <section aria-labelledby="fin-billable">
+    <section ref={section} aria-labelledby="fin-billable">
       <h2 id="fin-billable" className={styles.sectionTitle}>
         {t("billable.heading")}
       </h2>
@@ -45,17 +59,17 @@ export function BillableLedger({ ledger }: { ledger: Ledgerdata }) {
           </tr>
         }
       >
-        {ledger.clients.length === 0 ? (
+        {clients.length === 0 ? (
           <tr>
             <td colSpan={columns} className={styles.none}>
               {t("billable.empty")}
             </td>
           </tr>
         ) : (
-          ledger.clients.map((client) => (
+          clients.map((client) => (
             <tr key={client.clientId}>
               <th scope="row">
-                <Link href={`/clients/${client.clientId}`}>{client.clientShortName ?? client.clientName}</Link>
+                <Link href={`/clients/${client.clientId}`}>{label(client)}</Link>
               </th>
               {client.months.map((month) => (
                 <td key={month.month} className="r num">
@@ -79,7 +93,9 @@ export function BillableLedger({ ledger }: { ledger: Ledgerdata }) {
                   client.invoices.map((invoice) => (
                     <div key={invoice.id} className={styles.invoiceLine}>
                       <span className="num">{invoice.externalNumber}</span>{" "}
-                      <span className={invoice.status === "paid" ? styles.ok : styles.open}>{t(`status.${invoice.status}`)}</span>
+                      <span className={invoice.status === "paid" ? styles.ok : styles.open}>
+                        {t(`status.${invoice.status}`)}
+                      </span>
                     </div>
                   ))
                 )}

@@ -16,6 +16,8 @@ export interface InvoicesLedgerProps {
   isAdmin: boolean;
 }
 
+/* eslint-disable jsx-a11y/no-interactive-element-to-noninteractive-role -- the stylesheet re-displays these rows as stacked cards
+   on a phone, which can make a browser drop the table semantics; the roles name them again (Ledger explicitRoles). */
 export function InvoicesLedger({ invoices, year, isAdmin }: InvoicesLedgerProps) {
   const t = useTranslations("finance");
   const [paying, setPaying] = useState<string | null>(null);
@@ -41,27 +43,28 @@ export function InvoicesLedger({ invoices, year, isAdmin }: InvoicesLedgerProps)
       <Ledger
         caption={t("invoices.heading")}
         className={`${styles.fin} ${styles.invoices}`}
+        explicitRoles
         head={
-          <tr>
-            <th scope="col">{t("invoices.number")}</th>
-            <th scope="col">{t("invoices.date")}</th>
-            <th scope="col">{t("invoices.client")}</th>
-            <th scope="col" className="r">
+          <tr role="row">
+            <th scope="col" role="columnheader">{t("invoices.number")}</th>
+            <th scope="col" role="columnheader">{t("invoices.date")}</th>
+            <th scope="col" role="columnheader">{t("invoices.client")}</th>
+            <th scope="col" role="columnheader" className="r">
               {t("invoices.net")}
             </th>
-            <th scope="col" className="r">
+            <th scope="col" role="columnheader" className="r">
               {t("invoices.paid")}
             </th>
-            <th scope="col">{t("invoices.status")}</th>
-            <th scope="col">
+            <th scope="col" role="columnheader">{t("invoices.status")}</th>
+            <th scope="col" role="columnheader">
               <span className="sr-only">{t("invoices.actions")}</span>
             </th>
           </tr>
         }
       >
         {invoices.length === 0 ? (
-          <tr>
-            <td colSpan={7} className={styles.none}>
+          <tr role="row">
+            <td role="cell" colSpan={7} className={styles.none}>
               {t("invoices.empty")}
             </td>
           </tr>
@@ -69,50 +72,69 @@ export function InvoicesLedger({ invoices, year, isAdmin }: InvoicesLedgerProps)
           invoices.map((invoice) => {
             const open = invoice.grossCents - invoice.paidCents;
             return (
-              <tr key={invoice.id}>
-                <th scope="row" className="num">
+              <tr key={invoice.id} role="row">
+                <th scope="row" role="rowheader" className="num">
                   {invoice.externalNumber}
                 </th>
-                <td className="num">{invoice.issuedOn.startsWith(year) ? formatDateShort(invoice.issuedOn) : formatDate(invoice.issuedOn)}</td>
-                <td>{invoice.clientShortName ?? invoice.clientName}</td>
-                <td className="r num">
-                  {formatMoney(invoice.netCents)}
-                  <div className={`small muted ${styles.gross}`}>{t("invoices.gross", { amount: formatMoney(invoice.grossCents) })}</div>
+                <td role="cell" className={`num ${styles.dt}`} data-label={t("invoices.date")}>
+                  {invoice.issuedOn.startsWith(year) ? formatDateShort(invoice.issuedOn) : formatDate(invoice.issuedOn)}
                 </td>
-                <td className="r num">{formatMoney(invoice.paidCents)}</td>
-                <td className={invoice.status === "paid" ? styles.ok : styles.open}>{t(`status.${invoice.status}`)}</td>
-                <td className={styles.actions}>
-                  {open > 0 ? (
-                    <Button size="sm" onClick={() => setPaying(invoice.id)}>
-                      {t("payment.button")}
-                      <span className="sr-only">: {invoice.externalNumber}</span>
-                    </Button>
-                  ) : isAdmin && invoice.payments.length > 0 ? (
-                    <Button size="sm" onClick={() => setPaying(invoice.id)}>
-                      {t("payment.show")}
-                      <span className="sr-only">: {invoice.externalNumber}</span>
-                    </Button>
-                  ) : null}
-                  {isAdmin ? (
-                    <Button size="sm" onClick={() => setDeleting(invoice.id)}>
-                      {t("delete.button")}
-                      <span className="sr-only">: {invoice.externalNumber}</span>
-                    </Button>
-                  ) : null}
+                <td role="cell" className={styles.cl}>
+                  {invoice.clientShortName ?? invoice.clientName}
+                </td>
+                <td role="cell" className={`r num ${styles.net}`} data-label={t("invoices.net")}>
+                  <span>
+                    {formatMoney(invoice.netCents)}
+                    <span className={`small muted ${styles.gross}`}>
+                      {t("invoices.gross", { amount: formatMoney(invoice.grossCents) })}
+                    </span>
+                  </span>
+                </td>
+                <td role="cell" className={`r num ${styles.paid}`} data-label={t("invoices.paid")}>
+                  <span>{formatMoney(invoice.paidCents)}</span>
+                </td>
+                <td role="cell" className={`${styles.st} ${invoice.status === "paid" ? styles.ok : styles.open}`}>
+                  {t(`status.${invoice.status}`)}
+                </td>
+                <td role="cell" className={styles.ac}>
+                  <div className={styles.actions}>
+                    {open > 0 ? (
+                      <Button variant="compact" onClick={() => setPaying(invoice.id)}>
+                        {t("payment.button")}
+                        <span className="sr-only">: {invoice.externalNumber}</span>
+                      </Button>
+                    ) : isAdmin && invoice.payments.length > 0 ? (
+                      <Button variant="compact" onClick={() => setPaying(invoice.id)}>
+                        {t("payment.show")}
+                        <span className="sr-only">: {invoice.externalNumber}</span>
+                      </Button>
+                    ) : null}
+                    {isAdmin ? (
+                      <Button variant="compact" onClick={() => setDeleting(invoice.id)}>
+                        {t("delete.button")}
+                        <span className="sr-only">: {invoice.externalNumber}</span>
+                      </Button>
+                    ) : null}
+                  </div>
                 </td>
               </tr>
             );
           })
         )}
       </Ledger>
-      {payingInvoice ? <PaymentDialog invoice={payingInvoice} isAdmin={isAdmin} onClose={() => setPaying(null)} /> : null}
-      {deletingInvoice ? <DeleteInvoiceDialog
+      {payingInvoice ? (
+        <PaymentDialog invoice={payingInvoice} isAdmin={isAdmin} onClose={() => setPaying(null)} />
+      ) : null}
+      {deletingInvoice ? (
+        <DeleteInvoiceDialog
           invoice={deletingInvoice}
           onClose={() => setDeleting(null)}
           onDeleted={() => {
             focusAfterDelete.current = true;
           }}
-        /> : null}
+        />
+      ) : null}
     </section>
   );
 }
+/* eslint-enable jsx-a11y/no-interactive-element-to-noninteractive-role */

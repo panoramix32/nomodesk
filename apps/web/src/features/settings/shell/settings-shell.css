@@ -51,4 +51,13 @@
   .set-nav {
     width: 100%;
   }
+  /* A soft edge on the side that still has links to scroll to (a fade that follows the scroll position). */
+  .set-nav-list {
+    background:
+      linear-gradient(to right, var(--color-paper) 30%, transparent) left / 28px 100% no-repeat local,
+      linear-gradient(to left, var(--color-paper) 30%, transparent) right / 28px 100% no-repeat local,
+      linear-gradient(to right, rgba(0, 0, 0, 0.22), transparent) left / 12px 100% no-repeat scroll,
+      linear-gradient(to left, rgba(0, 0, 0, 0.22), transparent) right / 12px 100% no-repeat scroll,
+      var(--color-paper);
+  }
 }

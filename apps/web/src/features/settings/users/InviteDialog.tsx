@@ -70,7 +70,8 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
           )}
         </div>
         {mailOff ? null : <ResendInvite personId={created.response.user.id} />}
-        <div className="usr-actions">
+        <div className="usr-actions usr-foot">
+          <Button onClick={onClose}>{t("cancel")}</Button>
           <Button variant="primary" onClick={onClose}>
             {t("close")}
           </Button>
@@ -119,7 +120,6 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
               {mailOff ? t("submitNoMail") : t("submit")}
             </Button>
           )}
-          <Button onClick={onClose}>{t("cancel")}</Button>
         </div>
       </form>
     </Dialog>

@@ -11,6 +11,7 @@ import { server } from "../../../../test/setup/server";
 vi.mock("next/navigation", async () => (await import("../../../../test/fixtures/route")).navigationModule);
 
 const UNREVIEWED = "Το πρότυπο δεν έχει ελεγχθεί ακόμη από δικηγόρο του γραφείου.";
+const UNREVIEWED_MARK = "μη ελεγμένο";
 
 /** Mounts the section and waits until the signed-in frame (not the loading page) and the cards are on screen. */
 async function open(user: "MT" | "NP" = "MT") {
@@ -67,7 +68,8 @@ describe("the templates section", () => {
     const main = within(screen.getByRole("main"));
     expect(main.queryByRole("button")).toBeNull();
     expect(main.queryAllByRole("textbox")).toHaveLength(0);
-    expect(screen.getAllByText(UNREVIEWED)).toHaveLength(8);
+    expect(screen.getAllByText(UNREVIEWED), "the sentence stands once on the page").toHaveLength(1);
+    expect(screen.getAllByText(UNREVIEWED_MARK), "each unreviewed card carries a mark").toHaveLength(8);
     expect(screen.getAllByText(/^Ελέγχθηκε/)).toHaveLength(1);
   });
 
@@ -315,7 +317,7 @@ describe("editing a stored template", () => {
     expect(api.recorded.filter((request) => request.method === "PUT")).toHaveLength(1);
     const card = screen.getByRole("article", { name: /^Δημοσίευση διαθήκης/ });
     expect(within(card).getByText("Νέος τίτλος")).toBeInTheDocument();
-    expect(within(card).getByText(UNREVIEWED)).toBeInTheDocument();
+    expect(within(card).getByText(UNREVIEWED_MARK)).toBeInTheDocument();
   });
 
   it("saves a change of the name alone without the warning, because the review mark stays", async () => {
@@ -459,7 +461,7 @@ describe("marking reviewed and archiving", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Σήμανση ως ελεγμένου: Αποδοχή κληρονομιάς" })).toBeNull());
     const card = screen.getByRole("article", { name: /^Αποδοχή κληρονομιάς/ });
     expect(within(card).getByText(/^Ελέγχθηκε/)).toBeInTheDocument();
-    expect(within(card).queryByText(UNREVIEWED)).toBeNull();
+    expect(within(card).queryByText(UNREVIEWED_MARK)).toBeNull();
   });
 
   it("asks before archiving, says what it means, then drops the card", async () => {

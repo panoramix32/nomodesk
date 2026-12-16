@@ -43,6 +43,19 @@ export function FinanceScreen() {
           aria-controls={formOpen ? formId : undefined}
           onClick={() => setFormOpen((open) => !open)}
         >
+          <svg
+            aria-hidden="true"
+            focusable="false"
+            width="14"
+            height="14"
+            viewBox="0 0 14 14"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          >
+            <path d="M7 2v10M2 7h10" />
+          </svg>
           {t("recordInvoice")}
         </button>
       </div>
@@ -55,7 +68,9 @@ export function FinanceScreen() {
             <div className={styles.cols}>
               <div className={styles.colMain}>
                 <QueryBoundary query={invoices}>
-                  {(list) => <InvoicesLedger invoices={list.invoices} year={data.month.slice(0, 4)} isAdmin={isAdmin} />}
+                  {(list) => (
+                    <InvoicesLedger invoices={list.invoices} year={data.month.slice(0, 4)} isAdmin={isAdmin} />
+                  )}
                 </QueryBoundary>
               </div>
               <ReceiptsTable receipts={data.receipts} businessDate={businessDate} />

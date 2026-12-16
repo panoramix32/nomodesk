@@ -44,7 +44,15 @@ export interface DeleteClientDialogProps {
   onDeleted: (matterIds: string[]) => void;
 }
 
-export function DeleteClientDialog({ client, card, exporter, ownerId, unknownOutcomeRef, onClose, onDeleted }: DeleteClientDialogProps) {
+export function DeleteClientDialog({
+  client,
+  card,
+  exporter,
+  ownerId,
+  unknownOutcomeRef,
+  onClose,
+  onDeleted,
+}: DeleteClientDialogProps) {
   const t = useTranslations("privacy");
   const codes = useTranslations("errors.codes") as unknown as CodeTexts;
   const errorsNs = useTranslations("errors");
@@ -94,7 +102,10 @@ export function DeleteClientDialog({ client, card, exporter, ownerId, unknownOut
     setRefusal(null);
     setFieldError(null);
     try {
-      await api.request("clientDelete", { params: { clientId: client.id }, body: { confirmName: confirmValue(typed) } });
+      await api.request("clientDelete", {
+        params: { clientId: client.id },
+        body: { confirmName: confirmValue(typed) },
+      });
       succeed();
     } catch (error) {
       const failure = classifyDeleteFailure(error);
@@ -154,34 +165,83 @@ export function DeleteClientDialog({ client, card, exporter, ownerId, unknownOut
       onClose={close}
       title={t("delete.title")}
       footer={
-        <>
-          <Button onClick={close} aria-disabled={busy || undefined}>
-            {t("delete.cancel")}
-          </Button>
-          {phase === "unverified" ? (
-            <Button onClick={() => void checkAgain()}>{t("delete.checkAgain")}</Button>
+        <div className={styles.confirmBlock}>
+          <div aria-live="polite" className={styles.status}>
+            {phase === "checking" ? t("delete.checkingNote") : null}
+          </div>
+          {phase === "notDeleted" ? (
+            <div role="alert" className={styles.failure}>
+              {t("delete.notDeleted")}
+            </div>
           ) : null}
-          <Button
-            type="submit"
-            form={formId}
-            variant="primary"
-            className={styles.confirmButton}
-            disabled={!matches}
-            aria-disabled={(matches && blocked) || undefined}
-          >
-            <WarningIcon className={styles.icon} />
-            {phase === "deleting"
-              ? t("delete.deleting")
-              : phase === "checking"
-                ? t("delete.checking")
-                : phase === "notDeleted"
-                  ? t("delete.retry")
-                  : t("delete.confirm")}
-          </Button>
-        </>
+          {phase === "unverified" ? (
+            <div role="alert" className={styles.failure}>
+              {t("delete.unverified")}
+            </div>
+          ) : null}
+          {refusal ? (
+            <div role="alert" className={styles.failure}>
+              <strong>{t("delete.failed")}</strong> {refusalText ? <span>{refusalText}</span> : null}
+              {refusal.requestId ? (
+                <span className={styles.requestId}>{errorsNs("requestId", { id: refusal.requestId })}</span>
+              ) : null}
+            </div>
+          ) : null}
+          <form id={formId} onSubmit={submit} noValidate>
+            <Field
+              label={t("delete.label")}
+              hint={
+                <>
+                  {t("delete.hint")}
+                  <span className={styles.nameToType}>{client.name}</span>
+                </>
+              }
+              error={fieldError}
+            >
+              <TextInput
+                value={typed}
+                onChange={(event) => {
+                  setTyped(event.target.value);
+                  if (fieldError) setFieldError(null);
+                }}
+                readOnly={busy}
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </Field>
+          </form>
+          <div className={styles.confirmButtons}>
+            <Button onClick={close} aria-disabled={busy || undefined}>
+              {t("delete.cancel")}
+            </Button>
+            {phase === "unverified" ? (
+              <Button onClick={() => void checkAgain()}>{t("delete.checkAgain")}</Button>
+            ) : null}
+            <Button
+              type="submit"
+              form={formId}
+              variant="primary"
+              className={styles.confirmButton}
+              disabled={!matches}
+              aria-disabled={(matches && blocked) || undefined}
+            >
+              <WarningIcon className={styles.icon} />
+              {phase === "deleting"
+                ? t("delete.deleting")
+                : phase === "checking"
+                  ? t("delete.checking")
+                  : phase === "notDeleted"
+                    ? t("delete.retry")
+                    : t("delete.confirm")}
+            </Button>
+          </div>
+        </div>
       }
     >
       <p>{t("delete.intro", { name: client.name })}</p>
+      {/* The whole list is on screen at once: nobody confirms an irreversible deletion seeing only a count. */}
       <ul className={styles.deleteList}>
         {card ? <li>{t("delete.items.matters", { count: active + archived, active, archived })}</li> : null}
         <li>{t("delete.items.steps")}</li>
@@ -213,54 +273,6 @@ export function DeleteClientDialog({ client, card, exporter, ownerId, unknownOut
         </Button>
         <DownloadStatus state={exporter.state} texts="export" />
       </div>
-
-      <form id={formId} onSubmit={submit} noValidate>
-        <Field
-          label={t("delete.label")}
-          hint={
-            <>
-              {t("delete.hint")}
-              <span className={styles.nameToType}>{client.name}</span>
-            </>
-          }
-          error={fieldError}
-        >
-          <TextInput
-            value={typed}
-            onChange={(event) => {
-              setTyped(event.target.value);
-              if (fieldError) setFieldError(null);
-            }}
-            readOnly={busy}
-            autoComplete="off"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-        </Field>
-      </form>
-
-      <div aria-live="polite" className={styles.status}>
-        {phase === "checking" ? t("delete.checkingNote") : null}
-      </div>
-      {phase === "notDeleted" ? (
-        <div role="alert" className={styles.failure}>
-          {t("delete.notDeleted")}
-        </div>
-      ) : null}
-      {phase === "unverified" ? (
-        <div role="alert" className={styles.failure}>
-          {t("delete.unverified")}
-        </div>
-      ) : null}
-      {refusal ? (
-        <div role="alert" className={styles.failure}>
-          <strong>{t("delete.failed")}</strong> {refusalText ? <span>{refusalText}</span> : null}
-          {refusal.requestId ? (
-            <span className={styles.requestId}>{errorsNs("requestId", { id: refusal.requestId })}</span>
-          ) : null}
-        </div>
-      ) : null}
     </Dialog>
   );
 }

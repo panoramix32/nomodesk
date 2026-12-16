@@ -5,7 +5,6 @@
     margin-top: 24px;
     padding-top: 4px;
     min-width: 0;
-    max-width: 680px;
   }
   .ical-head {
     margin: 0;
@@ -16,12 +15,13 @@
     align-items: center;
     gap: 8px;
     min-height: 44px;
-    padding: 0 4px;
+    /* The system heading style of h2 (serif, regular), on the column edge. */
+    padding: 0;
     border: 0;
     background: none;
     color: var(--color-ink);
     font: inherit;
-    font-weight: var(--font-weight-semibold);
+    font-weight: inherit;
     cursor: pointer;
   }
   .ical-toggle::after {
@@ -43,6 +43,7 @@
   .ical-body {
     padding: 8px 0 4px;
     min-width: 0;
+    max-width: 680px;
   }
   .ical-intro {
     margin: 0 0 10px;

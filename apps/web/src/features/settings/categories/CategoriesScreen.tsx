@@ -6,7 +6,7 @@ import type { Category } from "@nomodesk/shared";
 import { useTranslations } from "next-intl";
 import { useMemo, useRef, useState } from "react";
 import { Button, EmptyState, QueryBoundary, SectionHead } from "@/components/ui";
-import { useCategories } from "@/features/new-matter/queries";
+import { useCategories, useTemplates } from "@/features/new-matter/queries";
 import { useIsAdmin } from "../shell/useIsAdmin";
 import { AddCategoryForm } from "./AddCategoryForm";
 import { ArchiveDialog } from "./ArchiveDialog";
@@ -20,6 +20,17 @@ export function CategoriesScreen() {
   const t = useTranslations("settings.categories");
   const admin = useIsAdmin();
   const query = useCategories();
+  // The template count beside each name, from the (unaudited) template list. The matter count is left out: it exists only in the
+  // register, whose read is written to the access log, and the page does not make an audited read just to draw a number. A
+  // failed read only leaves the counts out; the list and its controls do not wait for them.
+  const templates = useTemplates();
+  const templateCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const template of templates.data?.templates ?? [])
+      counts.set(template.categoryId, (counts.get(template.categoryId) ?? 0) + 1);
+    return counts;
+  }, [templates.data]);
+  const countsKnown = templates.isSuccess;
   const [adding, setAdding] = useState(false);
   const [dialog, setDialog] = useState<Dialogs>(null);
   const toolbar = useRef<HTMLDivElement>(null);
@@ -32,7 +43,7 @@ export function CategoriesScreen() {
       <p className="serif set-intro">{t("intro")}</p>
       <div ref={toolbar} className="set-toolbar">
         {admin === true ? (
-          <Button variant="primary" onClick={() => setAdding(true)} aria-expanded={adding}>
+          <Button onClick={() => setAdding(true)} aria-expanded={adding}>
             {t("new")}
           </Button>
         ) : null}
@@ -62,6 +73,11 @@ export function CategoriesScreen() {
                     {group.categories.map((category) => (
                       <li key={category.id} className="set-row">
                         <span className="set-name">{category.name}</span>
+                        {countsKnown ? (
+                          <span className="set-counts">
+                            {t("templates", { count: templateCounts.get(category.id) ?? 0 })}
+                          </span>
+                        ) : null}
                         {canEdit ? (
                           <span className="set-actions">
                             <Button
@@ -91,7 +107,9 @@ export function CategoriesScreen() {
           )}
         </QueryBoundary>
       </div>
-      {canEdit && dialog?.kind === "rename" ? <RenameDialog category={dialog.category} onClose={() => setDialog(null)} /> : null}
+      {canEdit && dialog?.kind === "rename" ? (
+        <RenameDialog category={dialog.category} onClose={() => setDialog(null)} />
+      ) : null}
       {canEdit && dialog?.kind === "archive" ? (
         <ArchiveDialog
           category={dialog.category}

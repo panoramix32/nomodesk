@@ -80,13 +80,13 @@ function AddExternal({ onClose }: { onClose: () => void }) {
             onDismiss={write.dismiss}
           />
         ) : null}
-        <div className="usr-actions">
+        <div className="usr-actions usr-foot">
+          <Button onClick={onClose}>{t("cancel")}</Button>
           {check ? null : (
             <Button type="submit" variant="primary" aria-busy={write.pending || undefined}>
               {t("addSubmit")}
             </Button>
           )}
-          <Button onClick={onClose}>{t("cancel")}</Button>
         </div>
       </form>
     </Dialog>
@@ -139,11 +139,11 @@ function EditExternal({ person, onClose }: { person: Person; onClose: () => void
             onDismiss={() => setFailure(null)}
           />
         ) : null}
-        <div className="usr-actions">
+        <div className="usr-actions usr-foot">
+          <Button onClick={onClose}>{t("cancel")}</Button>
           <Button type="submit" variant="primary" aria-busy={update.isPending || undefined}>
             {t("editSubmit")}
           </Button>
-          <Button onClick={onClose}>{t("cancel")}</Button>
         </div>
       </form>
     </Dialog>

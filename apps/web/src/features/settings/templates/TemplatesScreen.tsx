@@ -5,7 +5,7 @@
 import type { Template } from "@nomodesk/shared";
 import { useTranslations } from "next-intl";
 import { useMemo, useRef, useState } from "react";
-import { Button, EmptyState, QueryBoundary } from "@/components/ui";
+import { Button, EmptyState, Notice, QueryBoundary } from "@/components/ui";
 import { useCategories, useTemplates } from "@/features/new-matter/queries";
 import { usePeopleList } from "@/lib/people";
 import { useIsAdmin } from "../shell/useIsAdmin";
@@ -59,7 +59,7 @@ export function TemplatesScreen() {
       <p className="serif tp-intro">{t("intro")}</p>
       <div ref={toolbar} className="tp-toolbar">
         {canEdit ? (
-          <Button variant="primary" onClick={() => setMode({ kind: "new" })} aria-expanded={mode?.kind === "new"} disabled={mode !== null}>
+          <Button onClick={() => setMode({ kind: "new" })} aria-expanded={mode?.kind === "new"} disabled={mode !== null}>
             {t("new")}
           </Button>
         ) : null}
@@ -90,6 +90,8 @@ export function TemplatesScreen() {
           onClose={() => closeEditor(mode.template.id)}
         />
       ) : null}
+
+      {ordered.some((template) => template.reviewedAt === null) ? <Notice small>{t("unreviewedNotice")}</Notice> : null}
 
       <div ref={region} tabIndex={-1} className="tp-region">
         <QueryBoundary

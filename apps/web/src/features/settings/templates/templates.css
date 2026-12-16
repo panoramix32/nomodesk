@@ -50,10 +50,15 @@
 .tp-review {
   margin: 0 0 6px;
 }
-.tp-unreviewed {
-  padding: 4px 8px;
-  background: var(--color-ochre-soft);
-  border-left: 3px solid var(--color-ochre);
+/* The page says once that templates are not reviewed; a card only carries a quiet mark. */
+.tp-unreviewed::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--color-ochre);
 }
 .tp-anchors {
   margin: 0 0 6px;
@@ -175,19 +180,68 @@
 .tp-stepset {
   min-width: 0;
   margin: 0;
-  padding: 8px 12px 6px;
-  border: 1px solid var(--color-rule-strong);
-  border-radius: var(--radius-md);
+  padding: 8px 0 4px;
+  border: 0;
+  border-top: 1px solid var(--color-rule-strong);
 }
 .tp-stepset legend {
-  padding: 0 6px;
+  float: left;
+  width: 100%;
+  padding: 0 0 4px;
   font-weight: 700;
-  font-size: 13.5px;
+  font-size: 13px;
+  color: var(--color-ink-3);
 }
-.tp-pair {
+/* One step is a compact block: the title on its own row, the timing and the owner on the next, then the deadline mark with
+   the move and remove buttons, and the optional "how" note folded. */
+.tp-stepgrid {
+  clear: both;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0 12px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0 10px;
+}
+.tp-stepgrid .field {
+  margin-bottom: 8px;
+  min-width: 0;
+}
+.tp-stepgrid .tp-f-title {
+  grid-column: 1 / -1;
+}
+.tp-stepgrid .tp-f-offset,
+.tp-stepgrid .tp-f-unit {
+  grid-column: span 2;
+}
+.tp-stepgrid .tp-f-anchor,
+.tp-stepgrid .tp-f-owner {
+  grid-column: span 4;
+}
+.tp-stepgrid .tp-f-owner:nth-child(4) {
+  grid-column: span 8;
+}
+.tp-steprow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.tp-steprow .field,
+.tp-steprow label {
+  margin: 0;
+}
+.tp-howbox {
+  margin: 4px 0 2px;
+  font-size: 13px;
+}
+.tp-howbox summary {
+  cursor: pointer;
+  color: var(--color-ink-2);
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+}
+.tp-howbox .field {
+  margin: 6px 0 4px;
 }
 .tp-text {
   height: auto;
@@ -202,10 +256,14 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin: 8px 0 4px;
+  margin: 0;
+}
+.tp-stepbuttons .btn {
+  min-width: 28px;
 }
 .tp-actions {
   display: flex;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
   margin: 12px 0 16px;
@@ -237,8 +295,14 @@
     padding-right: 12px;
   }
 }
-@media (max-width: 479.98px) {
-  .tp-pair {
-    grid-template-columns: minmax(0, 1fr);
+@media (max-width: 819.98px) {
+  .tp-stepgrid .tp-f-offset,
+  .tp-stepgrid .tp-f-unit {
+    grid-column: span 6;
+  }
+  .tp-stepgrid .tp-f-anchor,
+  .tp-stepgrid .tp-f-owner,
+  .tp-stepgrid .tp-f-owner:nth-child(4) {
+    grid-column: 1 / -1;
   }
 }

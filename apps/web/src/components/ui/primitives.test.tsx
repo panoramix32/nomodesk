@@ -238,6 +238,17 @@ function DialogHarness() {
 }
 
 describe("Dialog", () => {
+  it("keeps the footer outside the scrolling body, so its buttons stay in view when the content is long", async () => {
+    renderWithProviders(<DialogHarness />);
+    await userEvent.click(screen.getByRole("button", { name: "open" }));
+    const dialog = screen.getByRole("dialog", { name: "Edit" });
+    const body = dialog.querySelector(".dialog-body");
+    const foot = dialog.querySelector(".dialog-foot");
+    expect(body?.contains(screen.getByLabelText("inside"))).toBe(true);
+    expect(foot?.contains(screen.getByRole("button", { name: "ok" }))).toBe(true);
+    expect(body?.contains(foot as Node)).toBe(false);
+  });
+
   it("is a named modal, traps Tab, closes on Escape and gives focus back", async () => {
     renderWithProviders(<DialogHarness />);
     const opener = screen.getByRole("button", { name: "open" });

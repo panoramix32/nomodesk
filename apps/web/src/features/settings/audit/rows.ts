@@ -32,3 +32,8 @@ export function metaParts(meta: AuditEntry["meta"]): MetaPart[] {
 export function catalogueKey(word: string): string | null {
   return /^[a-z][a-z0-9_]*$/.test(word) ? word : null;
 }
+
+/** A key of a meta member or a field name: plain letters, digits and underscores (camelCase is allowed), nothing else. */
+export function metaKey(word: string): string | null {
+  return /^[A-Za-z][A-Za-z0-9_]*$/.test(word) ? word : null;
+}
