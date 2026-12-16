@@ -336,13 +336,29 @@ describe("an empty practice", () => {
       ),
       http.get(`${API}/invoices`, () => HttpResponse.json({ invoices: [] })),
     );
-    const { container } = renderWithProviders(createElement(FinanceScreen));
-    await screen.findByText(/Δεν έχουν καταγραφεί τιμολόγια/);
-    expect(screen.getByText(/Δεν υπάρχει χρεώσιμος χρόνος/)).toBeVisible();
-    expect(container.textContent).toContain("0,00 €");
-    expect(container.textContent).toContain("0 ώ");
-    expect(container.textContent).not.toMatch(/NaN|undefined|Infinity/);
-    const receipts = screen.getByRole("table", { name: "Εισπράξεις ανά μήνα" });
-    expect(within(receipts).getAllByRole("row")).toHaveLength(6);
+    // A phone-width screen whose tables are wider than their container: a table with rows opens scrolled to its end, an empty one does not.
+    const original = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: true }) });
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", { configurable: true, get: () => 900 });
+    try {
+      const { container } = renderWithProviders(createElement(FinanceScreen));
+      await screen.findByText(/Δεν έχουν καταγραφεί τιμολόγια/);
+      expect(screen.getByText(/Δεν υπάρχει χρεώσιμος χρόνος/)).toBeVisible();
+      const scroller = screen.getByRole("table", { name: "Χρεώσιμος χρόνος ανά πελάτη και μήνα" }).closest<HTMLElement>(".tw");
+      expect(scroller?.scrollLeft, "an empty billable table is not scrolled").toBe(0);
+      checkEmptyPractice(container);
+    } finally {
+      Object.defineProperty(window, "matchMedia", { configurable: true, value: original });
+      delete (HTMLElement.prototype as { scrollWidth?: number }).scrollWidth;
+    }
   });
 });
+
+
+function checkEmptyPractice(container: HTMLElement) {
+  expect(container.textContent).toContain("0,00 €");
+  expect(container.textContent).toContain("0 ώ");
+  expect(container.textContent).not.toMatch(/NaN|undefined|Infinity/);
+  const receipts = screen.getByRole("table", { name: "Εισπράξεις ανά μήνα" });
+  expect(within(receipts).getAllByRole("row")).toHaveLength(6);
+}

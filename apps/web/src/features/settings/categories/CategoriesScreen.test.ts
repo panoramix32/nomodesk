@@ -1,5 +1,5 @@
 // Builder tests of the categories section: what each state and each failure leaves on the screen and in the requests.
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, it, vi } from "vitest";
@@ -40,6 +40,17 @@ describe("the categories section", () => {
     expect(screen.queryAllByRole("button", { name: /^Μετονομασία/ })).toHaveLength(0);
     expect(await addButton()).toBeInTheDocument();
     expect(await screen.findAllByRole("button", { name: /^Μετονομασία/ })).toHaveLength(13);
+  });
+
+  it("does not say the taxonomy comes ready in a practice without categories, and keeps that sentence otherwise", async () => {
+    await open();
+    expect(screen.getByText(/Η ταξινόμηση έρχεται έτοιμη/)).toBeInTheDocument();
+    cleanup();
+    installAdminApi();
+    server.use(http.get(`${API}/categories`, () => HttpResponse.json({ categories: [] })));
+    await renderRouteW3("/settings/categories");
+    expect(await screen.findByText(/Το γραφείο δεν έχει ακόμη καμία/)).toBeInTheDocument();
+    expect(screen.queryByText(/ταξινόμηση έρχεται έτοιμη/)).toBeNull();
   });
 
   it("marks the current link, offers the access log to an administrator only, and tells a colleague the list is read-only", async () => {

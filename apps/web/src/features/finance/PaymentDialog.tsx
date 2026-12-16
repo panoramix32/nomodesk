@@ -114,16 +114,21 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
 
   // With nothing open the form is gone, so its field error would land nowhere: the dialog states the refusal itself, with a
   // button to close it and no retry, which could only fail again. Focus goes to that notice when it appears.
+  // Whatever the refusal says, the notice starts with the fact the person needs: the receipt was not recorded.
+  const refusalText =
+    errors.amount ??
+    errors.date ??
+    (write.state?.kind === "refused"
+      ? ((isApiError(write.state.error) ? problems.ofCode(write.state.error.code) : null) ?? t("failure.generic"))
+      : null);
   const settledNotice =
     open > 0
       ? null
-      : (errors.amount ??
-        errors.date ??
-        (write.state?.kind === "refused"
-          ? ((isApiError(write.state.error) ? problems.ofCode(write.state.error.code) : null) ?? t("failure.generic"))
-          : write.state?.kind === "absent"
-            ? t("payment.notRecorded")
-            : null));
+      : refusalText !== null
+        ? `${t("payment.notRecorded")} ${refusalText}`
+        : write.state?.kind === "absent"
+          ? t("payment.notRecorded")
+          : null;
   useEffect(() => {
     if (settledNotice !== null) notice.current?.focus();
   }, [settledNotice]);
@@ -174,11 +179,6 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
             <div ref={notice} tabIndex={-1} className={styles.failure} role="alert">
               <p>{settledNotice}</p>
             </div>
-            <div className={styles.dialogFoot}>
-              <Button size="sm" onClick={onClose}>
-                {t("failure.close")}
-              </Button>
-            </div>
           </>
         ) : (
           failure
@@ -228,7 +228,7 @@ function PaymentForm({ invoice, open, onClose }: { invoice: Invoice; open: numbe
           />
         </Field>
       </div>
-      <p className="small muted" role="status" aria-live="polite">
+      <p className={replacedBy !== null ? styles.balanceNote : "small muted"} role="status" aria-live="polite">
         {replacedBy !== null ? t("payment.balanceChanged", { open: formatMoney(replacedBy) }) : null}
       </p>
       {failure}
@@ -306,12 +306,12 @@ function PaymentList({ invoice }: { invoice: Invoice }) {
                     </Button>
                   </span>
                 ) : (
-                  <Button size="sm" onClick={() => setConfirming(payment.id)}>
+                  <Button
+                    size="sm"
+                    aria-label={`${t("delete.button")}: ${amountText} ${formatDate(payment.receivedOn)}`}
+                    onClick={() => setConfirming(payment.id)}
+                  >
                     {t("delete.button")}
-                    <span className="sr-only">
-                      {": "}
-                      {amountText} {formatDate(payment.receivedOn)}
-                    </span>
                   </Button>
                 )}
               </li>
