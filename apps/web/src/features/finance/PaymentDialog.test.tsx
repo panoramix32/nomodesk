@@ -84,6 +84,8 @@ describe("the payment dialog after a refusal for the balance", () => {
     await userEvent.click(submitButton(dialog));
 
     await waitFor(() => expect(alertWith(dialog, REFUSAL)).toBeDefined());
+    expect(norm(alertWith(dialog, REFUSAL)?.textContent)).toBe(`${finance.payment.notRecorded} ${REFUSAL}`);
+    expect(within(dialog).getAllByRole("button", { name: finance.failure.close }), "one close control: the header's").toHaveLength(1);
     expect(scenario.posts).toBe(1);
     expect(within(dialog).queryAllByRole("button", { name: RETRY })).toHaveLength(0);
     expect(within(dialog).queryByRole("button", { name: new RegExp(`^${finance.payment.submit}`) })).toBeNull();

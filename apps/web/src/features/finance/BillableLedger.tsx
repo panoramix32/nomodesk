@@ -15,14 +15,17 @@ export function BillableLedger({ ledger }: { ledger: Ledgerdata }) {
   const t = useTranslations("finance");
   const columns = ledger.months.length + 2;
   const section = useRef<HTMLElement>(null);
+  const empty = ledger.clients.length === 0;
   // On a phone the table is wider than its container and scrolls inside it. It opens scrolled to the end, so the running month
-  // and the invoices are in view; the earlier months are one swipe to the left (the client column stays in view).
+  // and the invoices are in view; the earlier months are one swipe to the left (the client column stays in view). With no
+  // rows there is nothing to scroll to and the table fits its container, so the empty message stays whole.
   useEffect(() => {
+    if (empty) return;
     const scroller = section.current?.querySelector<HTMLElement>(".tw");
     if (scroller && typeof window.matchMedia === "function" && window.matchMedia("(max-width: 640px)").matches) {
       scroller.scrollLeft = scroller.scrollWidth;
     }
-  }, [ledger]);
+  }, [ledger, empty]);
   // Rows follow the name that is shown (the short name when there is one), so the order can be read at a glance.
   const label = (client: Ledgerdata["clients"][number]) => client.clientShortName ?? client.clientName;
   const clients = [...ledger.clients].sort((a, b) => label(a).localeCompare(label(b), "el"));
@@ -35,7 +38,7 @@ export function BillableLedger({ ledger }: { ledger: Ledgerdata }) {
       </h2>
       <Ledger
         caption={t("billable.heading")}
-        className={`${styles.fin} ${styles.billable}`}
+        className={`${styles.fin} ${styles.billable} ${empty ? styles.billableEmpty : ""}`}
         head={
           <tr>
             <th scope="col">{t("billable.client")}</th>

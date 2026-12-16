@@ -40,7 +40,7 @@ export function CategoriesScreen() {
 
   return (
     <section className="set-cats">
-      <p className="serif set-intro">{t("intro")}</p>
+      <p className="serif set-intro">{t(query.data ? (query.data.categories.length === 0 ? "introEmpty" : "intro") : "introPending")}</p>
       <div ref={toolbar} className="set-toolbar">
         {admin === true ? (
           <Button onClick={() => setAdding(true)} aria-expanded={adding}>

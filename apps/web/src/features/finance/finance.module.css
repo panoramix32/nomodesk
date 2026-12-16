@@ -69,6 +69,14 @@
 .billable td:global(.r) {
   white-space: nowrap;
 }
+/* Nothing to scroll to: the table takes the width of its container, so the empty message is not cut at the edge. */
+.billableEmpty {
+  min-width: 0;
+  width: 100%;
+}
+.billableEmpty td:global(.r) {
+  white-space: normal;
+}
 .invoiceCell {
   font-size: 13px;
   white-space: nowrap;
@@ -209,6 +217,15 @@
 }
 .failure p {
   margin: 0 0 6px;
+}
+/* The amount field took a new balance after a refusal: the sentence that explains it, in the notice style of the settings screens. */
+.balanceNote {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--color-ochre);
+  background: var(--color-ochre-soft);
+  color: var(--color-ink);
+  font-size: 14px;
 }
 .rid {
   font-size: 13px;
