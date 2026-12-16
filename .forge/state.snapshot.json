@@ -463,13 +463,68 @@
         "ciSha": "a7c84690a6319764f5942d09f9c48b2606a61873"
       },
       "4": {
-        "status": "tests",
+        "status": "building",
         "startSha": "3dc1339a4e319882c547efbcd42c2fbb24100760",
-        "testsSha": null,
+        "testsSha": "ba62287d3960f2bc1079f3bca5530cbeca678573",
         "sha": null,
         "startedAt": "2026-12-16T05:10:38.496Z",
         "committedAt": null,
-        "doneAt": null
+        "doneAt": null,
+        "testsAt": "2026-12-16T05:48:16.583Z",
+        "testsProof": {
+          "report": "last.json",
+          "level": "full",
+          "tree": "0bccdc8f1ad2f6bf84d101d94863cad46394824b",
+          "at": "2026-12-16T05:48:16.512Z",
+          "kinds": [
+            "unit",
+            "integration",
+            "e2e",
+            "lighthouse"
+          ],
+          "reports": [
+            "apps/api/.forge-report/integration.json",
+            "apps/api/.forge-report/unit.json",
+            "apps/web/.forge-report/unit.json",
+            "e2e/.forge-report/e2e.json",
+            "e2e/.forge-report/lighthouse.json",
+            "packages/api-client/.forge-report/unit.json",
+            "packages/repo-checks/.forge-report/unit.json",
+            "packages/shared/.forge-report/unit.json"
+          ],
+          "failed": [
+            "AC-ADMIN-15",
+            "AC-ADMIN-16",
+            "AC-ADMIN-17",
+            "AC-ADMIN-18",
+            "AC-ADMIN-19",
+            "AC-ADMIN-20",
+            "AC-CAL-7",
+            "AC-CONTRACT-7",
+            "AC-DATA-4",
+            "AC-FIN-11",
+            "AC-ICAL-8",
+            "AC-ICAL-9",
+            "AC-IDEM-1",
+            "AC-IDEM-2",
+            "AC-IDEM-3",
+            "AC-IDEM-4",
+            "AC-IDEM-5",
+            "AC-IDEM-6",
+            "AC-MAIL-2",
+            "AC-NEWM-12",
+            "AC-NEWM-13",
+            "AC-OPS-10",
+            "AC-OPS-8",
+            "AC-OPS-9",
+            "AC-TIME-7",
+            "AC-TL-14",
+            "AC-UX-7"
+          ],
+          "wrongReason": [],
+          "redProof": true,
+          "lint": "clean"
+        }
       }
     },
     "cards": {
@@ -1262,5 +1317,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-16T05:10:38.503Z"
+  "updatedAt": "2026-12-16T05:48:17.244Z"
 }
