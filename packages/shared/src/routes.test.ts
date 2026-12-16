@@ -102,6 +102,16 @@ describe("path building", () => {
     expect(entry.body).toBeUndefined();
   });
 
+  it("marks one-click time and entry create as idempotent, and only those two", () => {
+    const marked = entries.filter(([, def]) => def.idempotent !== undefined).map(([key, def]) => [key, def.idempotent]);
+    expect(marked).toEqual([
+      ["eventCreate", true],
+      ["actionQuickTime", true],
+    ]);
+    expect(routes.eventCreate).toMatchObject({ method: "POST", path: "/matters/:matterId/events" });
+    expect(routes.actionQuickTime).toMatchObject({ method: "POST", path: "/actions/:actionId/quick-time" });
+  });
+
   it("refuses a missing parameter", () => {
     expect(() => buildPath(routes.clientCard.path, {})).toThrow(TypeError);
   });

@@ -1,14 +1,15 @@
 // Data access of categories and procedure templates (SPEC §3, §4.4). Every query is scoped by practice_id. A template
 // list is read in three queries (templates, their named dates, their steps), whatever the number of templates.
 import { PROBLEM_CODES, type Template } from "@nomodesk/shared";
-import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Db, Tx } from "../../db/client.js";
-import { categories, templateAnchors, templates, templateSteps } from "../../db/schema/index.js";
+import { categories, matters, templateAnchors, templates, templateSteps } from "../../db/schema/index.js";
 import { problem } from "../../lib/problem.js";
 import {
   assembleTemplates,
   type CategoryRow,
   type CategorySet,
+  type CountedCategoryRow,
   type TemplateContent,
   type TemplateRow,
 } from "./service.js";
@@ -82,6 +83,30 @@ export const taxonomyRepo = {
       .from(categories)
       .where(and(...conditions))
       .orderBy(asc(categories.sortOrder), asc(categories.name), asc(categories.id));
+  },
+
+  /**
+   * The categories of `GET /categories` (not archived; by sort order, then name) with the number of matters of the
+   * practice in each, active and archived together (SPEC §5.5). One grouped statement for the whole list: the join to
+   * the matters is scoped by `practice_id` as well as by the category, so a matter of another practice never counts.
+   */
+  async listCategoriesCounted(db: Db | Tx, practiceId: string): Promise<CountedCategoryRow[]> {
+    return (db as Db)
+      .select({ ...categoryColumns, matterCount: count(matters.id) })
+      .from(categories)
+      .leftJoin(matters, and(eq(matters.categoryId, categories.id), eq(matters.practiceId, categories.practiceId)))
+      .where(and(eq(categories.practiceId, practiceId), eq(categories.archived, false)))
+      .groupBy(categories.id)
+      .orderBy(asc(categories.sortOrder), asc(categories.name), asc(categories.id));
+  },
+
+  /** The number of matters of the practice in one category, active and archived together. */
+  async countMatters(db: Db | Tx, practiceId: string, categoryId: string): Promise<number> {
+    const rows = await (db as Db)
+      .select({ n: count(matters.id) })
+      .from(matters)
+      .where(and(eq(matters.practiceId, practiceId), eq(matters.categoryId, categoryId)));
+    return rows[0]?.n ?? 0;
   },
 
   /** One category of the practice (archived or not), or null. */

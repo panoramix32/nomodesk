@@ -2,6 +2,7 @@
 // domain functions. Deep imports (`@nomodesk/shared/routes`, `@nomodesk/shared/domain/format`) work as well.
 export * from "./common.js";
 export * from "./problem.js";
+export * from "./idempotency.js";
 export * from "./auth.js";
 export * from "./people.js";
 export * from "./taxonomy.js";

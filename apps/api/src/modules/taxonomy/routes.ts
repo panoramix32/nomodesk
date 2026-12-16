@@ -1,7 +1,8 @@
 // The taxonomy module (SPEC §4.4, §5, §7). Read side: `GET /categories` (active categories for pickers and the register
 // index) and `GET /templates` (active templates with named dates and steps, optionally of one category). Reference data
 // with no personal or matter content, so these reads are not audit rows (SPEC §7 lists detail reads and aggregate
-// views).
+// views). Every category answer carries `matterCount`, the matters of the practice in it, active and archived together
+// (SPEC §5.5): one grouped statement for the list, 0 for a created category, the current count after an edit.
 //
 // Admin side (T-23): categories (create, rename, regroup, reorder, archive) and templates (create, replace, mark
 // reviewed, archive). Every handler is admin only (default-deny hook plus `requireAdmin`), reads and writes through
@@ -41,8 +42,8 @@ const TEMPLATE_NAME_KEY = "templates_practice_category_name_key";
 export default async function taxonomyRoutes(app: FastifyInstance): Promise<void> {
   defineRoute(app, routes.categoriesList, async (request) => {
     const auth = requireAuth(request);
-    const rows = await taxonomyRepo.listCategories(app.db, auth.practiceId);
-    return { categories: rows.map(toCategory) };
+    const rows = await taxonomyRepo.listCategoriesCounted(app.db, auth.practiceId);
+    return { categories: rows.map((row) => toCategory(row, row.matterCount)) };
   });
 
   defineRoute(app, routes.templatesList, async (request) => {
@@ -80,7 +81,8 @@ export default async function taxonomyRoutes(app: FastifyInstance): Promise<void
           meta: { fields: ["name", "groupName", "sortOrder"] },
         }),
       );
-      return toCategory(row);
+      // A category made in this transaction holds no matter yet.
+      return toCategory(row, 0);
     });
   });
 
@@ -91,7 +93,9 @@ export default async function taxonomyRoutes(app: FastifyInstance): Promise<void
       const current = await taxonomyRepo.lockCategory(tx, auth.practiceId, categoryId);
       if (!current) throw problem(404, PROBLEM_CODES.notFound);
       const { set, fields } = buildCategoryPatch(current, request.body);
-      if (fields.length === 0) return toCategory(current);
+      if (fields.length === 0) {
+        return toCategory(current, await taxonomyRepo.countMatters(tx, auth.practiceId, categoryId));
+      }
       if (
         set.name !== undefined &&
         nameTaken(set.name, await taxonomyRepo.categoryNames(tx, auth.practiceId), categoryId)
@@ -108,7 +112,8 @@ export default async function taxonomyRoutes(app: FastifyInstance): Promise<void
           meta: { fields },
         }),
       );
-      return toCategory(row);
+      // The current count, archived or not: archiving a category never moves or deletes its matters.
+      return toCategory(row, await taxonomyRepo.countMatters(tx, auth.practiceId, categoryId));
     });
   });
 

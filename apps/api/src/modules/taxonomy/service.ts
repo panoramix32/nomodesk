@@ -40,13 +40,20 @@ export interface TemplateStepRow {
   isDeadline: boolean;
 }
 
-export function toCategory(row: CategoryRow): Category {
+/** A category row with the number of matters of the practice in it, active and archived together (SPEC §5.5). */
+export interface CountedCategoryRow extends CategoryRow {
+  matterCount: number;
+}
+
+/** The answer for one category; `matterCount` is required (a new category passes 0). */
+export function toCategory(row: CategoryRow, matterCount: number): Category {
   return {
     id: row.id,
     name: row.name,
     groupName: row.groupName,
     sortOrder: row.sortOrder,
     archived: row.archived,
+    matterCount,
   };
 }
 

@@ -1,4 +1,4 @@
-import { TemplateSchema } from "@nomodesk/shared";
+import { CategorySchema, TemplateSchema } from "@nomodesk/shared";
 import { describe, expect, it } from "vitest";
 import {
   assembleTemplates,
@@ -81,14 +81,18 @@ describe("template assembly", () => {
     expect(TemplateSchema.parse(other)).toMatchObject({ anchors: [], steps: [], reviewedAt: null });
   });
 
-  it("maps a category row to the contract", () => {
-    expect(toCategory({ id: id(1), name: "Ενοχικό", groupName: "Αστικό", sortOrder: 1, archived: false })).toEqual({
+  it("maps a category row and its matter count to the contract", () => {
+    const row = { id: id(1), name: "Ενοχικό", groupName: "Αστικό", sortOrder: 1, archived: false };
+    expect(toCategory(row, 4)).toEqual({
       id: id(1),
       name: "Ενοχικό",
       groupName: "Αστικό",
       sortOrder: 1,
       archived: false,
+      matterCount: 4,
     });
+    expect(CategorySchema.parse(toCategory(row, 0)).matterCount).toBe(0);
+    expect(toCategory({ ...row, matterCount: 9 } as typeof row, 2).matterCount).toBe(2);
   });
 });
 
