@@ -2749,7 +2749,8 @@
     "risk": "high",
     "scope": [
       "apps/api/src/modules/people/**",
-      "apps/api/src/modules/mail/**"
+      "apps/api/src/modules/mail/**",
+      "apps/api/src/modules/privacy/privacy.int.test.ts"
     ],
     "acs": [
       "AC-ADMIN-15",
