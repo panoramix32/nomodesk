@@ -1333,7 +1333,24 @@
         }
       }
     },
-    "testRepairs": {},
+    "testRepairs": {
+      "apps/web/test/fixtures/demo-api.ts": {
+        "class": "fixture",
+        "reason": "T-43 made matterCount a required field of the category schema (SPEC §5.5); the fixture's category rows must carry it or every test that loads categories throws at parse",
+        "openedAt": "2026-12-16T06:18:32.216Z",
+        "verifiedAt": "2026-12-16T06:18:43.152Z",
+        "blob": "48d7e8d44e953f7b520a3ebbbe047bb35581d21d",
+        "changed": 1
+      },
+      "apps/web/test/fixtures/demo-api-w3-admin.ts": {
+        "class": "fixture",
+        "reason": "T-43 made matterCount a required field of the category schema (SPEC §5.5); the fixture's category rows must carry it or every test that loads categories throws at parse",
+        "openedAt": "2026-12-16T06:18:32.301Z",
+        "verifiedAt": "2026-12-16T06:18:43.274Z",
+        "blob": "a747a5b467964d521dbbfcf433ff8adaabfcd556",
+        "changed": 1
+      }
+    },
     "worktreeCleanup": [],
     "tasks": {},
     "approvedTestEditsBy": "Earlier approvals of 15 Dec 20:38 and 16 Dec 06:00 (first five files) plus 'Προχώρησε με τις συστάσεις σου' of 15 Dec 2026 17:46 approving the AC-UX-5 frozen test edit in step-editing.test.tsx (title wording, one added msw handler for GET /business-date, one assertion message; no expected value changes)"
@@ -1367,5 +1384,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-16T06:18:25.766Z"
+  "updatedAt": "2026-12-16T06:18:43.275Z"
 }
