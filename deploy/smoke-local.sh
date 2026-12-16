@@ -9,7 +9,14 @@
 # upload through Caddy works (deploy/smoke-upload.mjs: sign in as the seeded admin, upload, download byte-identical,
 # delete); /healthz and /signin are served; and no probe token reaches Caddy's output (stdout and stderr): /ical/
 # tokens in origin and absolute form with the api up and with the api stopped (502, the error logger), and a token in a
-# Referer header. Used by CI (job "prod") and the gate's release level.
+# Referer header; each probe sent with the api up must have its own /ical/REDACTED/ line (found by its User-Agent label).
+# Wave 4 (SPEC §4.10, §6, ADR-34, ADR-35): `create-admin` creates the first practice and administrator in production
+# mode (DEMO_MODE not true) on a second, empty database of the same server, and refuses a second run with exit code 3;
+# a real calendar feed (deploy/smoke-feed.mjs: sign in, create the feed, request its canonical URL through Caddy, 200 as
+# text/calendar) leaves a /ical/REDACTED/ line in Caddy's output and its token 0 times; the same token in the
+# percent-encoded spelling (%69 for the i of ical) answers 404; and the api's logs never hold the token. The token is
+# never printed: it lives in one shell variable, and the container logs printed after a failure have it masked.
+# Used by CI (job "prod") and the gate's release level.
 #
 # Usage: bash deploy/smoke-local.sh
 #   SMOKE_ENV_FILE   env file for interpolation (default deploy/.env.example; never your real deploy/.env). Every
@@ -77,13 +84,19 @@ export COMPOSE_PROFILES=storage
 SC=(docker compose -p "$PROJECT" --env-file "$SMOKE_ENV" --profile storage -f docker/compose.prod.yml -f docker/compose.smoke.yml)
 WAIT="${SMOKE_WAIT_TIMEOUT:-300}"
 
+# The feed token of the wave 4 check, once known; a failure dump passes through mask_feed_token so it never shows it.
+feed_token=""
+mask_feed_token() {
+  if [ -n "$feed_token" ]; then sed "s/$feed_token/[feed token]/g"; else cat; fi
+}
+
 cleanup() {
   local rc=$?
   trap - EXIT INT TERM
   if [ "$rc" -ne 0 ]; then
     warn "smoke-local failed (exit $rc) — container status and last log lines:"
     "${SC[@]}" ps -a >&2 || true
-    "${SC[@]}" logs --no-color --tail 80 >&2 || true
+    "${SC[@]}" logs --no-color --tail 80 2>&1 | mask_feed_token >&2 || true
   fi
   if [ "${SMOKE_KEEP:-0}" = 1 ]; then
     log "SMOKE_KEEP=1: stack left running. Remove with: ${SC[*]} down -v --remove-orphans"
@@ -115,6 +128,29 @@ applied="$("${SC[@]}" exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_D
 [ "$applied" = "$expected" ] || die "migrations: $applied of $expected journal entries recorded"
 log "migrations applied: $applied of $expected"
 
+# The first administrator in production mode (SPEC §6, ADR-34): `node dist/cli/create-admin.js` on a second, empty
+# database of the same Postgres (the main one is seeded below, and create-admin refuses any database that holds a
+# practice or a person). NODE_ENV=production comes from the image and compose; DEMO_MODE is false for these containers.
+# The password is piped on standard input, as docs/deploy.md shows the operator; it is a throwaway random value.
+log "create-admin in production mode on an empty database (DEMO_MODE=false)"
+ADMIN_DB="create_admin_check"
+"${SC[@]}" exec -T db sh -c 'createdb -U "$POSTGRES_USER" create_admin_check'
+DEMO_MODE=false "${SC[@]}" run --rm --no-deps -e PGDATABASE="$ADMIN_DB" api node dist/migrate.js
+ADMIN_PW="$(rand_hex)"
+admin_cmd=(node dist/cli/create-admin.js --practice "Smoke check office" --name "Smoke Check Admin" --email admin@smoke-check.example)
+printf '%s\n' "$ADMIN_PW" | DEMO_MODE=false "${SC[@]}" run --rm --no-deps -T -e PGDATABASE="$ADMIN_DB" api "${admin_cmd[@]}" \
+  || die "create-admin failed on an empty database in production mode"
+# The query travels as $0 of `sh -c`, so its quotes need no escaping inside the container's shell.
+admin_sql="select (select count(*) from practices) || '/' || (select count(*) from people where kind = 'user' and active and is_admin) || '/' || (select count(*) from auth_user)"
+admin_rows="$("${SC[@]}" exec -T db sh -c 'psql -U "$POSTGRES_USER" -d create_admin_check -tAc "$0"' "$admin_sql" | tr -d '[:space:]')"
+[ "$admin_rows" = "1/1/1" ] || die "create-admin: expected 1 practice, 1 active admin and 1 login, found $admin_rows"
+admin_rc=0
+printf '%s\n' "$ADMIN_PW" | DEMO_MODE=false "${SC[@]}" run --rm --no-deps -T -e PGDATABASE="$ADMIN_DB" api "${admin_cmd[@]}" \
+  >/dev/null 2>&1 || admin_rc=$?
+[ "$admin_rc" = 3 ] || die "create-admin on a database that holds a practice exited $admin_rc, expected 3"
+unset ADMIN_PW
+log "create-admin created the practice and its first administrator, and refused a second run (exit 3)"
+
 # The demo data gives the upload check a user and entries. The seed refuses production without DEMO_MODE=true, so
 # that one throwaway container gets DEMO_MODE=true and a fresh SEED_USER_PASSWORD from this shell (the shell wins over
 # the env file in compose interpolation). Neither file sets DEMO_MODE=true and the long-running api never sees either
@@ -144,9 +180,15 @@ SMOKE_ORIGIN="${origin:-https://$(envget WEB_DOMAIN "$SMOKE_ENV")}" SMOKE_EMAIL=
 log "checking that no probe token reaches Caddy's logs (access and error loggers, stdout and stderr)"
 API="http://api.localhost:$SMOKE_HTTP_PORT"
 probe() { printf 'probe%s' "$(rand_hex | cut -c1-24)"; }
+# A non-secret User-Agent label per request, so that Caddy's line for each request can be told apart.
+label() { printf 'nomodesk-smoke-%s-%s' "$1" "$(rand_hex | cut -c1-12)"; }
+# caddy_line_with A B -> 0 when one line of $caddy_log holds both texts (Caddy logs one JSON line per entry).
+# No `grep -q` at the end: under pipefail an early exit would fail the first grep with SIGPIPE.
+caddy_line_with() { grep -F -- "$1" <<<"$caddy_log" | grep -F -- "$2" >/dev/null; }
 P_UP="$(probe)"; P_UP_ABS="$(probe)"; P_REF="$(probe)"; P_DOWN="$(probe)"; P_DOWN_ABS="$(probe)"; P_DOWN_REF="$(probe)"
-curl -s -o /dev/null -m 10 "$API/ical/$P_UP/nomodesk.ics?probe=$P_UP" || true
-curl -s -o /dev/null -m 10 --request-target "$API/ical/$P_UP_ABS/nomodesk.ics" "$API/" || true
+L_UP="$(label up)"; L_UP_ABS="$(label up-abs)"
+curl -s -o /dev/null -m 10 -A "$L_UP" "$API/ical/$P_UP/nomodesk.ics?probe=$P_UP" || true
+curl -s -o /dev/null -m 10 -A "$L_UP_ABS" --request-target "$API/ical/$P_UP_ABS/nomodesk.ics" "$API/" || true
 curl -s -o /dev/null -m 10 -H "Referer: http://web.localhost/reset-password?token=$P_REF" \
   "http://web.localhost:$SMOKE_HTTP_PORT/healthz" || true
 log "stopping the api: Caddy answers 502 and logs through its error logger"
@@ -160,13 +202,58 @@ log "starting the api again"
 seen=0
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   caddy_log="$("${SC[@]}" logs --no-color caddy 2>&1 || true)"
-  case "$caddy_log" in *"http.log.error"*"/ical/REDACTED/"*|*"/ical/REDACTED/"*"http.log.error"*) seen=1; break ;; esac
+  if caddy_line_with "$L_UP" "/ical/REDACTED/" && caddy_line_with "$L_UP_ABS" "/ical/REDACTED/" \
+    && caddy_line_with "http.log.error" "/ical/REDACTED/"; then
+    seen=1
+    break
+  fi
   sleep 1
 done
 for p in "$P_UP" "$P_UP_ABS" "$P_REF" "$P_DOWN" "$P_DOWN_ABS" "$P_DOWN_REF"; do
   case "$caddy_log" in *"$p"*) die "a probe token reached Caddy's logs (see the filters in docker/Caddyfile)" ;; esac
 done
-[ "$seen" = 1 ] || die "Caddy's logs show no error-logger entry or no /ical/REDACTED/ line for the probes (filters active?)"
-log "no probe token in Caddy's logs"
+caddy_line_with "$L_UP" "/ical/REDACTED/" || die "Caddy's output has no /ical/REDACTED/ line for the origin-form probe (filters active?)"
+caddy_line_with "$L_UP_ABS" "/ical/REDACTED/" || die "Caddy's output has no /ical/REDACTED/ line for the absolute-form probe (filters active?)"
+[ "$seen" = 1 ] || die "Caddy's output has no error-logger line with /ical/REDACTED/ for the probes sent with the api stopped"
+log "no probe token in Caddy's logs; one /ical/REDACTED/ line for each probe sent with the api up"
+
+# The calendar feed on its canonical path only (SPEC §4.10, ADR-35, AC-ICAL-9). deploy/smoke-feed.mjs signs in, creates
+# a real feed and requests its canonical URL through Caddy (it stops unless the answer is 200 as text/calendar). It hands
+# the token over in a mode-600 temporary file, removed at once; from then on the token is only in $feed_token, which is
+# never printed.
+log "calendar feed through Caddy: the canonical path served and redacted, another spelling refused (deploy/smoke-feed.mjs)"
+FEED_LABEL="$(label feed)"
+feed_file="$(mktemp "${TMPDIR:-/tmp}/forge-smoke-feed.XXXXXX")"
+chmod 600 "$feed_file"
+feed_rc=0
+SMOKE_ORIGIN="${origin:-https://$(envget WEB_DOMAIN "$SMOKE_ENV")}" SMOKE_EMAIL="maria@theodoridou-law.example" \
+  SMOKE_PASSWORD="$SEED_PW" SMOKE_FEED_LABEL="$FEED_LABEL" SMOKE_FEED_TOKEN_FILE="$feed_file" \
+  node deploy/smoke-feed.mjs || feed_rc=$?
+feed_token="$(cat "$feed_file")"
+rm -f "$feed_file"
+[ "$feed_rc" = 0 ] || die "the calendar feed check failed (sign-in, creation of the feed or its canonical request)"
+[[ "$feed_token" =~ ^[A-Za-z0-9_-]{43,}$ ]] || die "the calendar feed check handed over no feed token"
+
+feed_seen=0
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  caddy_log="$("${SC[@]}" logs --no-color caddy 2>&1 || true)"
+  if caddy_line_with "$FEED_LABEL" "/ical/REDACTED/"; then feed_seen=1; break; fi
+  sleep 1
+done
+[ "$feed_seen" = 1 ] || die "Caddy's output holds no /ical/REDACTED/ line for the feed request"
+case "$caddy_log" in *"$feed_token"*) die "the feed token reached Caddy's output (see the filters in docker/Caddyfile)" ;; esac
+log "Caddy logged the feed request as /ical/REDACTED/ and holds its token 0 times"
+
+# The same token in a spelling that the api router decodes to the feed route and Caddy's filter does not redact: the api
+# must answer it like an unknown token. This one request writes the token to Caddy's log (the accepted cost of SPEC
+# §4.10); the failure dump in cleanup masks it.
+code="$(curl -s -o /dev/null -m 10 -w '%{http_code}' "$API/%69cal/$feed_token/nomodesk.ics" || true)"
+[ "$code" = 404 ] || die "the percent-encoded feed path (%69 for the i of ical) answered HTTP $code, expected 404"
+log "the percent-encoded spelling of the feed path answered 404"
+api_log="$("${SC[@]}" logs --no-color api 2>&1 || true)"
+[ -n "$api_log" ] || die "the api's logs could not be read"
+case "$api_log" in *"$feed_token"*) die "the feed token reached the api's logs" ;; esac
+log "the api's logs hold the feed token 0 times"
+
 SMOKE_RETRIES="${SMOKE_RETRIES:-20}" SMOKE_EXPECT_STORAGE=ok bash deploy/smoke.sh "$API" "http://web.localhost:$SMOKE_HTTP_PORT"
 log "prod smoke passed"

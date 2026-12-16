@@ -28,10 +28,11 @@ nearly verbatim (item 2 leaves out a sentence about the build schedule). Every i
 - [ ] 9. Name and trademark check (Nomodesk is rated risky).
   - Outside the repository.
 - [ ] 10. Decision on the iCal feed with real data: step titles leave the server to every device that holds a feed URL, and to Apple when a calendar is subscribed through iCloud (section 4.10).
-  - The feed URL is a credential. Step titles are free text. Caddy hides the token in its logs, with one known gap for percent-encoded paths. See [deploy.md](deploy.md#logs-and-calendar-feed-tokens).
-- [ ] 11. `DEMO_MODE=false` and a fresh database.
+  - The feed URL is a credential. Step titles are free text. The api serves the feed on its canonical path only, and Caddy hides the token of that path in its logs. See [deploy.md](deploy.md#logs-and-calendar-feed-tokens).
+- [ ] 11. `DEMO_MODE=false` and a fresh database, on which the practice and its first administrator are created with `node dist/cli/create-admin.js` (section 6).
   - `DEMO_MODE=false` is the default. Check `GET /config` on the server: `demoMode` must be `false`.
-  - A fresh database has no users, and no command creates the first administrator when `DEMO_MODE=false`. Decide this before go-live. See [deploy.md](deploy.md#known-gaps).
+  - Run `create-admin` once on the fresh database, with the password piped on standard input, as shown in [deploy.md](deploy.md#first-deploy). It refuses a database that already holds a practice or a person (exit code 3).
+  - The new practice has no categories and no templates. Add them in Ευρετήριο › Κατηγορίες before the office opens its first matter.
 - [ ] 12. One run of `bash deploy/smoke-local.sh` by the operator on a machine with Docker, on the release commit, with its passing output kept with the release notes: the production images built, the stack booted with the `storage` profile, Garage initialised and `storage-check` passed. The `prod` job of CI runs the same script on every push; this is the operator's own check before the first deploy.
   - The script is in `deploy/smoke-local.sh`. See [deploy.md](deploy.md#checks-before-a-release).
 

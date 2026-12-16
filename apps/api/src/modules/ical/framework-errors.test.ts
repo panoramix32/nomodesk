@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest";
+import type { IncomingMessage } from "node:http";
+import type { FastifyError, FastifyReply, FastifyRequest } from "fastify";
+import { describe, expect, it, vi } from "vitest";
 import {
-  FEED_FALLBACK_URL, MAX_PARAM_LENGTH, normalisedUrl, OTHER_FALLBACK_URL, OVERLONG_SEGMENT, fallbackUrl,
+  FEED_FALLBACK_URL, MAX_PARAM_LENGTH, normalisedUrl, OTHER_FALLBACK_URL, OVERLONG_SEGMENT, fallbackUrl, firstTarget,
+  handleFrameworkError,
 } from "./framework-errors.js";
 
 /** What the router needs of a URL: every path segment decodes and is within the parameter bound. */
@@ -62,5 +65,30 @@ describe("fallbackUrl", () => {
     expect(fallbackUrl("/ical/x/y?z")).toBe(FEED_FALLBACK_URL);
     expect(fallbackUrl("/clients/x")).toBe(OTHER_FALLBACK_URL);
     expect(routable(FEED_FALLBACK_URL) && routable(OTHER_FALLBACK_URL)).toBe(true);
+  });
+});
+
+describe("firstTarget", () => {
+  it("is the raw URL of a request that was never routed again", () => {
+    expect(firstTarget({ url: "/%69cal/x/nomodesk.ics?q=1" } as IncomingMessage)).toBe("/%69cal/x/nomodesk.ics?q=1");
+    expect(firstTarget({} as IncomingMessage)).toBe("/");
+  });
+
+  it("keeps the target a request arrived with across both reroutes of the framework-error path", () => {
+    const raw = { url: `/%69cal/${"b".repeat(MAX_PARAM_LENGTH + 1)}/nomodesk.ics` } as IncomingMessage;
+    const arrived = raw.url;
+    const routing = vi.fn();
+    const request = { raw, server: { routing }, log: { warn: vi.fn() } } as unknown as FastifyRequest;
+    const reply = { raw: {} } as unknown as FastifyReply;
+    const error = { code: "FST_ERR_MAX_PARAM_LENGTH" } as FastifyError;
+
+    handleFrameworkError(error, request, reply);
+    expect(raw.url).toBe(`/%69cal/${OVERLONG_SEGMENT}/nomodesk.ics`);
+    expect(firstTarget(raw)).toBe(arrived);
+
+    handleFrameworkError(error, request, reply);
+    expect(raw.url).toBe(OTHER_FALLBACK_URL);
+    expect(firstTarget(raw)).toBe(arrived);
+    expect(routing).toHaveBeenCalledTimes(2);
   });
 });

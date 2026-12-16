@@ -83,7 +83,7 @@ and `deploy/storage-init.sh` refuses the all-zero Garage values. Fix the value; 
 | `APP_VERSION` | Written by `deploy/deploy.sh`. Do not edit it by hand. |
 | `COMPOSE_PROFILES` | `storage` to run Garage. See "Storage profile". |
 | `WEB_DOMAIN`, `API_DOMAIN`, `PUBLIC_API_URL`, `CORS_ORIGINS` | See "Domains and the same-site rule". |
-| `MAX_BODY_SIZE` | Caddy request body limit. Default `25MB`. See "Upload size check". |
+| `MAX_BODY_SIZE` | Request body limit at the edge, for Caddy and the api. Default `25MB` (decimal megabytes). Caddy enforces it; the api reads it for one check at boot. Not set without a proxy (development, tests). See "Upload size check". |
 | `COMPOSE_SUBNET`, `COMPOSE_IP_RANGE`, `CADDY_IP` | The Docker network and Caddy's fixed address. Change all three together, and only if the subnet collides with another network on the host. |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Database. The api receives them as `PGUSER`, `PGPASSWORD`, `PGDATABASE`. Any password characters work. |
 | `AUTH_SECRET` | Session signing, at least 32 characters. |
@@ -161,7 +161,33 @@ Exit code 0 means every step passed. It names steps and sizes only, never keys o
 
    Expect `"status":"ok"`, `"db":"ok"` and, with the storage profile, `"storage":"ok"`. Use your own `API_DOMAIN`.
 
-A new server has no users. See the next two sections.
+5. Create the practice and its first administrator. A new server has no practice and no users, and the seed is for
+   demonstration servers only. On a server with `DEMO_MODE=false`, run once:
+
+   ```bash
+   read -rs PW && printf '%s\n' "$PW" | dc run --rm -T api node dist/cli/create-admin.js --practice "<office name>" --name "<full name>" --email <address>; unset PW
+   ```
+
+   Put the office name, the administrator's full name and e-mail address in place of the placeholders.
+   The password is read from standard input: here the first line of what `printf` pipes in. Without `-T` and without
+   the pipe, the command asks for it on the terminal and does not echo it. It is never an option, never printed and never logged.
+   It must have 12 to 128 characters.
+
+   In one transaction the command creates the practice (time zone `Europe/Athens`), a login with that password, the
+   administrator (an active user with the admin flag) and one audit row. It prints one line that names the address and the practice.
+   It works the same with `DEMO_MODE` true or false and does not read it.
+   It refuses, and changes nothing, on a database that already holds a practice or any person: it is the command for the
+   first minute of a server, not a second way to make administrators. Further users come through the administrator's
+   invitation in the app (see "Users and passwords").
+
+   Exit codes: 0 created · 1 password refused or another failure (nothing created) · 3 a practice or a person exists · 64 usage
+   (an unknown or missing option, or a password on the command line).
+
+   A new practice starts with no categories and no templates. After the first sign-in, the first screen and Νέος φάκελος
+   say so and point the administrator to Ευρετήριο › Κατηγορίες, where the categories and templates are added.
+   Whether a real office should start from the reference taxonomy of the demo instead is an open product decision.
+
+6. Sign in at `https://WEB_DOMAIN` with that address and password (your own `WEB_DOMAIN`).
 
 ## Demonstration server and seed data
 
@@ -206,9 +232,8 @@ read -rs NEWPASS && printf '%s\n' "$NEWPASS" | dc run --rm -T api node dist/cli/
 The password must have 12 to 128 characters. It is never taken from the command line, printed or logged.
 The command revokes the user's other sessions. Exit codes: 0 set, 1 refused or failed, 2 no login with that email, 64 usage.
 
-Known gap: no command creates the first administrator on a server with `DEMO_MODE=false`.
-A `create-admin` command is planned; checklist item 11 cannot close before it exists.
-Users exist only through the seed (demonstration servers) or an administrator's invitation. See "Known gaps".
+Users exist through three paths only: `create-admin` for the first administrator of an empty server (see "First deploy"),
+the seed on a demonstration server, and an administrator's invitation in the app. Sign-up is closed.
 
 ## Updating
 
@@ -338,11 +363,17 @@ such as a 502 while the api restarts):
 - the `Referer`, `Cookie`, `Authorization` and `Proxy-Authorization` request headers and the `Set-Cookie` response header
   are removed, and the `Location` response header loses its query string.
 
-Known gap, deferred to hardening: the filter does not match a percent-encoded path such as `/%69cal/<token>`.
-The api decodes that form and serves the feed, so a request in that form writes the token to the Caddy log.
-Only someone who already holds the token can send it that way. Until it is fixed, treat Caddy logs as confidential.
-If a feed token may have leaked, the owner replaces it with "Νέος σύνδεσμος" or removes it with "Κατάργηση" in the calendar page.
-The old URL then answers 404 at once.
+The api serves the calendar feed on its canonical path only: `/ical/<token>/nomodesk.ics` exactly as the client sent it,
+with the literal `ical` and `nomodesk.ics`, single slashes and no `%` in the token. A query string after it is allowed.
+Every other spelling answers 404, exactly like an unknown token: a percent-encoded letter (`/%69cal/<token>/nomodesk.ics`,
+`nomodesk%2Eics`), a percent-encoded character in the token, a changed case, a doubled or trailing slash.
+The spellings that reach the feed's handler also count against the 30 unknown-token requests per hour of that address.
+So every spelling the api serves is one that Caddy's filter redacts.
+
+A holder who sends the token in a spelling that is not served still writes it to the Caddy log once, because the filter
+does not recognise that spelling, and gets nothing for it. If you find a feed token in a Caddy log, ask its owner to
+replace it with "Νέος σύνδεσμος" or remove it with "Κατάργηση" on the calendar page. The old URL then answers 404 at once.
+The production smoke run checks both halves on the real stack (see "Checks before a release").
 
 The api's own logs carry the route pattern, not the URL, and no request bodies.
 
@@ -398,17 +429,24 @@ A demonstration server holds fictional data. If you lose it, seed again.
 ## Checks before a release
 
 `bash deploy/smoke-local.sh` builds the production images, boots the production stack with the `storage` profile on throwaway
-random secrets (it never uses your `deploy/.env`), initialises Garage, applies the migrations, seeds the demo data,
+random secrets (it never uses your `deploy/.env`), initialises Garage, applies the migrations, runs `create-admin` in
+production mode on a second, empty database (and checks that a second run exits with 3), seeds the demo data,
 runs `storage-check`, does a real upload through Caddy, and checks that no probe token reaches Caddy's output.
+It then creates a real calendar feed, fetches it through Caddy on its canonical path (200), checks that Caddy logged
+that request as `/ical/REDACTED/` and holds the token nowhere, requests the same token as `/%69cal/<token>/nomodesk.ics`
+(404 expected) and checks that the api's logs hold the token nowhere. It never prints the token.
 It tears the stack down at the end and exits non-zero on any failure. It needs Docker. The `prod` job of CI runs it on every push.
 Checklist item 12 asks the operator to run it once on the release commit and keep the output.
 
 ## Known gaps
 
-- No first administrator on a real server. The seed refuses to run without `DEMO_MODE=true`, `set-password` needs an existing login,
-  and there is no other command that creates a user. A go-live with real data needs this decided (checklist item 11
-  says "a fresh database", which has no users).
-- Percent-encoded feed paths reach the Caddy log with the token. See "Logs and calendar-feed tokens".
+- A new practice made by `create-admin` starts without categories and templates. The administrator adds them in
+  Ευρετήριο › Κατηγορίες. Whether a real office should start from the reference taxonomy of the demo is an open product decision.
+- The client export is one ZIP file held in the browser's memory. It works up to about 500 MB on a desktop browser;
+  a larger export can fail in the browser. To be closed before real client data.
+- The access log of a database that ran a build from before 16 December 2026 (waves 2 and 3 of the build) holds false
+  `today` read rows: the matter page and Νέος φάκελος read their date that way until then. A fresh database
+  (checklist item 11) has none.
 - A failed removal of an uploaded file can leave an orphaned object in Garage. Nothing sweeps orphans in version 1.
 - The restore drill covers the database only. See "Backup and restore".
 - No error tracker and no analytics. Errors are in the logs, with a request id that the app shows to the user.

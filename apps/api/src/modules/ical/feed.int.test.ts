@@ -399,3 +399,88 @@ describe("framework-error fuzz", () => {
     expect(logText).not.toContain(FALLBACK_LOG_TEXT);
   });
 });
+
+describe("canonical path only", () => {
+  const lastUsed = async () => (await q<{ last_used_at: unknown }>(`select last_used_at from calendar_feeds`))[0]?.last_used_at ?? null;
+
+  /** One request on a real socket, so that the request target reaches the server exactly as written (inject parses it). */
+  async function rawGet(a: FastifyInstance, target: string): Promise<number> {
+    if (!a.server.listening) await a.listen({ port: 0, host: "127.0.0.1" });
+    const { port } = a.server.address() as { port: number };
+    const { connect } = await import("node:net");
+    return new Promise((resolve, reject) => {
+      const socket = connect(Number(port), "127.0.0.1", () => {
+        socket.write(`GET ${target} HTTP/1.1\r\nHost: api.example.test\r\nConnection: close\r\n\r\n`);
+      });
+      let head = "";
+      socket.on("data", (chunk: Buffer) => {
+        head += chunk.toString("latin1");
+      });
+      socket.on("end", () => resolve(Number(/^HTTP\/1\.1 (\d{3})/.exec(head)?.[1] ?? 0)));
+      socket.on("error", reject);
+    });
+  }
+
+  it("serves the canonical path with a query string and as an absolute request target", async () => {
+    const a = await start();
+    const feed = await create(a);
+    expect((await fetchFeed(a, `${feed.path}?x=1`)).statusCode).toBe(200);
+    expect(await rawGet(a, `${API}${feed.path}`)).toBe(200);
+    expect(await rawGet(a, `${API}${feed.path}?x=1`)).toBe(200);
+    expect(audit.entries.filter((e) => e.action === "feed_read")).toHaveLength(3);
+  });
+
+  it("answers every other spelling of a valid token with the 404 of an unknown token, writes nothing and logs no token", async () => {
+    const a = await start();
+    const feed = await create(a);
+    const t = feed.token;
+    const reference = await fetchFeed(a, `/ical/${"Qk3-".repeat(11)}/nomodesk.ics`);
+    expect(reference.statusCode).toBe(404);
+    const rowsBefore = audit.entries.length;
+    const encodedFirst = `%${t.charCodeAt(0).toString(16).toUpperCase()}${t.slice(1)}`;
+    const spellings = [
+      `/%69cal/${t}/nomodesk.ics`,
+      `/%69%63%61%6C/${t}/nomodesk.ics`,
+      `/ical/${t}/nomodesk%2Eics`,
+      `/ical/${t}/%6Eomodesk.ics`,
+      `/ical/${encodedFirst}/nomodesk.ics`,
+      `/ical/${t.slice(0, -1)}%${t.charCodeAt(t.length - 1).toString(16)}/nomodesk.ics`,
+      `/ical/${t};x=1/nomodesk.ics`,
+      `/ical/${t}/nomodesk.ics;x=1`,
+      `/ical/${t}/nomodesk.ics/`,
+      `/ical//${t}/nomodesk.ics`,
+      `/ical/${t}//nomodesk.ics`,
+      `//ical/${t}/nomodesk.ics`,
+      `/ICAL/${t}/nomodesk.ics`,
+      `/Ical/${t}/nomodesk.ics`,
+      `/ical/${t}/NOMODESK.ics`,
+    ];
+    for (const path of spellings) {
+      const res = await fetchFeed(a, path);
+      const label = path.replace(t, "T");
+      expect(res.statusCode, label).toBe(404);
+      expect(res.headers["content-type"], label).toBe(reference.headers["content-type"]);
+      expect(bodyWithoutRequestId(res), label).toEqual(bodyWithoutRequestId(reference));
+      expect(res.body, label).not.toContain(t.slice(1));
+    }
+    expect(audit.entries.length).toBe(rowsBefore);
+    expect(await lastUsed()).toBeNull();
+    expect(logText).not.toContain(t.slice(1));
+    // The token itself still works on its canonical path.
+    expect((await fetchFeed(a, feed.path)).statusCode).toBe(200);
+    expect(await lastUsed()).not.toBeNull();
+  });
+
+  it("counts refused spellings that reach the feed against the IP's misses, and still serves the canonical path from that IP", async () => {
+    const a = await start();
+    const feed = await create(a);
+    const t = feed.token;
+    const forms = [`/%69cal/${t}/nomodesk.ics`, `/ical/${t}/nomodesk%2Eics`, `/ical/${t};x/nomodesk.ics`];
+    for (let i = 0; i < 30; i += 1) {
+      expect((await fetchFeed(a, forms[i % forms.length] as string, "198.51.100.44")).statusCode).toBe(404);
+    }
+    expect((await fetchFeed(a, `/%69cal/${t}/nomodesk.ics`, "198.51.100.44")).statusCode).toBe(429);
+    expect((await fetchFeed(a, feed.path, "198.51.100.44")).statusCode).toBe(200);
+    expect((await fetchFeed(a, `/%69cal/${t}/nomodesk.ics`, "198.51.100.45")).statusCode).toBe(404);
+  });
+});

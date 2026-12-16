@@ -33,7 +33,16 @@ export const OTHER_FALLBACK_URL = "/-";
 export const FALLBACK_LOG_TEXT = "framework error after two reroutes";
 
 const REROUTES = Symbol.for("nomodesk.framework-error.reroutes");
-type RawRequest = IncomingMessage & { [REROUTES]?: number };
+const FIRST_TARGET = Symbol.for("nomodesk.framework-error.first-target");
+type RawRequest = IncomingMessage & { [REROUTES]?: number; [FIRST_TARGET]?: string };
+
+/**
+ * The request target as the client sent it: the URL before the first reroute of {@link handleFrameworkError}, else the
+ * raw URL. The feed judges its canonical path on this (canonical.ts), never on a rewritten URL. Never logged.
+ */
+export function firstTarget(raw: IncomingMessage): string {
+  return (raw as RawRequest)[FIRST_TARGET] ?? raw.url ?? "/";
+}
 
 function decodes(segment: string): boolean {
   try {
@@ -74,6 +83,7 @@ export function handleFrameworkError(error: FastifyError, request: FastifyReques
   const reroutes = raw[REROUTES] ?? 0;
   if (reroutes < 2) {
     const url = raw.url ?? "/";
+    if (reroutes === 0) raw[FIRST_TARGET] = url;
     raw[REROUTES] = reroutes + 1;
     raw.url = reroutes === 0 ? normalisedUrl(url) : fallbackUrl(url);
     request.server.routing(raw, reply.raw);
