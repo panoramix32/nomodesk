@@ -15,7 +15,8 @@
     "db:seed": "node --env-file-if-exists=../../.env --conditions=@nomodesk/source --import tsx src/seed.ts",
     "db:generate": "drizzle-kit generate",
     "db:check": "drizzle-kit check",
-    "set-password": "node --env-file-if-exists=../../.env --conditions=@nomodesk/source --import tsx src/cli/set-password.ts"
+    "set-password": "node --env-file-if-exists=../../.env --conditions=@nomodesk/source --import tsx src/cli/set-password.ts",
+    "create-admin": "node --env-file-if-exists=../../.env --conditions=@nomodesk/source --import tsx src/cli/create-admin.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",
