@@ -2606,5 +2606,338 @@
       "a client row whose next step has a long title stays on its lines at 390 px, the active-option highlight and `aria-activedescendant` are unchanged, and a client without a step has no empty line",
       "the `title` of the practice name is absent while `GET /me` is pending and never holds the text \"undefined\"; a short name that is not cut still carries it"
     ]
+  },
+  {
+    "id": "T-43",
+    "title": "Wave 4 contract: Idempotency-Key, four problem codes with their texts, category matter count with its API",
+    "wave": 4,
+    "agent": "api-builder",
+    "size": "M",
+    "risk": "high",
+    "scope": [
+      "packages/shared/src/**",
+      "packages/api-client/src/**",
+      "apps/web/messages/el/errors.json",
+      "apps/api/src/modules/taxonomy/**"
+    ],
+    "acs": [
+      "AC-CONTRACT-7",
+      "AC-ADMIN-18",
+      "AC-ADMIN-19"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-33",
+      "T-23"
+    ],
+    "interfaces": {
+      "produces": [
+        "`IDEMPOTENCY_HEADER` (the text `Idempotency-Key`), `IdempotencyKey` (zod: 16 to 64 characters of `A–Z a–z 0–9 - _`), `IDEMPOTENCY_TTL_HOURS` (24) and `newIdempotencyKey` (`() => string`, a UUID from `crypto.randomUUID()`) in packages/shared/src/idempotency.ts, exported from the package index",
+        "`RouteDef.idempotent` (`true` on `routes.actionQuickTime` and `routes.eventCreate`, absent on every other route) in packages/shared/src/routes.ts",
+        "`idempotencyKey` request input of `ApiClient.request` (packages/api-client/src/client.ts): a string beside `params`, `query` and `body`, accepted by the types only for a route with `idempotent: true`, sent as the header named by `IDEMPOTENCY_HEADER`; without it no such header is sent",
+        "`PROBLEM_CODES.idempotencyKeyInvalid` = `idempotency.key-invalid`, `PROBLEM_CODES.idempotencyKeyReused` = `idempotency.key-reused`, `PROBLEM_CODES.personRemoved` = `person.removed`, `PROBLEM_CODES.mailFailed` = `mail.failed` in packages/shared/src/problem.ts, each with its Greek text in apps/web/messages/el/errors.json (the four texts of SPEC §5.5, word for word)",
+        "`CategorySchema.matterCount` (`int ≥ 0`, required) in packages/shared/src/taxonomy.ts, and its value in the answers of the route keys categoriesList, categoryCreate and categoryUpdate: the matters of the practice in the category, active and archived together"
+      ],
+      "consumes": [
+        "`PROBLEM_CODES.actionDone` from T-31"
+      ]
+    },
+    "reviewFocus": [
+      "`IdempotencyKey` refuses a value with a space, a line break, a comma or a character outside ASCII, and an empty string; `request` sends no header for `idempotencyKey: undefined`, and the types refuse the option on a route without `idempotent`",
+      "`matterCount` comes from one grouped statement for the whole list, scoped by `practice_id` on every join, never one query per category; an archived matter counts, a matter of another practice never does; `GET /categories` still writes 0 audit rows",
+      "main stays green after this card alone: the web catalogue test that covers every problem code, the frozen permission sweep (no route was added) and every consumer of `CategorySchema` in apps/web and apps/api compile and pass"
+    ]
+  },
+  {
+    "id": "T-44",
+    "title": "Idempotency-Key API: migration 0002, stored answers, one-click time and entry create answered once, hourly cleanup",
+    "wave": 4,
+    "agent": "api-builder",
+    "size": "M",
+    "risk": "high",
+    "scope": [
+      "apps/api/drizzle/**",
+      "apps/api/src/db/schema/**",
+      "apps/api/src/modules/idempotency/**",
+      "apps/api/src/modules/actions/**",
+      "apps/api/src/modules/events/**",
+      "apps/api/src/seed/reset.ts",
+      "apps/api/src/seed/seed.int.test.ts",
+      ".squawk.toml"
+    ],
+    "acs": [
+      "AC-DATA-4",
+      "AC-IDEM-1",
+      "AC-IDEM-2",
+      "AC-IDEM-3",
+      "AC-IDEM-4",
+      "AC-IDEM-5"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-43",
+      "T-34",
+      "T-15",
+      "T-9"
+    ],
+    "interfaces": {
+      "produces": [
+        "migration `apps/api/drizzle/0002_*.sql` (one file, forward-only): the table `idempotency_keys` of SPEC §3 and nothing else",
+        "`idempotencyKeys` in the Drizzle schema (apps/api/src/db/schema/idempotency.ts, exported from the schema index)",
+        "`withIdempotency` (apps/api/src/modules/idempotency/service.ts): runs a write inside the caller's transaction under a key, or answers the stored status and body; used by the handlers of the route keys actionQuickTime and eventCreate, which honour the header as SPEC §4.2 states",
+        "job `idempotency.cleanup` (hourly at minute 40), registered by the idempotency module; its handler is a plain function"
+      ],
+      "consumes": [
+        "`IDEMPOTENCY_HEADER` from T-43",
+        "`IdempotencyKey` from T-43",
+        "`IDEMPOTENCY_TTL_HOURS` from T-43",
+        "`RouteDef.idempotent` from T-43",
+        "`PROBLEM_CODES.idempotencyKeyInvalid` from T-43",
+        "`PROBLEM_CODES.idempotencyKeyReused` from T-43",
+        "`AuditRecorder` from T-5"
+      ]
+    },
+    "reviewFocus": [
+      "the first request commits and its connection drops before the answer leaves: the repeat finds the row and writes nothing (read the transaction boundaries: the key row, the write, its audit rows and the stored answer commit together or not at all, and nothing is written after COMMIT)",
+      "a key of yesterday's click repeated today, inside the 24 hours: the stored answer of yesterday is sent and today's entry is not touched; an entry edited or deleted after its create: the replay sends the first answer, and after the deletion the key is unknown and the request runs against the present rules (409 `matter.archived` on an archived matter)",
+      "two different keys on the same step at the same moment still add 30 minutes to one quick entry (the rule of wave 1 holds); the same key from two requests at once cannot deadlock with the matter, chain and step locks, because the key row is taken first"
+    ]
+  },
+  {
+    "id": "T-45",
+    "title": "create-admin command: the practice and its first administrator on an empty database",
+    "wave": 4,
+    "agent": "api-builder",
+    "size": "M",
+    "risk": "high",
+    "scope": [
+      "apps/api/src/cli/**",
+      "apps/api/package.json"
+    ],
+    "acs": [
+      "AC-OPS-8",
+      "AC-OPS-9"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-6",
+      "T-29"
+    ],
+    "interfaces": {
+      "produces": [
+        "CLI `apps/api/src/cli/create-admin.ts` → `dist/cli/create-admin.js --practice <office name> --name <full name> --email <address> [--password-fd <n>]`: password from standard input or from that file descriptor; exit codes 0 created, 1 refused password or failure, 3 a practice or a person exists, 64 usage",
+        "script `create-admin` in apps/api/package.json, beside `set-password` (development only)"
+      ],
+      "consumes": [
+        "CLI `apps/api/src/cli/set-password.ts` from T-6",
+        "`AuthAdmin` from T-6",
+        "`AuditRecorder` from T-5"
+      ]
+    },
+    "reviewFocus": [
+      "the password: 12 and 128 characters pass, 11 and 129 are refused with nothing written; Greek letters and inner spaces are kept as typed; a piped password that ends in CRLF loses only the line ending; empty or closed standard input exits 1 with nothing written; Ctrl-C at the hidden prompt restores the terminal's echo",
+      "the guard is on the data and inside the transaction, behind the advisory lock: any row in `practices` or in `people` refuses, also a practice without a person and a person of kind `external`; a login left in `auth_user` with the same address makes the run fail with exit 1 and nothing half-created",
+      "nothing sensitive leaves the process: no password, no connection string and no stack trace on standard output or standard error, in the process arguments or in a log line; a configuration error names variables, never values"
+    ]
+  },
+  {
+    "id": "T-46",
+    "title": "People and mail: a removed person stays removed, the last admin has a login, a failed resend answers 502, the SMTP client has time limits",
+    "wave": 4,
+    "agent": "api-builder",
+    "size": "S",
+    "risk": "high",
+    "scope": [
+      "apps/api/src/modules/people/**",
+      "apps/api/src/modules/mail/**"
+    ],
+    "acs": [
+      "AC-ADMIN-15",
+      "AC-ADMIN-16",
+      "AC-ADMIN-17",
+      "AC-MAIL-2"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-43",
+      "T-23",
+      "T-24"
+    ],
+    "interfaces": {
+      "produces": [
+        "`MAIL_TIMEOUTS` (`{ connectionMs: 10000, greetingMs: 10000, socketMs: 15000 }`) and the third parameter of `resolveMailer`, `options?: { timeouts?: Partial<typeof MAIL_TIMEOUTS> }`, in apps/api/src/modules/mail/mailer.ts",
+        "the last-admin guard counts only active admins of kind `user` that have a login (apps/api/src/modules/people/repo.ts), for both of its callers; `PATCH /users/:personId` answers 409 `person.removed` for a removed person made active or admin; `POST /users/:personId/resend-invite` answers 502 `mail.failed` if the mail server does not take the mail"
+      ],
+      "consumes": [
+        "`PROBLEM_CODES.personRemoved` from T-43",
+        "`PROBLEM_CODES.mailFailed` from T-43"
+      ]
+    },
+    "reviewFocus": [
+      "a user who was only deactivated still has a login and is made active and admin again as before; an invited user who never set a password has a login too and is not «removed»; an external associate is not touched by the rule",
+      "two admins at the same moment, one clearing the other's flag while the other is being removed: one request wins, the other answers 409 `people.last-admin`, and the practice keeps an admin with a login",
+      "every way mail can fail (connection refused, a time limit, the recipient rejected) answers 502 `mail.failed`; the SMTP server's text reaches neither the answer nor the log; a resend for a person deactivated between the commit and the mail sends nothing"
+    ]
+  },
+  {
+    "id": "T-47",
+    "title": "Calendar feed on its canonical path only, the production smoke check for it, operations documents for wave 4",
+    "wave": 4,
+    "agent": "api-builder",
+    "size": "M",
+    "risk": "high",
+    "scope": [
+      "apps/api/src/modules/ical/**",
+      "deploy/**",
+      "docs/**",
+      "README.md"
+    ],
+    "acs": [
+      "AC-ICAL-8",
+      "AC-ICAL-9",
+      "AC-OPS-10"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-45",
+      "T-30",
+      "T-29",
+      "T-42"
+    ],
+    "interfaces": {
+      "produces": [
+        "the feed handler serves only the path `/ical/<token>/nomodesk.ics` as the client sent it and answers every other spelling like an unknown token (apps/api/src/modules/ical/routes.ts)",
+        "feed check of `deploy/smoke-local.sh`: a real feed fetched through Caddy with 200 and its token absent from Caddy's output, then the same token as `/%69cal/…` with 404",
+        "`docs/deploy.md` and `docs/pre-production-checklist.md` for wave 4: `create-admin` in the first deploy and in item 11, the canonical feed path, the known gaps as they stand"
+      ],
+      "consumes": [
+        "CLI `apps/api/src/cli/create-admin.ts` from T-45",
+        "`storage-check` CLI from T-29"
+      ]
+    },
+    "reviewFocus": [
+      "a query string on the canonical path (`?x=1`) and an absolute request target are served; a trailing slash, a doubled slash, `;` parameters, `/ICAL/` and a percent-encoded character anywhere in the path answer the 404 of an unknown token",
+      "31 requests in a non-canonical spelling from one IP inside an hour end in 429 for that IP's misses, while a valid feed fetched from the same IP is still served (ruling 2026-12-15T16:15:28.026Z)",
+      "the smoke script fails loudly if the sign-in or the creation of the feed fails, never skips the check, never prints the token (no `set -x` around it), and still tears the stack down"
+    ]
+  },
+  {
+    "id": "T-48",
+    "title": "Web: Idempotency-Key on one-click time and on saving an entry",
+    "wave": 4,
+    "agent": "web-builder",
+    "size": "M",
+    "risk": "normal",
+    "scope": [
+      "apps/web/src/features/today/**",
+      "apps/web/src/features/composer/**"
+    ],
+    "acs": [
+      "AC-TIME-7",
+      "AC-TL-14",
+      "AC-IDEM-6"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-43",
+      "T-12",
+      "T-19",
+      "T-36"
+    ],
+    "interfaces": {
+      "produces": [
+        "one-click time sends a new key per press and the same key on «Δοκιμή ξανά» (apps/web/src/features/today/mutations.ts, failures.ts); the composer sends one key per draft and request body (apps/web/src/features/composer/mutations.ts, Composer.tsx)"
+      ],
+      "consumes": [
+        "`newIdempotencyKey` from T-43",
+        "`idempotencyKey` request input from T-43",
+        "`Composer` from T-19"
+      ]
+    },
+    "reviewFocus": [
+      "two presses of +15′ within one frame are two keys and two writes (each click is one request, the rule of wave 1); a retry of a failure whose row unmounted and mounted again (the grouping changed) still sends that failure's key",
+      "a draft that is left and restored keeps its key only together with its unchanged body; a draft restored after a reload has no key, and the saved-copy check is then the protection; «Υπάρχει ήδη — κλείσιμο» and a discarded draft drop the key",
+      "a 409 `idempotency.key-reused` shows its catalogue text and keeps the draft and the files; no request is sent without a press"
+    ]
+  },
+  {
+    "id": "T-49",
+    "title": "Web: business date of the matter page and Νέος φάκελος from GET /business-date",
+    "wave": 4,
+    "agent": "web-builder",
+    "size": "S",
+    "risk": "normal",
+    "scope": [
+      "apps/web/src/lib/business-date*",
+      "apps/web/src/features/matter/queries.ts",
+      "apps/web/src/features/matter/queries.test.tsx",
+      "apps/web/src/features/matter/MatterScreen.test.ts",
+      "apps/web/src/features/new-matter/**"
+    ],
+    "acs": [
+      "AC-UX-7",
+      "AC-NEWM-12"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-33",
+      "T-35",
+      "T-41"
+    ],
+    "interfaces": {
+      "produces": [
+        "`useBusinessDate` (apps/web/src/features/matter/queries.ts; name, result type `BusinessDate` and the bound of 3 s unchanged) reads `GET /business-date` through the query of apps/web/src/lib/business-date.ts (key `[\"business-date\"]`, the raw answer cached, `staleTime` at most 60 s)"
+      ],
+      "consumes": [
+        "`routes.businessDate` from T-33"
+      ]
+    },
+    "reviewFocus": [
+      "a page left open across midnight in Athens shows the new date within 60 s of its next refetch, and never decides anything by the browser clock",
+      "a retry while the request hangs cancels it and starts a new bound of 3 s; a date that arrives late replaces the plain dates and removes the notice",
+      "with `GET /business-date` failing, Νέος φάκελος shows the notice and plain dates as before; a failing `GET /today` has no effect on either screen, and neither screen writes a `today` row any more"
+    ]
+  },
+  {
+    "id": "T-50",
+    "title": "Web: matter counts on Κατηγορίες, the calendar view in the address, the payment dialog after a refusal",
+    "wave": 4,
+    "agent": "web-builder",
+    "size": "M",
+    "risk": "normal",
+    "scope": [
+      "apps/web/src/features/settings/categories/**",
+      "apps/web/messages/el/settings.json",
+      "apps/web/src/features/calendar/**",
+      "apps/web/src/app/(app)/calendar/**",
+      "apps/web/messages/el/calendar.json",
+      "apps/web/src/features/finance/PaymentDialog*",
+      "apps/web/messages/el/finance.json"
+    ],
+    "acs": [
+      "AC-ADMIN-20",
+      "AC-CAL-7",
+      "AC-FIN-11"
+    ],
+    "deps": [],
+    "dependsOn": [
+      "T-43",
+      "T-25",
+      "T-26",
+      "T-27"
+    ],
+    "interfaces": {
+      "produces": [
+        "rows of Κατηγορίες read «N φάκελοι · M πρότυπα»; `/calendar` reads its view from `?view=` and replaces the address on a change of view; the payment dialog keeps a refusal visible and offers no retry that cannot succeed"
+      ],
+      "consumes": [
+        "`CategorySchema.matterCount` from T-43"
+      ]
+    },
+    "reviewFocus": [
+      "Back after a change of view leaves the calendar (the address was replaced, not pushed), a reload keeps the view, the month navigation and the «Σήμερα» button keep `?view`, and the iCal panel is untouched",
+      "a count of 1 000 fits its row at 390 px; a user who is not admin sees the counts; the count comes with the list and no request is added",
+      "a refusal that leaves an open amount above 0 (a colleague recorded part of it) keeps the form and its retry, with the amount field showing the new balance; a refusal with nothing open shows the alert only, and focus is on it or on the close button"
+    ]
   }
 ]
