@@ -260,7 +260,7 @@ async function buildWorld(): Promise<World> {
   const np = await person(practiceId, "Νίκος Παπαδάκης", "ΝΠ", { login: true });
   const tl = await person(practiceId, "Θοδωρής Λαμπρόπουλος", "ΘΛ", { login: true });
   const externalId = (await person(practiceId, "Εξωτερικός Συνεργάτης", "ΕΣ", { kind: "external" })).id;
-  const otherMt = await person(otherPracticeId, "Ξένη Διαχειρίστρια", "ΞΔ", { admin: true });
+  const otherMt = await person(otherPracticeId, "Ξένη Διαχειρίστρια", "ΞΔ", { admin: true, login: true });
   const categoryId = await one(`insert into categories (practice_id, name, group_name, sort_order) values ($1, 'Ενοχικό', 'Αστικό', 1) returning id`, [
     practiceId,
   ]);
@@ -678,7 +678,7 @@ describe("user removal and own-data export", () => {
     expect((await call(app, "np", "DELETE", `/users/${w.tl.id}`)).statusCode).toBe(403);
   });
 
-  it("clears the admin flag of a removed admin, so a later reactivation never counts her for the last-admin guard", async () => {
+  it("clears the admin flag of a removed admin and refuses her reactivation, so she never counts for the last-admin guard", async () => {
     const w = await buildWorld();
     const { app, audit } = await start(w);
     await q(`update people set is_admin = true where id = $1`, [w.tl.id]);
@@ -686,11 +686,16 @@ describe("user removal and own-data export", () => {
     expect(await q(`select is_admin, active from people where id = $1`, [w.tl.id])).toEqual([{ is_admin: false, active: false }]);
     expect(audit.byAction("remove")[0]?.meta).toEqual({ fields: ["active", "isAdmin", "email", "authUserId"], feedCount: 0 });
 
+    const before = await digest();
+    const auditRows = audit.entries.length;
     const reactivated = await app.inject({ method: "PATCH", url: `/users/${w.tl.id}`, headers: { [HEADER]: "mt" }, payload: { active: true } });
-    expect(reactivated.statusCode).toBe(200);
-    expect(await q(`select is_admin, active from people where id = $1`, [w.tl.id])).toEqual([{ is_admin: false, active: true }]);
+    expect(reactivated.statusCode, "a removed person is not made active again").toBe(409);
+    expect(codeOf(reactivated)).toBe("person.removed");
+    expect(await q(`select is_admin, active from people where id = $1`, [w.tl.id])).toEqual([{ is_admin: false, active: false }]);
+    expect(await digest(), "the refused reactivation changes nothing").toEqual(before);
+    expect(audit.entries, "the refused reactivation writes no audit row").toHaveLength(auditRows);
     const refused = await call(app, "mt", "DELETE", `/users/${w.mt.id}`);
-    expect(refused.statusCode, "the reactivated person is no admin, so MT is still the last one").toBe(409);
+    expect(refused.statusCode, "the removed person is no admin, so MT is still the last one").toBe(409);
     expect(codeOf(refused)).toBe("people.last-admin");
   });
 

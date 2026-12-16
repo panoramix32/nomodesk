@@ -71,12 +71,16 @@ export const peopleRepo = {
   },
 
   /**
-   * Ids of the active admins of the practice, their rows locked `for update` in id order (the last-admin guard). A row
-   * changed by a transaction this one waited for is re-checked against the condition after the wait.
+   * Ids of the admins of the practice who can sign in (the last-admin guard, SPEC §6.1): active users with the admin
+   * flag whose login has a password. Every active admin row is locked `for update` in id order, the ones without a
+   * password too (the lock set and order every caller of the guard relies on); a row changed by a transaction this one
+   * waited for is re-checked against the condition after the wait. The passwords are read after the locks, in the same
+   * transaction, by a new statement, so they reflect every write that committed before the locks were granted. A login
+   * without a password (an open invitation) and a user without a login do not count.
    */
   async lockActiveAdminIds(tx: Tx, practiceId: string): Promise<string[]> {
     const rows = await tx
-      .select({ id: people.id })
+      .select({ id: people.id, authUserId: people.authUserId })
       .from(people)
       .where(
         and(
@@ -88,7 +92,11 @@ export const peopleRepo = {
       )
       .orderBy(asc(people.id))
       .for("update");
-    return rows.map((r) => r.id);
+    const withPassword = await peopleRepo.loginsWithPassword(
+      tx,
+      rows.flatMap((r) => (r.authUserId ? [r.authUserId] : [])),
+    );
+    return adminsWhoCanSignIn(rows, withPassword);
   },
 
   async insert(tx: Tx, practiceId: string, values: NewPerson): Promise<PersonRow> {
@@ -147,6 +155,14 @@ export const peopleRepo = {
     await tx.delete(authVerification).where(eq(authVerification.value, authUserId));
   },
 };
+
+/** The ids, in the given order, of the admin rows whose login has a password (a credential account). */
+export function adminsWhoCanSignIn(
+  rows: readonly { id: string; authUserId: string | null }[],
+  withPassword: ReadonlySet<string>,
+): string[] {
+  return rows.filter((r) => r.authUserId !== null && withPassword.has(r.authUserId)).map((r) => r.id);
+}
 
 /** Whether the invitation of a user is still open: a login without a password. */
 export function invitePendingOf(
