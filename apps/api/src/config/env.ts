@@ -6,6 +6,7 @@
 // `loadConfig` is the only entry point: buildApp() calls it, server.ts turns a ConfigError into exit code 1.
 import { isIP } from "node:net";
 import { z } from "zod";
+import { MIN_IPV4_PREFIX, MIN_IPV6_PREFIX, parseAddressRange } from "./address-range.js";
 
 /** The AUTH_SECRET placeholder of the repository's `.env.example` (a unit test keeps the two in step). */
 export const ENV_EXAMPLE_AUTH_SECRET = "change-me-dev-only-not-a-secret-32-characters-minimum";
@@ -142,6 +143,14 @@ const proxyList = z
   .transform(list)
   .refine((ranges) => ranges.every(isProxyRange), {
     message: "must list proxy addresses or CIDR ranges; `true` and host names are not accepted",
+  })
+  // The parsed form (address-range.ts): an entry is usable exactly as written or refused, never skipped later. The
+  // message names the rule, not the entry.
+  .superRefine((ranges, ctx) => {
+    for (const range of ranges) {
+      const parsed = parseAddressRange(range);
+      if (!parsed.ok) ctx.addIssue({ code: "custom", message: `an entry ${parsed.reason} (widest: IPv4 /${MIN_IPV4_PREFIX}, IPv6 /${MIN_IPV6_PREFIX}; use the named range uniquelocal for all private addresses)` });
+    }
   });
 
 /** The raw schema: types and formats only. Defaults that depend on NODE_ENV and the cross-field rules come after. */
@@ -165,11 +174,7 @@ const RawEnvSchema = z.object({
   PUBLIC_API_URL: httpUrl.optional(),
   CORS_ORIGINS: originList.optional(),
   TRUST_PROXY: proxyList.optional(),
-  PROXY_NETWORK: proxyList
-    .refine((ranges) => ranges.every((range) => !range.endsWith("/0")), {
-      message: "must not cover every address (/0): it would exempt every client from the per-address budgets",
-    })
-    .optional(),
+  PROXY_NETWORK: proxyList.optional(),
   SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
   MAIL_FROM: z.string().optional(),
   STORAGE_DRIVER: z.enum(STORAGE_DRIVERS).optional(),

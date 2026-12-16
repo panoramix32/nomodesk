@@ -16,6 +16,7 @@
 // be shared by all of them and 30 wrong passwords would lock every IPv6 user out. Such requests keep the per-email
 // limit (5 per email + IP, SPEC §5.1) and the hash gate.
 import { BlockList, isIP } from "node:net";
+import { ipv6Groups, parseAddressRange, plainAddress } from "../../config/address-range.js";
 import type { HashGateOptions } from "./hash-gate.js";
 
 export interface LimitWindow {
@@ -50,34 +51,6 @@ export function resolveAuthLimits(override: unknown): AuthAbuseLimits {
   };
 }
 
-/** The eight 16-bit groups of an IPv6 address (with an optional dotted IPv4 tail), or null when it is not one. */
-function ipv6Groups(address: string): number[] | null {
-  const halves = address.split("::");
-  if (halves.length > 2) return null;
-  const parse = (part: string): number[] | null => {
-    if (part === "") return [];
-    const out: number[] = [];
-    const pieces = part.split(":");
-    for (const [i, piece] of pieces.entries()) {
-      if (piece.includes(".")) {
-        if (i !== pieces.length - 1 || isIP(piece) !== 4) return null;
-        const [a, b, c, d] = piece.split(".").map(Number) as [number, number, number, number];
-        out.push((a << 8) | b, (c << 8) | d);
-      } else {
-        if (!/^[0-9a-f]{1,4}$/i.test(piece)) return null;
-        out.push(parseInt(piece, 16));
-      }
-    }
-    return out;
-  };
-  const head = parse(halves[0] ?? "");
-  const tail = halves.length === 2 ? parse(halves[1] ?? "") : [];
-  if (!head || !tail) return null;
-  const missing = 8 - head.length - tail.length;
-  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
-  return [...head, ...Array<number>(halves.length === 2 ? missing : 0).fill(0), ...tail];
-}
-
 /**
  * The counter key of a client address: an IPv4 address as it is (also when written IPv4-mapped, `::ffff:a.b.c.d`),
  * an IPv6 address by its /64 prefix, anything else as it is.
@@ -100,45 +73,24 @@ export function clientKey(ip: string): string {
     .join(":")}::/64`;
 }
 
-/** proxy-addr's named ranges (accepted in TRUST_PROXY and PROXY_NETWORK) as CIDR ranges. */
-const NAMED_RANGES: Record<string, string[]> = {
-  loopback: ["127.0.0.0/8", "::1/128"],
-  linklocal: ["169.254.0.0/16", "fe80::/10"],
-  uniquelocal: ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"],
-};
-
-/** An address without its zone and, when written IPv4-mapped (`::ffff:a.b.c.d`), as the IPv4 address; else null. */
-export function plainAddress(ip: string): { address: string; family: 4 | 6 } | null {
-  const address = (ip.split("%")[0] ?? ip).toLowerCase();
-  const family = isIP(address);
-  if (family === 4) return { address, family: 4 };
-  if (family !== 6) return null;
-  const groups = ipv6Groups(address);
-  if (groups && groups.slice(0, 5).every((g) => g === 0) && groups[5] === 0xffff) {
-    const [hi = 0, lo = 0] = groups.slice(6);
-    return { address: `${hi >> 8}.${hi & 0xff}.${lo >> 8}.${lo & 0xff}`, family: 4 };
-  }
-  return { address, family: 6 };
-}
+export { plainAddress };
 
 /**
  * A test for "this resolved address is not an internet client": true for an address inside one of `ranges`
- * (addresses, CIDR ranges or proxy-addr's named ranges, as validated by the config). An empty list matches nothing.
+ * (addresses, CIDR ranges or proxy-addr's named ranges). The config refuses at boot every entry parseAddressRange
+ * cannot use, so an unusable entry here is a programming error and throws instead of being skipped.
  */
 export function createNonClientMatcher(ranges: readonly string[]): (ip: string) => boolean {
   const list = new BlockList();
   let rules = 0;
-  for (const entry of ranges.flatMap((r) => NAMED_RANGES[r] ?? [r])) {
-    const [raw = "", bits] = entry.split("/");
-    const plain = plainAddress(raw);
-    if (!plain) continue;
-    const type = plain.family === 4 ? "ipv4" : "ipv6";
-    // An IPv4-mapped range (::ffff:a.b.c.d/n with n >= 96) is the IPv4 range of n - 96 bits.
-    const prefix = bits === undefined ? undefined : Number(bits) - (plain.family === 4 && isIP(raw) === 6 ? 96 : 0);
-    if (prefix === undefined) list.addAddress(plain.address, type);
-    else if (prefix >= 0) list.addSubnet(plain.address, prefix, type);
-    else continue;
-    rules += 1;
+  for (const entry of ranges) {
+    const parsed = parseAddressRange(entry);
+    if (!parsed.ok) throw new TypeError(`unusable address range in the proxy configuration (${parsed.reason})`);
+    for (const range of parsed.ranges) {
+      const type = range.family === 4 ? "ipv4" : "ipv6";
+      list.addSubnet(range.address, range.prefix, type);
+      rules += 1;
+    }
   }
   if (rules === 0) return () => false;
   return (ip) => {

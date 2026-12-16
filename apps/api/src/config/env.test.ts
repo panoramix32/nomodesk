@@ -112,10 +112,19 @@ describe("loadConfig", () => {
       "172.31.250.0/24",
       "fd00::/64",
     ]);
-    expect(refusal({ NODE_ENV: "test", PROXY_NETWORK: "0.0.0.0/0" }).variables).toEqual(["PROXY_NETWORK"]);
-    expect(refusal({ NODE_ENV: "test", PROXY_NETWORK: "::/0" }).variables).toEqual(["PROXY_NETWORK"]);
-    expect(refusal({ NODE_ENV: "test", PROXY_NETWORK: "caddy" }).variables).toEqual(["PROXY_NETWORK"]);
+    expect(loadConfig({ NODE_ENV: "test", PROXY_NETWORK: "uniquelocal" }).PROXY_NETWORK).toEqual(["uniquelocal"]);
   });
+
+  it.each(["0.0.0.0/0", "0.0.0.0/00", "::/0", "::ffff:0.0.0.0/96", "::ffff:0:0/64", "10.0.0.0/7", "fd00::/8", "caddy"])(
+    "refuses %s in PROXY_NETWORK and in TRUST_PROXY, naming the variable but not the value",
+    (value) => {
+      for (const variable of ["PROXY_NETWORK", "TRUST_PROXY"]) {
+        const err = refusal({ NODE_ENV: "test", [variable]: `172.31.250.0/24, ${value}` });
+        expect(err.variables).toEqual([variable]);
+        expect(err.message).not.toContain(value);
+      }
+    },
+  );
 
   it("refuses a CORS origin with a path or a trailing slash", () => {
     expect(refusal({ NODE_ENV: "test", CORS_ORIGINS: "http://localhost:3000/" }).variables).toEqual(["CORS_ORIGINS"]);

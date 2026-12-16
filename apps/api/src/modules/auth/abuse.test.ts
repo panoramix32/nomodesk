@@ -88,6 +88,11 @@ describe("createNonClientMatcher", () => {
     expect(named("10.0.0.1")).toBe(false);
   });
 
+  it("throws on an entry the config would have refused instead of skipping it", () => {
+    expect(() => createNonClientMatcher(["::ffff:0:0/64"])).toThrow(TypeError);
+    expect(() => createNonClientMatcher(["0.0.0.0/0"])).toThrow(TypeError);
+  });
+
   it("reads an IPv4-mapped range as its IPv4 range", () => {
     const mapped = createNonClientMatcher(["::ffff:172.31.250.0/120"]);
     expect(mapped("172.31.250.9")).toBe(true);

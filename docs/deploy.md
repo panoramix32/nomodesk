@@ -469,5 +469,9 @@ Checklist item 12 asks the operator to run it once on the release commit and kee
 - A failed removal of an uploaded file can leave an orphaned object in Garage. Nothing sweeps orphans in version 1.
 - The restore drill covers the database only. See "Backup and restore".
 - IPv6 is not published (no AAAA record, see "Before you start"). IPv6 users would reach the api as one shared
-  address. To be closed by an IPv6-enabled Compose network, proven on a real VPS, before an AAAA record is added.
+  address. If an AAAA record is published anyway, against this rule: one IPv6 attacker can block one named user for
+  every IPv6 user (5 failed sign-ins), and failed sign-ins from that shared address are bounded only by the hash
+  gate's throughput (at most 4 password checks at a time), so the audit log can grow by one `login_failed` row per
+  attempt at that rate. To be closed by an IPv6-enabled Compose network, proven on a real VPS, before an AAAA record
+  is added.
 - No error tracker and no analytics. Errors are in the logs, with a request id that the app shows to the user.

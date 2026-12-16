@@ -53,7 +53,8 @@ warn_aaaa_records() {
   command -v node >/dev/null || { warn "node not found: cannot check the DNS names for AAAA records"; return 0; }
   for name in "$@"; do
     [ -n "$name" ] || continue
-    found="$(node -e 'require("node:dns").promises.resolve6(process.argv[1]).then((a) => console.log(a.join(" ")), () => {})' "$name" 2>/dev/null || true)"
+    # One try, 2 s: a slow or broken resolver must not hold up the deploy (a lookup error prints nothing).
+    found="$(node -e 'const r = new (require("node:dns").promises.Resolver)({ timeout: 2000, tries: 1 }); r.resolve6(process.argv[1]).then((a) => console.log(a.join(" ")), () => {})' "$name" 2>/dev/null || true)"
     if [ -n "$found" ]; then
       warn "$name has an AAAA record ($found). Remove it: IPv6 clients would reach the api as one shared address (docs/deploy.md, SEC-12)."
     fi
