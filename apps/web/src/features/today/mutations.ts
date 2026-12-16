@@ -14,7 +14,7 @@ import { useCallback, useMemo } from "react";
 import { useAnnounce, useToast } from "@/components/shell/Toast";
 import { api } from "@/lib/api";
 import { describeProblem } from "@/lib/problems";
-import { classifyFailure, quickFailuresOf } from "./failures";
+import { classifyFailure, isKeyExpired, quickFailuresOf } from "./failures";
 import { useFreshEntry } from "./fresh";
 import { findCachedStepTitle } from "./queries";
 
@@ -25,7 +25,7 @@ type QuickVariables = {
   retryOf?: string;
 };
 /** What the request carries: the press, with the key that belongs to it. */
-type QuickRequest = Omit<QuickVariables, "retryOf"> & { retryOf?: string; idempotencyKey: string };
+type QuickRequest = Omit<QuickVariables, "retryOf"> & { retryOf?: string; idempotencyKey: string; sentAt: number };
 type MutateOptions = Parameters<UseMutationResult<QuickTimeResponse, ApiError, QuickRequest>["mutate"]>[1];
 /** The mutation of one-click time: its callers pass the press, the hook adds the key. */
 export type QuickTimeMutation = Omit<
@@ -66,12 +66,12 @@ export function useQuickTime(): QuickTimeMutation {
     },
     // The failure is kept on the row (see failures.ts) together with the key of this press; a toast would be replaced by the next one.
     // A failed retry keeps its entry as it was: a lost answer stays unknown, a refusal stays a refusal.
-    onError: (error, { actionId, minutes, retryOf, idempotencyKey }) => {
+    onError: (error, { actionId, minutes, retryOf, idempotencyKey, sentAt }) => {
       const store = quickFailuresOf(queryClient);
       if (retryOf) store.setRetrying(actionId, retryOf, false);
       else {
         const kind = classifyFailure(error);
-        store.fail(actionId, minutes, idempotencyKey, { kind, reasonKey: kind === "refused" ? describeProblem(error).codeKey : null });
+        store.fail(actionId, minutes, idempotencyKey, { kind, reasonKey: kind === "refused" ? describeProblem(error).codeKey : null }, sentAt);
       }
     },
     // A step changed: Σήμερα, the matter pages and the register read it, so everything cached is refreshed.
@@ -87,18 +87,35 @@ export function useQuickTime(): QuickTimeMutation {
     (variables: QuickVariables): QuickRequest => {
       const { actionId, retryOf } = variables;
       const entry = retryOf ? quickFailuresOf(queryClient).find(actionId, retryOf) : undefined;
-      if (retryOf && entry) return { actionId, minutes: entry.minutes, retryOf, idempotencyKey: entry.idempotencyKey };
-      return { actionId, minutes: variables.minutes, idempotencyKey: newIdempotencyKey() };
+      if (retryOf && entry) return { actionId, minutes: entry.minutes, retryOf, idempotencyKey: entry.idempotencyKey, sentAt: entry.sentAt };
+      // The key's clock starts here, where the key is made: the server's retention runs from its insert, not from the failure.
+      return { actionId, minutes: variables.minutes, idempotencyKey: newIdempotencyKey(), sentAt: Date.now() };
+    },
+    [queryClient],
+  );
+  // A retry whose key the server no longer keeps is not sent: it would be recorded again (the row offers no such retry; the
+  // user checks the step's total and presses +15′ or +30′ as a new press).
+  const staleRetry = useCallback(
+    ({ actionId, retryOf }: QuickVariables): boolean => {
+      const store = quickFailuresOf(queryClient);
+      const entry = retryOf ? store.find(actionId, retryOf) : undefined;
+      const stale = entry !== undefined && isKeyExpired(entry, Date.now());
+      // The row had not noticed yet: tell it, so it shows the expired text instead of a button that does nothing.
+      if (stale) store.pokeClock();
+      return stale;
     },
     [queryClient],
   );
   const send = useCallback(
-    (variables: QuickVariables, options?: MutateOptions) => mutate(keyed(variables), options),
-    [mutate, keyed],
+    (variables: QuickVariables, options?: MutateOptions) => {
+      if (!staleRetry(variables)) mutate(keyed(variables), options);
+    },
+    [mutate, keyed, staleRetry],
   );
   const sendAsync = useCallback(
-    (variables: QuickVariables, options?: MutateOptions) => mutateAsync(keyed(variables), options),
-    [mutateAsync, keyed],
+    (variables: QuickVariables, options?: MutateOptions) =>
+      staleRetry(variables) ? Promise.reject(new Error("The key of this press has expired")) : mutateAsync(keyed(variables), options),
+    [mutateAsync, keyed, staleRetry],
   );
   return useMemo(() => ({ ...mutation, mutate: send, mutateAsync: sendAsync }), [mutation, send, sendAsync]);
 }
