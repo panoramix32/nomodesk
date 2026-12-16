@@ -20,9 +20,9 @@
     },
     "locked": true,
     "directionCheck": {
-      "wave": 2,
-      "at": "2026-12-15T12:18:38.988Z",
-      "confirmedBy": "Προχώρησε με τις συστάσεις σου (15 Dec 2026 14:18, in answer to: «Επιβεβαιώνεις την κατεύθυνση σχεδίου του κύματος 2 όπως τη βλέπεις στη σελίδα σύγκρισης, με τις πέντε διορθώσεις να ενσωματώνονται πριν κλείσει το κύμα;» — orchestrator's recommendation was to confirm)"
+      "wave": 3,
+      "at": "2026-12-16T04:00:50.830Z",
+      "confirmedBy": "Προχώρησε με τις συστάσεις σου (16 Dec 2026 06:00, answering 'do the wave 3 screens follow the direction you chose, or do you want changes before the wave closes?' after viewing page https://claude.ai/artifact/FLmB2RJVDnewjds5JgmTp2; recommendation: they follow B+C after the W3-INT-6/7 fixes, known open items listed on the page)"
     }
   },
   "ci": {
@@ -50,9 +50,8 @@
     "maxParallel": 3,
     "wave": 3,
     "allowedTestEdits": [
-      "apps/api/test/ac/links-w3.int.test.ts",
-      "apps/api/test/ac/gdpr.int.test.ts",
-      "apps/web/test/ac/settings.test.tsx"
+      "apps/web/test/ac/client-data.test.tsx",
+      "apps/web/test/ac/legal.test.tsx"
     ],
     "waves": {
       "0": {
@@ -1252,7 +1251,7 @@
     },
     "worktreeCleanup": [],
     "tasks": {},
-    "approvedTestEditsBy": "Προχώρησε με τις συστάσεις σου (15 Dec 2026 20:38, answering the four named frozen-test repairs a-d: move audit expectations before the audited timeline read in links-w3 and gdpr; add the navigation wait line in settings mount; exclude 'Προσθήκη βήματος' from submitFrom)"
+    "approvedTestEditsBy": "Προχώρησε με τις συστάσεις σου (16 Dec 2026 06:00, answering the named repair: add the line await screen.findByRole(\"navigation\", { name: \"Κύρια πλοήγηση\" }); after line 98 of client-data.test.tsx and after line 62 of legal.test.tsx)"
   },
   "change": null,
   "closedChanges": [],
@@ -1283,5 +1282,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-15T23:38:09.419Z"
+  "updatedAt": "2026-12-16T04:00:50.830Z"
 }
