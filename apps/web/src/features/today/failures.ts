@@ -9,6 +9,12 @@ import { useMemo, useSyncExternalStore } from "react";
 export interface QuickFailureEntry {
   id: string;
   minutes: 15 | 30;
+  /**
+   * The Idempotency-Key of the press that failed. A retry of this entry sends it again with the same minutes, so a write the
+   * server committed before the answer was lost is answered from its stored result instead of being recorded twice.
+   * It lives in memory next to the entry and is never written to browser storage, the address or a log.
+   */
+  idempotencyKey: string;
   /** A retry of this entry is in flight. */
   retrying: boolean;
 }
@@ -42,9 +48,12 @@ export class QuickFailureStore {
     this.listeners.forEach((listener) => listener());
   }
 
-  fail(actionId: string, minutes: 15 | 30): void {
+  fail(actionId: string, minutes: 15 | 30, idempotencyKey: string): void {
     this.counter += 1;
-    this.put(actionId, [...this.get(actionId), { id: `failure-${this.counter}`, minutes, retrying: false }]);
+    this.put(actionId, [
+      ...this.get(actionId),
+      { id: `failure-${this.counter}`, minutes, idempotencyKey, retrying: false },
+    ]);
   }
 
   setRetrying(actionId: string, id: string, retrying: boolean): void {
@@ -60,6 +69,11 @@ export class QuickFailureStore {
       actionId,
       this.get(actionId).filter((entry) => entry.id !== id),
     );
+  }
+
+  /** One entry, or undefined once it was resolved or dismissed. */
+  find(actionId: string, id: string): QuickFailureEntry | undefined {
+    return this.get(actionId).find((entry) => entry.id === id);
   }
 
   /** "Κλείσιμο": the user gives up the unrecorded entries of one amount. */
