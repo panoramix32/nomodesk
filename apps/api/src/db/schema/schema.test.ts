@@ -10,7 +10,7 @@ const byName = new Map(tables.map((t) => [getTableName(t), t]));
 const unscoped = (name: string) => name === "practices" || name.startsWith("auth_");
 
 describe("v1 data model", () => {
-  it("exports the 24 tables of the spec under their contract names", () => {
+  it("exports the 25 tables of the spec under their contract names", () => {
     expect(Object.entries(schema as Record<string, unknown>).filter(([, v]) => isTable(v)).map(([k]) => k).sort()).toEqual(
       [
         "actions",
@@ -26,6 +26,7 @@ describe("v1 data model", () => {
         "clients",
         "eventLinks",
         "events",
+        "idempotencyKeys",
         "invoices",
         "matterAnchorDates",
         "matterCounters",
@@ -43,7 +44,7 @@ describe("v1 data model", () => {
 
   it("gives every business table a not-null practice_id referencing practices", () => {
     const business = tables.filter((t) => !unscoped(getTableName(t)));
-    expect(business).toHaveLength(19);
+    expect(business).toHaveLength(20);
     for (const table of business) {
       const config = getTableConfig(table);
       const column = config.columns.find((c) => c.name === "practice_id");

@@ -60,6 +60,7 @@ describe("runMigrations", () => {
       "clients",
       "event_links",
       "events",
+      "idempotency_keys",
       "invoices",
       "matter_anchor_dates",
       "matter_counters",
@@ -87,7 +88,8 @@ describe("runMigrations", () => {
     await runMigrations(schemaUrl);
     expect(await columns()).toEqual(before);
     const { rows } = await db.query<{ n: string }>("select count(*)::text as n from __drizzle_migrations");
-    expect(rows[0]?.n).toBe("2");
+    // 0000, 0001 and 0002, each recorded once.
+    expect(rows[0]?.n).toBe("3");
   });
 });
 

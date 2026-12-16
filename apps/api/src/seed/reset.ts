@@ -9,6 +9,8 @@ export const RESET_TABLES = [
   "payments",
   "invoices",
   "attachments",
+  // Stored Idempotency-Key answers (SPEC §4.2): they would go with their entries (cascade); listed so a reset leaves none.
+  "idempotency_keys",
   "event_links",
   "events",
   "actions",
