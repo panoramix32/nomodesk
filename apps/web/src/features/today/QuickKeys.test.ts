@@ -51,7 +51,7 @@ describe("keys of one-click time", () => {
   it("sends the key of the failed press when the row is drawn again before the retry", async () => {
     const first = await openToday({ dropFirstQuickTime: true });
     await userEvent.click(quickButton(15));
-    await waitFor(() => expect(norm(row().textContent)).toContain("Δεν καταγράφηκαν 15′"));
+    await waitFor(() => expect(norm(row().textContent)).toContain("Δεν ξέρουμε αν καταγράφηκαν 15′"));
     first.rendered.unmount();
 
     const seen = first.seen;
@@ -66,10 +66,10 @@ describe("keys of one-click time", () => {
   it("counts a replayed answer once: the notice goes, the row shows one press and no second request is made", async () => {
     const { seen } = await openToday({ dropFirstQuickTime: true });
     await userEvent.click(quickButton(15));
-    await waitFor(() => expect(norm(row().textContent)).toContain("Δεν καταγράφηκαν 15′"));
+    await waitFor(() => expect(norm(row().textContent)).toContain("Δεν ξέρουμε αν καταγράφηκαν 15′"));
     await userEvent.click(within(row()).getByRole("button", { name: /^Δοκιμή ξανά/ }));
     await waitFor(() => expect(seen.quickTime.map((write) => write.outcome)).toEqual(["dropped", "replayed"]));
-    await waitFor(() => expect(norm(row().textContent)).not.toContain("Δεν καταγράφηκαν"));
+    await waitFor(() => expect(norm(row().textContent)).not.toContain("Δεν ξέρουμε αν καταγράφηκαν"));
     await waitFor(() => expect(norm(row().textContent)).toContain("καταγράφηκαν 15′ σήμερα"));
     expect(norm(row().textContent)).not.toContain("καταγράφηκαν 30′");
     expect(within(row()).queryByRole("button", { name: /^Δοκιμή ξανά/ })).toBeNull();
