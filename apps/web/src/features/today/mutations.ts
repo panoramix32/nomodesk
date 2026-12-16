@@ -3,10 +3,14 @@
 // followed by a refetch, and +15′/+30′ is never disabled while a request is pending (each click is one request, the
 // server adds the minutes to the step's single quick entry, so no click is lost and none is counted twice).
 // All callbacks sit on the hook (they run even when the row has unmounted); per-call callbacks only run for the last call.
+// Every press makes its own Idempotency-Key. A failed press keeps its key on its failure entry (failures.ts), and the retry
+// of that entry sends the same key and minutes again, so a write the server committed before the answer was lost is
+// answered from its stored result and recorded once. Nothing is sent again by itself.
 import type { ApiError } from "@nomodesk/api-client";
-import type { QuickTimeResponse, Step } from "@nomodesk/shared";
+import { newIdempotencyKey, type QuickTimeResponse, type Step } from "@nomodesk/shared";
 import { useMutation, useQueryClient, type UseMutationResult } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { useCallback, useMemo } from "react";
 import { useAnnounce, useToast } from "@/components/shell/Toast";
 import { api } from "@/lib/api";
 import { quickFailuresOf } from "./failures";
@@ -19,24 +23,37 @@ type QuickVariables = {
   /** Id of the failure entry this request retries: it is removed on success and kept (not duplicated) on failure. */
   retryOf?: string;
 };
+/** What the request carries: the press, with the key that belongs to it. */
+type QuickRequest = Omit<QuickVariables, "retryOf"> & { retryOf?: string; idempotencyKey: string };
+type MutateOptions = Parameters<UseMutationResult<QuickTimeResponse, ApiError, QuickRequest>["mutate"]>[1];
+/** The mutation of one-click time: its callers pass the press, the hook adds the key. */
+export type QuickTimeMutation = Omit<
+  UseMutationResult<QuickTimeResponse, ApiError, QuickRequest>,
+  "mutate" | "mutateAsync"
+> & {
+  mutate: (variables: QuickVariables, options?: MutateOptions) => void;
+  mutateAsync: (variables: QuickVariables, options?: MutateOptions) => Promise<QuickTimeResponse>;
+};
 type CompleteVariables = {
   actionId: string;
   /** Runs as soon as the server accepted the completion, before the lists are refetched and the row disappears. */
   onCompleted?: () => void;
 };
 
-export function useQuickTime(): UseMutationResult<QuickTimeResponse, ApiError, QuickVariables> {
+export function useQuickTime(): QuickTimeMutation {
   const queryClient = useQueryClient();
   const t = useTranslations("today.toast");
   const toast = useToast();
   const announce = useAnnounce();
   const { markFresh } = useFreshEntry();
-  return useMutation<QuickTimeResponse, ApiError, QuickVariables>({
-    mutationFn: ({ actionId, minutes }) => api.request("actionQuickTime", { params: { actionId }, body: { minutes } }),
+  const mutation = useMutation<QuickTimeResponse, ApiError, QuickRequest>({
+    mutationFn: ({ actionId, minutes, idempotencyKey }) =>
+      api.request("actionQuickTime", { params: { actionId }, body: { minutes }, idempotencyKey }),
     onMutate: ({ actionId, retryOf }) => {
       if (retryOf) quickFailuresOf(queryClient).setRetrying(actionId, retryOf, true);
     },
     onSuccess: (answer, { actionId, minutes, retryOf }) => {
+      // A replayed answer (the first request had been stored) is a success like any other: the entry is the same one.
       if (retryOf) quickFailuresOf(queryClient).resolve(actionId, retryOf);
       markFresh(answer.eventId);
       const title = findCachedStepTitle(queryClient, actionId);
@@ -46,15 +63,39 @@ export function useQuickTime(): UseMutationResult<QuickTimeResponse, ApiError, Q
       toast.show(message);
       announce(message);
     },
-    // The failure is kept on the row (see failures.ts); a toast would be replaced by the next one.
-    onError: (_error, { actionId, minutes, retryOf }) => {
+    // The failure is kept on the row (see failures.ts) together with the key of this press; a toast would be replaced by the next one.
+    onError: (_error, { actionId, minutes, retryOf, idempotencyKey }) => {
       const store = quickFailuresOf(queryClient);
       if (retryOf) store.setRetrying(actionId, retryOf, false);
-      else store.fail(actionId, minutes);
+      else store.fail(actionId, minutes, idempotencyKey);
     },
     // A step changed: Σήμερα, the matter pages and the register read it, so everything cached is refreshed.
     onSettled: () => queryClient.invalidateQueries(),
   });
+  const { mutate, mutateAsync } = mutation;
+
+  /**
+   * A new press gets a new key. The retry of a failure entry takes the key and the minutes of that entry; when the entry is
+   * gone (dismissed or resolved in the meantime) there is nothing to repeat, so the call counts as a new press.
+   */
+  const keyed = useCallback(
+    (variables: QuickVariables): QuickRequest => {
+      const { actionId, retryOf } = variables;
+      const entry = retryOf ? quickFailuresOf(queryClient).find(actionId, retryOf) : undefined;
+      if (retryOf && entry) return { actionId, minutes: entry.minutes, retryOf, idempotencyKey: entry.idempotencyKey };
+      return { actionId, minutes: variables.minutes, idempotencyKey: newIdempotencyKey() };
+    },
+    [queryClient],
+  );
+  const send = useCallback(
+    (variables: QuickVariables, options?: MutateOptions) => mutate(keyed(variables), options),
+    [mutate, keyed],
+  );
+  const sendAsync = useCallback(
+    (variables: QuickVariables, options?: MutateOptions) => mutateAsync(keyed(variables), options),
+    [mutateAsync, keyed],
+  );
+  return useMemo(() => ({ ...mutation, mutate: send, mutateAsync: sendAsync }), [mutation, send, sendAsync]);
 }
 
 export function useReopenStep(): UseMutationResult<Step, ApiError, { actionId: string }> {

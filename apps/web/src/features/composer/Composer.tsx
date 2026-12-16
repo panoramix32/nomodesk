@@ -5,8 +5,10 @@
 // (button, Enter and Ctrl/⌘+Enter all go through one guard). What is typed is also kept in the draft store (drafts.ts), so
 // leaving the screen without closing the form does not lose it; the store is emptied only by a save or a discard.
 // A save whose answer never arrived is not retried by itself: the timeline is read and the user decides (outcome.ts).
+import { isApiError } from "@nomodesk/api-client";
 import {
   FIELD_LIMITS,
+  PROBLEM_CODES,
   addDays,
   formatDate,
   formatTime,
@@ -61,6 +63,7 @@ import {
   type NextStepDraft,
 } from "./form";
 import { ClipIcon, LinkFieldIcon } from "./icons";
+import { keyFor, type DraftKey } from "./keys";
 import { useCreateEvent } from "./mutations";
 import { isUnknownOutcome, lookForSavedEntry, snapshotBeforeSave, type Outcome, type SentEntry } from "./outcome";
 import { startUploads } from "./uploads";
@@ -86,6 +89,11 @@ export interface ComposerProps {
   onChangeMatter?: () => void;
   /** Tells the caller whether the form holds something worth asking about (reported when it flips, not per keystroke). */
   onDirtyChange?: (dirty: boolean) => void;
+}
+
+/** The two answers that say the key itself is the problem, not the entry. */
+function isKeyProblem(error: unknown): boolean {
+  return isApiError(error) && (error.code === PROBLEM_CODES.idempotencyKeyInvalid || error.code === PROBLEM_CODES.idempotencyKeyReused);
 }
 
 const EMPTY_PEOPLE: readonly Person[] = [];
@@ -167,6 +175,9 @@ export function Composer({
   const [restored, setRestored] = useState(stored !== undefined);
   // A save that was sent and has no certain answer; kept with the draft, so a return to the form shows it again.
   const [attempt, setAttempt] = useState<SaveAttempt | null>(stored?.attempt ?? null);
+  // The key of the last request sent for this draft, kept with the draft in memory (keys.ts).
+  const [sentKey, setSentKey] = useState<DraftKey | null>(stored?.key ?? null);
+  const keyRef = useRef<DraftKey | null>(stored?.key ?? null);
   const [outcome, setOutcome] = useState<OutcomeState | null>(stored?.attempt ? { phase: "checking" } : null);
   const [fileNotes, setFileNotes] = useState<string[]>([]);
   const [errors, setErrors] = useState<EntryErrors>({});
@@ -253,6 +264,7 @@ export function Composer({
       dateTouched: dateTouched.current,
       nextDateTouched: nextDateTouched.current,
       attempt,
+      key: sentKey,
     };
     const today =
       context === "today" && matter
@@ -269,6 +281,7 @@ export function Composer({
     files,
     dirty,
     attempt,
+    sentKey,
     owner,
     context,
     matter,
@@ -295,6 +308,7 @@ export function Composer({
   /** The user threw the draft away, or it was saved: the store forgets it. */
   function settle() {
     finished.current = true;
+    keyRef.current = null;
     drafts.clear(draftKey);
   }
   const reportDirty = useRef(onDirtyChange);
@@ -366,10 +380,14 @@ export function Composer({
     const known = await snapshotBeforeSave(queryClient, matterId);
     const sent: SentEntry = { authorPersonId: authorId || myId, occurredOn: request.occurredOn, note: request.note };
     const made: SaveAttempt = { sent, known };
+    // One key per draft and request body: the same body again (a lost answer, "not there, save it") sends the same key.
+    const keyed = keyFor(keyRef.current, request);
+    keyRef.current = keyed;
+    setSentKey(keyed);
     // From here until the answer is known, leaving and coming back shows an unknown outcome, never a plain draft.
     setAttempt(made);
     try {
-      const answer = await create.mutateAsync(request);
+      const answer = await create.mutateAsync({ body: request, idempotencyKey: keyed.key });
       // Saved: from here on the entry exists, and the guard stays shut (the caller closes the form).
       settle();
       const message = code ? t("save.saved", { code }) : t("save.savedPlain");
@@ -388,6 +406,11 @@ export function Composer({
       } else {
         setAttempt(null);
         setSaveError(error);
+        // A key the server calls reused or invalid must not be sent again: the next save makes a new one.
+        if (isKeyProblem(error)) {
+          keyRef.current = null;
+          setSentKey(null);
+        }
       }
     }
   }
