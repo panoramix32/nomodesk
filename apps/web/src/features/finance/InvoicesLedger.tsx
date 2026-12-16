@@ -73,46 +73,64 @@ export function InvoicesLedger({ invoices, year, isAdmin }: InvoicesLedgerProps)
                 <th scope="row" className="num">
                   {invoice.externalNumber}
                 </th>
-                <td className="num">{invoice.issuedOn.startsWith(year) ? formatDateShort(invoice.issuedOn) : formatDate(invoice.issuedOn)}</td>
-                <td>{invoice.clientShortName ?? invoice.clientName}</td>
-                <td className="r num">
-                  {formatMoney(invoice.netCents)}
-                  <div className={`small muted ${styles.gross}`}>{t("invoices.gross", { amount: formatMoney(invoice.grossCents) })}</div>
+                <td className={`num ${styles.dt}`} data-label={t("invoices.date")}>
+                  {invoice.issuedOn.startsWith(year) ? formatDateShort(invoice.issuedOn) : formatDate(invoice.issuedOn)}
                 </td>
-                <td className="r num">{formatMoney(invoice.paidCents)}</td>
-                <td className={invoice.status === "paid" ? styles.ok : styles.open}>{t(`status.${invoice.status}`)}</td>
-                <td className={styles.actions}>
-                  {open > 0 ? (
-                    <Button size="sm" onClick={() => setPaying(invoice.id)}>
-                      {t("payment.button")}
-                      <span className="sr-only">: {invoice.externalNumber}</span>
-                    </Button>
-                  ) : isAdmin && invoice.payments.length > 0 ? (
-                    <Button size="sm" onClick={() => setPaying(invoice.id)}>
-                      {t("payment.show")}
-                      <span className="sr-only">: {invoice.externalNumber}</span>
-                    </Button>
-                  ) : null}
-                  {isAdmin ? (
-                    <Button size="sm" onClick={() => setDeleting(invoice.id)}>
-                      {t("delete.button")}
-                      <span className="sr-only">: {invoice.externalNumber}</span>
-                    </Button>
-                  ) : null}
+                <td className={styles.cl}>
+                  {invoice.clientShortName ?? invoice.clientName}
+                </td>
+                <td className={`r num ${styles.net}`} data-label={t("invoices.net")}>
+                  <span>
+                    {formatMoney(invoice.netCents)}
+                    <span className={`small muted ${styles.gross}`}>
+                      {t("invoices.gross", { amount: formatMoney(invoice.grossCents) })}
+                    </span>
+                  </span>
+                </td>
+                <td className={`r num ${styles.paid}`} data-label={t("invoices.paid")}>
+                  <span>{formatMoney(invoice.paidCents)}</span>
+                </td>
+                <td className={`${styles.st} ${invoice.status === "paid" ? styles.ok : styles.open}`}>
+                  {t(`status.${invoice.status}`)}
+                </td>
+                <td className={styles.ac}>
+                  <div className={styles.actions}>
+                    {open > 0 ? (
+                      <Button variant="compact" onClick={() => setPaying(invoice.id)}>
+                        {t("payment.button")}
+                        <span className="sr-only">: {invoice.externalNumber}</span>
+                      </Button>
+                    ) : isAdmin && invoice.payments.length > 0 ? (
+                      <Button variant="compact" onClick={() => setPaying(invoice.id)}>
+                        {t("payment.show")}
+                        <span className="sr-only">: {invoice.externalNumber}</span>
+                      </Button>
+                    ) : null}
+                    {isAdmin ? (
+                      <Button variant="compact" onClick={() => setDeleting(invoice.id)}>
+                        {t("delete.button")}
+                        <span className="sr-only">: {invoice.externalNumber}</span>
+                      </Button>
+                    ) : null}
+                  </div>
                 </td>
               </tr>
             );
           })
         )}
       </Ledger>
-      {payingInvoice ? <PaymentDialog invoice={payingInvoice} isAdmin={isAdmin} onClose={() => setPaying(null)} /> : null}
-      {deletingInvoice ? <DeleteInvoiceDialog
+      {payingInvoice ? (
+        <PaymentDialog invoice={payingInvoice} isAdmin={isAdmin} onClose={() => setPaying(null)} />
+      ) : null}
+      {deletingInvoice ? (
+        <DeleteInvoiceDialog
           invoice={deletingInvoice}
           onClose={() => setDeleting(null)}
           onDeleted={() => {
             focusAfterDelete.current = true;
           }}
-        /> : null}
+        />
+      ) : null}
     </section>
   );
 }

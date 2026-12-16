@@ -103,9 +103,25 @@
 }
 
 /* Deletion dialog */
+.matterCount {
+  margin: 0 0 8px;
+  font-weight: 600;
+}
+.details {
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+.details summary {
+  cursor: pointer;
+  color: var(--color-ox);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  min-height: 24px;
+}
 .deleteList {
-  margin: 6px 0 12px;
-  padding-left: 20px;
+  list-style: disc;
+  margin: 6px 0 4px;
+  padding-left: 22px;
   font-size: 14px;
 }
 .deleteList li {
@@ -143,6 +159,20 @@
 }
 .confirmButton {
   gap: 6px;
+}
+/* The name check and the two buttons live in the footer of the dialog, which stays in view while the body scrolls. */
+.confirmBlock {
+  width: 100%;
+  min-width: 0;
+}
+.confirmBlock :global(.field) {
+  margin-bottom: 10px;
+}
+.confirmButtons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
 @media (max-width: 819.98px) {

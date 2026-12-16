@@ -10,6 +10,10 @@
   margin: 0 0 24px;
 }
 
+.statement b {
+  white-space: nowrap;
+}
+
 .sectionTitle {
   margin: 0 0 10px;
 }
@@ -45,11 +49,15 @@
 .fin tfoot td {
   white-space: nowrap;
 }
+/* A figure and its euro sign stay together. */
+.fin td:global(.r) {
+  white-space: nowrap;
+}
 
 .billable {
   min-width: 640px;
 }
-.billable td.r {
+.billable td:global(.r) {
   white-space: nowrap;
 }
 .invoiceCell {
@@ -63,15 +71,44 @@
   text-transform: lowercase;
 }
 
+/* The invoices ledger fits its column at desktop width: compact cells, the client name may wrap, the actions are 28 px
+   buttons. When it cannot fit (a narrow window) it scrolls inside its own container; at phone width each row is stacked. */
 .invoices {
-  min-width: 720px;
+  min-width: 0;
 }
-.invoices td,
+.invoices th,
+.invoices td {
+  padding: 8px 8px;
+  vertical-align: middle;
+}
 .invoices th[scope="row"] {
+  position: static;
+  padding: 8px 8px 8px 14px;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.invoices thead th:first-child {
+  position: static;
+}
+.invoices thead th {
+  white-space: normal;
+  vertical-align: bottom;
+}
+.invoices thead th:nth-child(-n + 3) {
+  white-space: nowrap;
+}
+.invoices td.dt,
+.invoices td.st {
   white-space: nowrap;
 }
 .gross {
+  display: block;
   font-weight: 400;
+  white-space: nowrap;
+}
+.actionsCell {
+  width: 1%;
+  white-space: nowrap;
 }
 .actions {
   display: flex;
@@ -99,7 +136,7 @@
 .colMain {
   min-width: 0;
 }
-@media (max-width: 1100px) {
+@media (max-width: 1359.98px) {
   .cols {
     grid-template-columns: minmax(0, 1fr);
     gap: 28px;
@@ -120,7 +157,10 @@
 
 /* The record-invoice form (the composer box of the design). */
 .invoiceForm {
-  max-width: 760px;
+  background: var(--color-sheet);
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
   margin-bottom: 22px;
 }
 .formFields {
@@ -139,6 +179,8 @@
   align-items: center;
   gap: 10px 16px;
   margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-rule);
 }
 .assurance {
   max-width: 460px;
@@ -218,4 +260,118 @@
 /* The line under a money field that says how the typed text was read. */
 .echo {
   display: block;
+}
+
+/* Phone width: the billable ledger shows the current month only, and each invoice is a stacked row (number, client and
+   status on the first line; amounts and the actions under them). The labels come from the catalogue through data-label. */
+@media (max-width: 640px) {
+  .fin .past {
+    display: none;
+  }
+  .fin th,
+  .fin td {
+    padding: 8px 6px;
+  }
+  .fin thead th {
+    font-size: 11px;
+  }
+  .billable td {
+    font-size: 13px;
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+  .invoiceCell {
+    font-size: 12px;
+  }
+  .billable th[scope="row"] {
+    padding: 8px 4px 8px 10px;
+    font-size: 13px;
+  }
+  .fin th[scope="row"] {
+    position: static;
+  }
+  .billable {
+    min-width: 0;
+  }
+  .invoiceCell {
+    white-space: normal;
+  }
+  .invoices thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .invoices,
+  .invoices tbody {
+    display: block;
+    border: 0;
+    background: transparent;
+  }
+  .invoices tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: 10px;
+    align-items: baseline;
+    padding: 8px 10px;
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule);
+    border-top: 0;
+  }
+  .invoices tbody tr:first-child {
+    border-top: 1px solid var(--color-rule);
+  }
+  .invoices th,
+  .invoices td {
+    border: 0;
+    padding: 1px 0;
+    white-space: normal;
+  }
+  .invoices th[scope="row"] {
+    grid-column: 1;
+    font-weight: 600;
+  }
+  .invoices td.cl {
+    grid-column: 2;
+  }
+  .invoices td.st {
+    grid-column: 3;
+    text-align: right;
+  }
+  .invoices td.dt,
+  .invoices td.net,
+  .invoices td.paid {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    text-align: right;
+  }
+  .invoices td.dt {
+    grid-row: 2;
+  }
+  .invoices td.net {
+    grid-row: 3;
+  }
+  .invoices td.paid {
+    grid-row: 4;
+  }
+  .invoices td.ac {
+    grid-column: 1 / -1;
+    grid-row: 5;
+    width: auto;
+    padding-top: 6px;
+  }
+  .invoices td.ac .actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+  .invoices td[data-label]::before {
+    content: attr(data-label);
+    color: var(--color-ink-3);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    text-align: left;
+  }
 }

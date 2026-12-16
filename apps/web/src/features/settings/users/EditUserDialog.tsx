@@ -139,7 +139,8 @@ export function EditUserDialog({ user, users, selfId, onClose }: EditUserDialogP
               onDismiss={() => setFailure(null)}
             />
           ) : null}
-          <div className="usr-actions">
+          <div className="usr-actions usr-foot">
+            <Button onClick={back}>{t("confirm.back")}</Button>
             {lastAdmin ? null : (
               <Button
                 variant="primary"
@@ -149,7 +150,6 @@ export function EditUserDialog({ user, users, selfId, onClose }: EditUserDialogP
                 {t(`confirm.${confirming}.button`)}
               </Button>
             )}
-            <Button onClick={back}>{t("confirm.back")}</Button>
           </div>
         </div>
       </Dialog>
@@ -180,11 +180,11 @@ export function EditUserDialog({ user, users, selfId, onClose }: EditUserDialogP
             onDismiss={() => setFailure(null)}
           />
         ) : null}
-        <div className="usr-actions">
+        <div className="usr-actions usr-foot">
+          <Button onClick={onClose}>{t("cancel")}</Button>
           <Button type="submit" variant="primary" aria-busy={update.isPending || undefined}>
             {t("submit")}
           </Button>
-          <Button onClick={onClose}>{t("cancel")}</Button>
         </div>
       </form>
       <section className="usr-flags" aria-labelledby={`flags-${user.id}`}>

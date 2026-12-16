@@ -8,6 +8,7 @@
 import { isApiError } from "@nomodesk/api-client";
 import { formatTime, type AuditEntry } from "@nomodesk/shared";
 import { useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { Button, DateInput, EmptyState, ErrorState, Field, Select, Skeleton } from "@/components/ui";
@@ -16,7 +17,7 @@ import { useIsAdmin } from "../shell/useIsAdmin";
 import { ME_QUERY_KEY } from "@/lib/me";
 import { useUsersList } from "../users/queries";
 import { filterQuery, sameFilters, useAuditLog, type AuditFilters } from "./queries";
-import { auditTime, catalogueKey, metaParts } from "./rows";
+import { auditTime, catalogueKey, metaKey, metaParts } from "./rows";
 import "./audit.css";
 
 /** Settle time after a client is chosen before that choice searches (a keyboard pass over the options is one choice). */
@@ -151,7 +152,7 @@ function AdminAudit() {
           <DateInput value={chosen.to ?? ""} onValueChange={(iso, text) => chooseDate("to", iso, text)} />
         </Field>
         <div className="aud-buttons">
-          <Button type="submit" variant="primary" aria-busy={(log.isFetching && !log.isFetchingNextPage) || undefined}>
+          <Button type="submit" aria-busy={(log.isFetching && !log.isFetchingNextPage) || undefined}>
             {t("apply")}
           </Button>
           {dateTexts.from ||
@@ -172,7 +173,12 @@ function AdminAudit() {
           {t("refresh")}
         </Button>
       </div>
-      <AuditResults log={log} entries={entries} onRetry={() => search(applied.filters)} />
+      <AuditResults
+        log={log}
+        entries={entries}
+        clients={clients.data?.clients ?? []}
+        onRetry={() => search(applied.filters)}
+      />
     </section>
   );
 }
@@ -180,10 +186,12 @@ function AdminAudit() {
 function AuditResults({
   log,
   entries,
+  clients,
   onRetry,
 }: {
   log: ReturnType<typeof useAuditLog>;
   entries: AuditEntry[];
+  clients: { id: string; name: string; shortName?: string | null }[];
   onRetry: () => void;
 }) {
   const t = useTranslations("settingsUsers.audit");
@@ -194,7 +202,7 @@ function AuditResults({
   if (entries.length === 0) return <EmptyState>{t("empty")}</EmptyState>;
   return (
     <>
-      <AuditTable entries={entries} />
+      <AuditTable entries={entries} clients={clients} />
       <p className="small muted">{t("shown", { count: entries.length })}</p>
       {log.isFetchNextPageError ? (
         <div className="aud-fail" role="alert">
@@ -212,13 +220,32 @@ function AuditResults({
   );
 }
 
-function AuditTable({ entries }: { entries: AuditEntry[] }) {
+function AuditTable({
+  entries,
+  clients,
+}: {
+  entries: AuditEntry[];
+  clients: { id: string; name: string; shortName?: string | null }[];
+}) {
   const t = useTranslations("settingsUsers.audit") as unknown as Translator;
   const captionId = useId();
   const word = (group: "actions" | "entities", value: string): string => {
     const key = catalogueKey(value);
     return key && t.has(`${group}.${key}`) ? t(`${group}.${key}`) : value;
   };
+  const clientNames = new Map(clients.map((client) => [client.id, client.shortName ?? client.name]));
+  /** A count as a Greek phrase ("11 εγγραφές"); a key without a catalogue entry keeps its own name. */
+  const count = (key: string, value: number): string => {
+    const safe = metaKey(key);
+    return safe && t.has(`metaCount.${safe}`) ? t(`metaCount.${safe}`, { n: value }) : `${key}: ${value}`;
+  };
+  const fieldNames = (names: string[]): string =>
+    names
+      .map((name) => {
+        const safe = metaKey(name);
+        return safe && t.has(`metaField.${safe}`) ? t(`metaField.${safe}`) : name;
+      })
+      .join(", ");
   return (
     // The wide table scrolls inside its own region, which takes the keyboard focus so it can be scrolled without a mouse.
     // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
@@ -233,36 +260,64 @@ function AuditTable({ entries }: { entries: AuditEntry[] }) {
             <th scope="col">{t("col.entity")}</th>
             <th scope="col">{t("col.meta")}</th>
             <th scope="col">{t("col.ip")}</th>
-            <th scope="col">{t("col.request")}</th>
           </tr>
         </thead>
         <tbody>
-          {entries.map((entry) => (
-            <tr key={entry.id}>
-              <td className="num aud-nowrap">
-                <time dateTime={entry.at}>{auditTime(entry.at)}</time>
-              </td>
-              <td>{entry.actorPersonId === null ? t("system") : (entry.actorName ?? t("unknownActor"))}</td>
-              <td>{word("actions", entry.action)}</td>
-              <td>
-                {word("entities", entry.entityType)}
-                {entry.entityId ? <code className="aud-id">{entry.entityId}</code> : null}
-              </td>
-              <td>
-                {metaParts(entry.meta).map((part) => (
-                  <span key={part.kind === "fields" ? "fields" : part.key} className="aud-meta">
-                    {part.kind === "fields"
-                      ? t("metaFields", { names: part.names.join(", ") })
-                      : part.kind === "count"
-                        ? `${part.key}: ${part.value}`
-                        : part.key}
-                  </span>
-                ))}
-              </td>
-              <td className="num">{entry.ip ?? ""}</td>
-              <td>{entry.requestId ? <code className="aud-id">{entry.requestId}</code> : null}</td>
-            </tr>
-          ))}
+          {entries.map((entry) => {
+            const clientName = entry.clientId ? clientNames.get(entry.clientId) : undefined;
+            return (
+              <tr key={entry.id}>
+                <td className="num aud-nowrap">
+                  <time dateTime={entry.at}>{auditTime(entry.at)}</time>
+                </td>
+                <td>{entry.actorPersonId === null ? t("system") : (entry.actorName ?? t("unknownActor"))}</td>
+                <td>{word("actions", entry.action)}</td>
+                <td>
+                  <span>{word("entities", entry.entityType)}</span>
+                  {clientName && entry.clientId ? (
+                    <span className="aud-sub">
+                      <Link href={`/clients/${entry.clientId}`}>{clientName}</Link>
+                    </span>
+                  ) : null}
+                  {entry.entityId || entry.requestId ? (
+                    <details className="aud-details">
+                      <summary>{t("details")}</summary>
+                      <dl>
+                        {entry.entityId ? (
+                          <>
+                            <dt>{t("entityId")}</dt>
+                            <dd>
+                              <code className="aud-id">{entry.entityId}</code>
+                            </dd>
+                          </>
+                        ) : null}
+                        {entry.requestId ? (
+                          <>
+                            <dt>{t("requestId")}</dt>
+                            <dd>
+                              <code className="aud-id">{entry.requestId}</code>
+                            </dd>
+                          </>
+                        ) : null}
+                      </dl>
+                    </details>
+                  ) : null}
+                </td>
+                <td>
+                  {metaParts(entry.meta).map((part) => (
+                    <span key={part.kind === "fields" ? "fields" : part.key} className="aud-meta">
+                      {part.kind === "fields"
+                        ? t("metaFields", { names: fieldNames(part.names) })
+                        : part.kind === "count"
+                          ? count(part.key, part.value)
+                          : part.key}
+                    </span>
+                  ))}
+                </td>
+                <td className="num">{entry.ip ?? ""}</td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </div>

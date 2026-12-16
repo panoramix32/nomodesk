@@ -41,6 +41,19 @@ async function fillInvoice(number: string, net: string) {
 const post = (body: object) =>
   fetch(`${API}/invoices`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
+describe("the billable ledger", () => {
+  it("lists the clients in the order of the names it shows", async () => {
+    await open();
+    const table = screen.getByRole("table", { name: "Χρεώσιμος χρόνος ανά πελάτη και μήνα" });
+    const shown = within(table)
+      .getAllByRole("rowheader")
+      .map((cell) => cell.textContent ?? "")
+      .filter((text) => text !== "Σύνολο");
+    expect(shown.length).toBeGreaterThan(3);
+    expect(shown).toEqual([...shown].sort((a, b) => a.localeCompare(b, "el")));
+  });
+});
+
 describe("recording an invoice", () => {
   it("checks the list and does not send again when the answer was lost but the invoice was stored", async () => {
     const api = await open();

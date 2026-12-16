@@ -18,7 +18,37 @@
   outline-offset: 2px;
 }
 .aud-table {
-  min-width: 960px;
+  min-width: 720px;
+}
+.aud-table th,
+.aud-table td {
+  padding: 8px 12px;
+}
+.aud-sub {
+  display: block;
+  font-size: 13px;
+}
+.aud-details {
+  margin-top: 2px;
+  font-size: 13px;
+}
+.aud-details summary {
+  cursor: pointer;
+  color: var(--color-ink-3);
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+}
+.aud-details dl {
+  margin: 4px 0 0;
+}
+.aud-details dt {
+  color: var(--color-ink-3);
+  font-size: var(--text-xs);
+  margin-top: 4px;
+}
+.aud-details dd {
+  margin: 0;
 }
 .aud-nowrap {
   white-space: nowrap;

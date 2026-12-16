@@ -25,4 +25,45 @@
   .mt-size {
     color: var(--color-ink-3);
   }
+
+  /* The edit form is a bordered sheet like the composer that created the entry, and on a phone it takes the full width of the
+     entry (the date gutter folds into one line above it). */
+  .mt-entry-editing .cf-edit {
+    background: var(--color-sheet);
+    border: 1px solid var(--color-rule-strong);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+  }
+  @media (max-width: 819.98px) {
+    .mt-entry.mt-entry-editing {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+    .mt-entry-editing .mt-date {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 8px;
+      text-align: left;
+    }
+    .mt-entry-editing .mt-date b {
+      display: inline;
+    }
+    .mt-entry-editing .mt-date span {
+      display: inline;
+    }
+  }
+  /* Move buttons of the links editor are at least 24 px wide (the arrow alone is about 11 px). */
+  .cf-linkbtns .btn {
+    min-width: 28px;
+    justify-content: center;
+  }
+  .cf-linkadd > .btn {
+    margin-top: 24px;
+  }
+  @media (max-width: 819.98px) {
+    .cf-linkadd > .btn {
+      margin-top: 0;
+    }
+  }
 }

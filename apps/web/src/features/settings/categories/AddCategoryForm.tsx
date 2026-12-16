@@ -138,7 +138,11 @@ export function AddCategoryForm({ groups, onDone }: AddCategoryFormProps) {
             }}
           />
         </Field>
-        <Field label={t("form.group")} hint={t("form.groupHint")} {...(errors.groupName ? { error: errors.groupName } : {})}>
+        <Field
+          label={t("form.group")}
+          hint={t("form.groupHint")}
+          {...(errors.groupName ? { error: errors.groupName } : {})}
+        >
           <TextInput
             ref={groupInput}
             value={group}
@@ -158,7 +162,12 @@ export function AddCategoryForm({ groups, onDone }: AddCategoryFormProps) {
         </Field>
       </div>
       {failure?.kind === "refused" ? (
-        <WriteFailure error={failure.error} retrying={create.isPending} onRetry={submit} onDismiss={() => setFailure(null)} />
+        <WriteFailure
+          error={failure.error}
+          retrying={create.isPending}
+          onRetry={submit}
+          onDismiss={() => setFailure(null)}
+        />
       ) : null}
       {unknown ? (
         <UnknownOutcome
@@ -170,12 +179,12 @@ export function AddCategoryForm({ groups, onDone }: AddCategoryFormProps) {
         />
       ) : null}
       <div className="set-form-actions">
+        <Button onClick={() => onDone(false)}>{t("form.cancel")}</Button>
         {unknown ? null : (
           <Button type="submit" variant="primary" aria-busy={create.isPending || undefined}>
             {t("form.submit")}
           </Button>
         )}
-        <Button onClick={() => onDone(false)}>{t("form.cancel")}</Button>
       </div>
     </form>
   );

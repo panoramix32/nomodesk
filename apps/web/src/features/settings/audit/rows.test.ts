@@ -1,6 +1,6 @@
 // Builder tests of how an access-log row is shown: Athens time, meta as names and counts only, safe catalogue keys.
 import { describe, expect, it } from "vitest";
-import { auditTime, catalogueKey, metaParts } from "./rows";
+import { auditTime, catalogueKey, metaKey, metaParts } from "./rows";
 import { filterQuery } from "./queries";
 
 describe("an access-log row", () => {
@@ -24,6 +24,15 @@ describe("an access-log row", () => {
     expect(catalogueKey("calendar_feed")).toBe("calendar_feed");
     expect(catalogueKey("a.b")).toBeNull();
     expect(catalogueKey("Read")).toBeNull();
+  });
+});
+
+describe("a key of an access-log meta member", () => {
+  it("allows camelCase identifiers and nothing else", () => {
+    expect(metaKey("matterCount")).toBe("matterCount");
+    expect(metaKey("leadPersonId")).toBe("leadPersonId");
+    expect(metaKey("a.b")).toBeNull();
+    expect(metaKey("<invalid key>")).toBeNull();
   });
 });
 

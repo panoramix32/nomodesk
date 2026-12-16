@@ -58,6 +58,12 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.set-counts {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--color-ink-3);
+}
 .set-name::before {
   content: "§ ";
   color: var(--color-ink-3);
@@ -65,7 +71,16 @@
 .set-actions {
   display: flex;
   flex: 0 0 auto;
-  gap: 4px;
+  gap: 2px;
+}
+/* Rename and archive are secondary: quiet ink, small, left of nothing that competes with the name. */
+.set-actions .btn-link {
+  color: var(--color-ink-2);
+  font-size: 13px;
+  min-height: 28px;
+}
+.set-actions .btn-link:hover {
+  color: var(--color-ox);
 }
 .set-form {
   max-width: 640px;
@@ -87,6 +102,7 @@
 }
 .set-form-actions {
   display: flex;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: 8px;
   margin: 4px 0 16px;
@@ -115,5 +131,20 @@
   }
   .set-row {
     flex-wrap: wrap;
+    row-gap: 0;
+    padding-top: 6px;
+  }
+  /* The actions always take their own line, so short and long names do not align differently. */
+  .set-actions {
+    flex-basis: 100%;
+    padding-bottom: 2px;
+    margin-left: -4px;
+  }
+  .set-counts {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .set-actions {
+    order: 2;
   }
 }

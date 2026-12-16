@@ -578,12 +578,12 @@ export function TemplateEditor({ template, live, categories, owners, peopleFaile
       ) : null}
 
       <div className="tp-actions">
+        <Button onClick={requestClose}>{t("cancel")}</Button>
         {unknown || gone ? null : (
           <Button type="submit" variant="primary" aria-busy={pending || undefined}>
             {template ? t("submitSave") : t("submitCreate")}
           </Button>
         )}
-        <Button onClick={requestClose}>{t("cancel")}</Button>
       </div>
 
       <div className="sr-only" role="status" aria-live="polite">

@@ -57,7 +57,7 @@ export const TimelineEntry = memo(function TimelineEntry({ event, onDeleted, onE
   }, [editing]);
 
   return (
-    <article className="mt-entry">
+    <article className={editing ? "mt-entry mt-entry-editing" : "mt-entry"}>
       <div className="mt-date">
         <time dateTime={event.occurredOn}>
           <b>{formatDateShort(event.occurredOn)}</b>

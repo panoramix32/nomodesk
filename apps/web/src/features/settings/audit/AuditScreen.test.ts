@@ -60,9 +60,41 @@ describe("the access log", () => {
     expect(row.textContent).toContain("14/12/2026 10:40");
     expect(row.textContent).toContain("ανάγνωση");
     expect(row.textContent).toContain("καρτέλα πελάτη");
-    expect(row.textContent).toContain("πεδία: phone, email");
-    expect(row.textContent).toContain("matterCount: 2");
+    expect(row.textContent).toContain("Άλλαξαν: τηλέφωνο, email");
+    expect(row.textContent).toContain("2 φάκελοι");
+    expect(row.textContent, "no raw English meta key").not.toContain("matterCount");
     expect(screen.queryByRole("button", { name: /^Επόμενες/ })).toBeNull();
+  });
+
+  it("shows an access-log row the way a lawyer reads it: Greek count and field labels, the client by name, the ids behind a disclosure", async () => {
+    const [first] = seededAuditRows();
+    await open(
+      "MT",
+      http.get(`${API}/audit`, () =>
+        HttpResponse.json(
+          AuditListResponse.parse({
+            entries: [
+              { ...(first as AuditEntry), clientId: ids.client("c1"), meta: { count: 11, clientCount: 10, invoiceCount: 7, fields: ["leadPersonId", "somethingNew"] } },
+            ],
+            nextCursor: null,
+          }),
+        ),
+      ),
+    );
+    const table = await screen.findByRole("table", { name: /Καταγραφή πρόσβασης/ });
+    const row = within(table).getAllByRole("row")[1] as HTMLElement;
+    const text = row.textContent ?? "";
+    expect(text).toContain("11 εγγραφές");
+    expect(text).toContain("10 πελάτες");
+    expect(text).toContain("7 τιμολόγια");
+    expect(text, "a known field name is a Greek label, an unknown one keeps its own name").toContain("υπεύθυνος, somethingNew");
+    for (const raw of ["count:", "clientCount", "invoiceCount", "leadPersonId"]) expect(text, raw).not.toContain(raw);
+    // The client is shown by its short name, as a link to its card.
+    expect(within(row).getByRole("link", { name: "ΒΟΡΤΥΠ" })).toHaveAttribute("href", expect.stringContaining("/clients/"));
+    // The full entity id and the request id stay available as text inside a disclosure, and the request is not a column.
+    expect(row.querySelector("details")?.textContent).toContain(first?.entityId ?? "missing");
+    expect(row.querySelector("details")?.textContent).toContain("req-audit-5");
+    expect(within(table).queryByRole("columnheader", { name: "Αίτημα" })).toBeNull();
   });
 
   it("says when nothing matches", async () => {

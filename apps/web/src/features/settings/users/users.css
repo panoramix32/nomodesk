@@ -32,11 +32,16 @@
   font-family: var(--font-serif);
   overflow-wrap: anywhere;
 }
+/* Normal row height: the cells sit on the middle of the row and the edit action is the 28 px compact size, so its text is on
+   the line of the name. */
 .usr-ledger td {
   overflow-wrap: anywhere;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  vertical-align: middle;
 }
 .usr-ledger .r .btn {
-  min-height: 44px;
+  min-height: 28px;
 }
 .usr-flag {
   font-weight: 600;
@@ -58,6 +63,9 @@
   flex-wrap: wrap;
   gap: 8px;
   margin: 8px 0 12px;
+}
+.usr-foot {
+  justify-content: flex-end;
 }
 .usr-fail {
   background: var(--color-ochre-soft);

@@ -45,9 +45,7 @@ function AdminUsers() {
     <section className="usr">
       <p className="serif usr-intro">{t("intro")}</p>
       <div className="usr-toolbar">
-        <Button variant="primary" onClick={() => setDialog({ kind: "invite" })}>
-          {t("invite.open")}
-        </Button>
+        <Button onClick={() => setDialog({ kind: "invite" })}>{t("invite.open")}</Button>
       </div>
       <div ref={region} tabIndex={-1} className="usr-region">
         <QueryBoundary query={query}>
