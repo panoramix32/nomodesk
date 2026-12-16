@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useRef, type MouseEvent, type ReactNode } from "react";
 import { Button, Checkbox, WhoBadge } from "@/components/ui";
 import { describeDue } from "./due";
-import { useQuickFailures } from "./failures";
+import { useQuickFailures, type QuickFailureGroup } from "./failures";
 import { useCompleteStep, useQuickTime } from "./mutations";
 
 export interface StepRowProps {
@@ -32,6 +32,8 @@ function neighbourCheckbox(current: HTMLElement): HTMLElement | null {
  */
 export function StepRow({ action, showOwner, showMatter, extraActions, today }: StepRowProps) {
   const t = useTranslations("today.row");
+  // Problem codes are data, not literals, so this translator is looked up by a runtime key.
+  const reasons = useTranslations("errors.codes") as unknown as ((key: string) => string) & { has(key: string): boolean };
   const quick = useQuickTime();
   const complete = useCompleteStep();
   const { groups: failures, dismiss } = useQuickFailures(action.id);
@@ -65,6 +67,16 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
         },
       },
     );
+  };
+
+  // A lost answer says the outcome is unknown and that the retry of this very press is safe (same key, counted once). A
+  // refusal says nothing was recorded, with the problem's own text where the catalogue has one.
+  const failureText = (failure: QuickFailureGroup): string => {
+    const minutes = formatMinutes(failure.totalMinutes);
+    if (failure.kind === "lost") return t("outcomeUnknown", { minutes });
+    return failure.reasonKey && reasons.has(failure.reasonKey)
+      ? t("notRecordedWhy", { minutes, reason: reasons(failure.reasonKey) })
+      : t("notRecorded", { minutes });
   };
 
   const dueText = (): ReactNode => {
@@ -130,8 +142,8 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
           ) : null}
         </div>
         {failures.map((failure) => (
-          <div key={failure.minutes} role="alert" className="td-fail">
-            <span>{t("unrecorded", { minutes: formatMinutes(failure.totalMinutes) })}</span>
+          <div key={`${failure.minutes}:${failure.kind}:${failure.reasonKey ?? ""}`} role="alert" className="td-fail">
+            <span>{failureText(failure)}</span>
             <Button
               variant="link"
               size="sm"
@@ -141,7 +153,7 @@ export function StepRow({ action, showOwner, showMatter, extraActions, today }: 
             >
               {t("retry")}
             </Button>
-            <Button variant="link" size="sm" onClick={() => dismiss(failure.minutes)}>
+            <Button variant="link" size="sm" onClick={() => dismiss(failure)}>
               {t("dismissFailure")}
             </Button>
           </div>

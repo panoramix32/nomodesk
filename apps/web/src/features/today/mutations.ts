@@ -13,7 +13,8 @@ import { useTranslations } from "next-intl";
 import { useCallback, useMemo } from "react";
 import { useAnnounce, useToast } from "@/components/shell/Toast";
 import { api } from "@/lib/api";
-import { quickFailuresOf } from "./failures";
+import { describeProblem } from "@/lib/problems";
+import { classifyFailure, quickFailuresOf } from "./failures";
 import { useFreshEntry } from "./fresh";
 import { findCachedStepTitle } from "./queries";
 
@@ -64,10 +65,14 @@ export function useQuickTime(): QuickTimeMutation {
       announce(message);
     },
     // The failure is kept on the row (see failures.ts) together with the key of this press; a toast would be replaced by the next one.
-    onError: (_error, { actionId, minutes, retryOf, idempotencyKey }) => {
+    // A failed retry keeps its entry as it was: a lost answer stays unknown, a refusal stays a refusal.
+    onError: (error, { actionId, minutes, retryOf, idempotencyKey }) => {
       const store = quickFailuresOf(queryClient);
       if (retryOf) store.setRetrying(actionId, retryOf, false);
-      else store.fail(actionId, minutes, idempotencyKey);
+      else {
+        const kind = classifyFailure(error);
+        store.fail(actionId, minutes, idempotencyKey, { kind, reasonKey: kind === "refused" ? describeProblem(error).codeKey : null });
+      }
     },
     // A step changed: Σήμερα, the matter pages and the register read it, so everything cached is refreshed.
     onSettled: () => queryClient.invalidateQueries(),

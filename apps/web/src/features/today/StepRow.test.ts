@@ -139,6 +139,62 @@ describe("step row failures", () => {
   });
 });
 
+describe("the two kinds of failed one-click time", () => {
+  const stepPath = () => `${API}/actions/${ids.action(actionByTitle(TITLE).id)}/quick-time`;
+
+  it("says the outcome is unknown, and that a retry will not count twice, when the answer is a 5xx", async () => {
+    installDemoApi();
+    scriptQuickTime(["fail"]);
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Δεν ξέρουμε αν καταγράφηκαν 15′\. Η «Δοκιμή ξανά» δεν θα τα μετρήσει δύο φορές/);
+    expect(alert).not.toHaveTextContent("Δεν καταγράφηκαν");
+    expect(within(alert).getByRole("button", { name: /Δοκιμή ξανά.*15′/ })).toBeEnabled();
+  });
+
+  it("says the outcome is unknown when no answer arrives at all", async () => {
+    installDemoApi();
+    server.use(http.post(stepPath(), () => HttpResponse.error()));
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Δεν ξέρουμε αν καταγράφηκαν 15′");
+  });
+
+  it("says nothing was recorded, with the problem's own text, when the server refuses with a 4xx", async () => {
+    installDemoApi();
+    server.use(http.post(stepPath(), () => HttpResponse.json({ code: "matter.archived" }, { status: 409 })));
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Δεν καταγράφηκαν 15′: Ο φάκελος είναι αρχειοθετημένος και δεν δέχεται αλλαγές.");
+    expect(alert).not.toHaveTextContent("Δεν ξέρουμε");
+    expect(alert).not.toHaveTextContent("δύο φορές");
+  });
+
+  it("falls back to a plain not-recorded sentence for a refusal without a catalogue text", async () => {
+    installDemoApi();
+    server.use(http.post(stepPath(), () => HttpResponse.json({ code: "something.new" }, { status: 422 })));
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Δεν καταγράφηκαν 15′ σε αυτό το βήμα.");
+    expect(alert).not.toHaveTextContent("Δεν ξέρουμε");
+  });
+
+  it("removes the unknown-outcome notice when its retry goes through", async () => {
+    installDemoApi();
+    scriptQuickTime(["fail", "ok"]);
+    await renderRoute("/today");
+    await userEvent.click(await quickButton(15));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Δεν ξέρουμε αν καταγράφηκαν 15′");
+    await userEvent.click(within(alert).getByRole("button", { name: /Δοκιμή ξανά.*15′/ }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(screen.getByText("καταγράφηκαν 15′ σήμερα")).toBeInTheDocument();
+  });
+});
+
 describe("focus after completing a step", () => {
   it("lands on a neighbouring checkbox, not on the page body, once the row is gone", async () => {
     installDemoApi();

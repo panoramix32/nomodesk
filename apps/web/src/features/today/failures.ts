@@ -6,7 +6,30 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useMemo, useSyncExternalStore } from "react";
 
-export interface QuickFailureEntry {
+/**
+ * What the failed press tells us. "lost": no usable answer arrived (no connection, a timeout, a 5xx), so the server may have
+ * stored the write; the retry of the same press (same Idempotency-Key) is safe either way. "refused": the server answered with a
+ * 4xx problem, so nothing was recorded.
+ */
+export type QuickFailureKind = "lost" | "refused";
+
+/** What the caller knows of a failed press: its kind and, for a refusal, the catalogue key of the problem code. */
+export interface QuickFailureOutcome {
+  kind: QuickFailureKind;
+  /** Key under `errors.codes` (see lib/problems.ts) of a refusal; null for a lost answer or a refusal without a code. */
+  reasonKey: string | null;
+}
+
+/**
+ * A failed press is "refused" only when the server answered with a 4xx problem (nothing was recorded). Everything else, a
+ * network failure (status 0), a timeout (408), a 5xx or an answer that could not be read, leaves the outcome unknown.
+ */
+export function classifyFailure(error: unknown): QuickFailureKind {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" && status >= 400 && status < 500 && status !== 408 ? "refused" : "lost";
+}
+
+export interface QuickFailureEntry extends QuickFailureOutcome {
   id: string;
   minutes: 15 | 30;
   /**
@@ -20,7 +43,7 @@ export interface QuickFailureEntry {
 }
 
 /** What the row shows: the entries of one amount, with their count and summed minutes. */
-export interface QuickFailureGroup {
+export interface QuickFailureGroup extends QuickFailureOutcome {
   minutes: 15 | 30;
   count: number;
   totalMinutes: number;
@@ -48,11 +71,16 @@ export class QuickFailureStore {
     this.listeners.forEach((listener) => listener());
   }
 
-  fail(actionId: string, minutes: 15 | 30, idempotencyKey: string): void {
+  fail(
+    actionId: string,
+    minutes: 15 | 30,
+    idempotencyKey: string,
+    outcome: QuickFailureOutcome = { kind: "lost", reasonKey: null },
+  ): void {
     this.counter += 1;
     this.put(actionId, [
       ...this.get(actionId),
-      { id: `failure-${this.counter}`, minutes, idempotencyKey, retrying: false },
+      { id: `failure-${this.counter}`, minutes, idempotencyKey, retrying: false, kind: outcome.kind, reasonKey: outcome.reasonKey },
     ]);
   }
 
@@ -76,26 +104,34 @@ export class QuickFailureStore {
     return this.get(actionId).find((entry) => entry.id === id);
   }
 
-  /** "Κλείσιμο": the user gives up the unrecorded entries of one amount. */
-  dismiss(actionId: string, minutes: 15 | 30): void {
+  /** "Close": the user gives up the unrecorded entries of one amount; with `only`, just those of that kind and reason. */
+  dismiss(actionId: string, minutes: 15 | 30, only?: QuickFailureOutcome): void {
     this.put(
       actionId,
-      this.get(actionId).filter((entry) => entry.minutes !== minutes),
+      this.get(actionId).filter(
+        (entry) => entry.minutes !== minutes || (only !== undefined && (entry.kind !== only.kind || entry.reasonKey !== only.reasonKey)),
+      ),
     );
   }
 }
 
 export function groupFailures(entries: readonly QuickFailureEntry[]): QuickFailureGroup[] {
   const groups: QuickFailureGroup[] = [];
+  // One group per amount, kind and reason: a lost answer and a refusal are told apart, and each refusal says its own reason.
   for (const minutes of [15, 30] as const) {
-    const own = entries.filter((entry) => entry.minutes === minutes);
-    if (own.length) {
-      groups.push({
-        minutes,
-        count: own.length,
-        totalMinutes: minutes * own.length,
-        retryEntry: own.find((entry) => !entry.retrying) ?? null,
-      });
+    for (const kind of ["lost", "refused"] as const) {
+      const ofKind = entries.filter((entry) => entry.minutes === minutes && entry.kind === kind);
+      for (const reasonKey of new Set(ofKind.map((entry) => entry.reasonKey))) {
+        const own = ofKind.filter((entry) => entry.reasonKey === reasonKey);
+        groups.push({
+          minutes,
+          kind,
+          reasonKey,
+          count: own.length,
+          totalMinutes: minutes * own.length,
+          retryEntry: own.find((entry) => !entry.retrying) ?? null,
+        });
+      }
     }
   }
   return groups;
@@ -112,7 +148,7 @@ export function quickFailuresOf(queryClient: QueryClient): QuickFailureStore {
   return store;
 }
 
-export function useQuickFailures(actionId: string): { groups: QuickFailureGroup[]; dismiss: (minutes: 15 | 30) => void } {
+export function useQuickFailures(actionId: string): { groups: QuickFailureGroup[]; dismiss: (group: QuickFailureGroup) => void } {
   const store = quickFailuresOf(useQueryClient());
   const entries = useSyncExternalStore(
     store.subscribe,
@@ -120,5 +156,5 @@ export function useQuickFailures(actionId: string): { groups: QuickFailureGroup[
     () => NONE,
   );
   const groups = useMemo(() => groupFailures(entries), [entries]);
-  return { groups, dismiss: (minutes) => store.dismiss(actionId, minutes) };
+  return { groups, dismiss: (group) => store.dismiss(actionId, group.minutes, { kind: group.kind, reasonKey: group.reasonKey }) };
 }
