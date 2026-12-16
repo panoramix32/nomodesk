@@ -82,6 +82,7 @@ First release of Nomodesk: a web application in Greek for one small law office, 
 - Unsaved changes in the step editor are lost if the browser's Back button is pressed. Reloading, closing the tab and links inside the application ask first.
 - A calendar subscription link works without a password for whoever holds it. Step titles then leave the server to every device that subscribes, and to Apple if the calendar is added through iCloud.
 - Someone who floods the sign-in page from many network addresses can keep new sign-ins from succeeding while the flood lasts. People who are already signed in are not affected.
+- v0.1.0 is to be published on IPv4 only: the two host names get A records and no AAAA record. With an AAAA record, everyone who connects over IPv6 would look like one and the same network address to the application; the deploy script warns if it finds one.
 - For a few thousandths of a second after a password is changed, an older reset link that was still valid could overwrite it. The account's owner is signed out in that case and would notice.
 - In one rare case a retried save answers with an error and saves nothing: when a time record more than 24 hours old is retried at the very moment an administrator deletes that client. Repeating the action works.
 - Backups are not monitored: nobody is alerted if one fails, unless the operator sets that up.

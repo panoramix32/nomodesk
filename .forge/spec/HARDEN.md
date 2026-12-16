@@ -2,7 +2,7 @@
 
 > Written on 16 Dec 2026 after wave 4 closed (CI green on `926402e`, main at `dd8a163`). Sources: every ruling and boundary in `.forge/DECISIONS.md` that says deferred, harden, before release or before real data (waves 0 to 4); TASKS.md, "Harden / later"; SPEC §11.4 and §15. Each item was checked against the code on main; items that a later card or integration fix already closed are listed at the end and have no id.
 > It supersedes the table "Harden / later" of TASKS.md as the list to work from.
-> **Status on 16 Dec 2026 before G4 (main at `4bde760`):** 9 of the 10 A items are done (H-1 as HARDEN-WEB-1, H-2 and H-3 as HARDEN-OPS-1, H-5 to H-10 as the spec amendments of 16 Dec 2026 before G4); H-4 is not done and stays a to-do of the user. The release security review added 9 findings: 5 fixed in HARDEN-SEC-1, 4 open and low (§6). Its rulings added H-64 to H-72.
+> **Status on 16 Dec 2026 before G4 (main at `4bde760`):** 9 of the 10 A items are done (H-1 as HARDEN-WEB-1, H-2 and H-3 as HARDEN-OPS-1, H-5 to H-10 as the spec amendments of 16 Dec 2026 before G4); H-4 is not done and stays a to-do of the user. The release security review ended with 12 findings: 6 fixed (5 in HARDEN-SEC-1, SEC-12 in HARDEN-SEC-2) and 6 open, all low (§6). Its rulings added H-64 to H-73.
 
 ## From demo to real client data: the scope of the next phase
 
@@ -11,8 +11,8 @@ v0.1.0 is a demonstration release on fictional data. Everything below is triage 
 | Group | Items | What it is | Rough size |
 |---|---|---|---|
 | **The 12 items of SPEC §11.4** | H-11 to H-19 (9 rows) | Mostly not software: a lawyer reviews the 9 templates; the commercial and IP agreement with Maria; the data-processing agreement and subprocessors; an EU host with disk encryption; an EU mail provider; DPIA screening and the bar association; the decision on malware scanning and an external review against ASVS level 1; the accountant on myDATA; the name check; the decision on the iCal feed. The build part: encrypted off-host backups with one passed restore drill (AC-OPS-2), a fresh database with `create-admin`, one operator run of the production smoke script | **M** for the build part; the rest is elapsed time and other people, and it sets the date |
-| **Engineering** | H-20 to H-34, H-65, H-66, H-72 (18 rows) | Two larger pieces: the client export as a streamed download (H-23) and tests on a practice of realistic size (H-27). Sixteen small ones: the starting taxonomy (the user's decision first, H-20), the key of a one-click time across a reload (H-21), one retry on a deadlock (H-22), a sweeper for orphaned files (H-24), failed-job text (H-25), a request timeout (H-26), cached data after sign-out (H-28), the licence report (H-29), people-list rows in the access log (H-30), mail errors told apart (H-31), the CORS header list (H-32), `create-admin` hardening (H-33), Dependabot back on (H-34), auth limits measured on the real server (H-65), a rate limit at the edge (H-66), backup retention against erasure (H-72) | **L**, as two change requests (one M for H-23 and H-27, one M for the rest) |
-| **Security, the open low findings** | H-68 to H-71 (SEC-6 to SEC-9) | Configuration, no product code: GitHub Actions pinned to commit ids; the Garage admin port; read-only containers; three moderate advisories in the dependency graph | **S** |
+| **Engineering** | H-20 to H-34, H-65, H-66, H-72, H-73 (19 rows) | Two larger pieces: the client export as a streamed download (H-23) and tests on a practice of realistic size (H-27). Sixteen small ones: the starting taxonomy (the user's decision first, H-20), the key of a one-click time across a reload (H-21), one retry on a deadlock (H-22), a sweeper for orphaned files (H-24), failed-job text (H-25), a request timeout (H-26), cached data after sign-out (H-28), the licence report (H-29), people-list rows in the access log (H-30), mail errors told apart (H-31), the CORS header list (H-32), `create-admin` hardening (H-33), Dependabot back on (H-34), auth limits measured on the real server (H-65), a rate limit at the edge (H-66), backup retention against erasure (H-72), IPv6 end to end on the server (H-73, which needs the real server) | **L**, as two change requests (one M for H-23 and H-27, one M for the rest) |
+| **Security, the open low findings** | H-68 to H-71 (SEC-6 to SEC-9); SEC-10 and SEC-11 are H-66 above and H-67 | Configuration, no product code: GitHub Actions pinned to commit ids; the Garage admin port; read-only containers; three moderate advisories in the dependency graph | **S** |
 
 Not in this scope: the 31 C items (change requests after the release, or dropped), and H-4, the one A item left.
 
@@ -92,15 +92,16 @@ A was applied strictly. The demo runs on fictional data with a handful of invite
 | H-63 | Ctrl+C of `pnpm dev` on Windows: a note in the README; the user's own todo | wave 0 | ops-docs | C (dropped: development only) |
 | H-64 | Acceptance rows for the limits against abuse of the auth routes and for the hash gate (30 failed sign-ins per 15 minutes and address, 10 reset requests and 20 reset confirms per hour and address, 4 hashes running, 32 waiting, 5 s): added after the last tests-first set and held by builder tests only (SPEC §5.1) | ruling 2026-12-16T10:54:25.328Z | tests | C (change request, with H-52) |
 | H-65 | The auth limits are code constants because every environment variable must also be passed by the compose file (AC-OPS-1); make them configurable, and set the hash gate from a measurement of Argon2id on the production server, which nobody has taken | ruling 2026-12-16T10:54:25.328Z | api, ops-docs | B |
-| H-66 | A rate limit in front of the app (Caddy or a protection service): an attacker with about 36 addresses can keep the hash gate full, and every new sign-in then answers 429 while it lasts | boundary 2026-12-16T10:54:25.201Z | ops-docs | B |
-| H-67 | After a change or reset of a password an older reset link can overwrite the new password within a window of milliseconds; the reset then ends every session, so the owner notices | boundary 2026-12-16T10:54:25.267Z | api | C (dropped: the boundary stands) |
+| H-66 | A rate limit in front of the app (Caddy or a protection service): an attacker with about 36 addresses can keep the hash gate full, and every new sign-in then answers 429 while it lasts | boundary 2026-12-16T10:54:25.201Z; security review SEC-10 (open until the user accepts the risk or it is closed) | ops-docs | B |
+| H-67 | After a change or reset of a password an older reset link can overwrite the new password within a window of milliseconds; the reset then ends every session, so the owner notices | boundary 2026-12-16T10:54:25.267Z; security review SEC-11 (open: only the user can accept the risk) | api | C (dropped once the user accepts the boundary; otherwise a change request that locks the login before the password is changed) |
 | H-68 | SEC-6: GitHub Actions are pinned to major tags in the jobs that hold `packages: write` and the server's SSH key; pin each to a commit id and let Dependabot update them (H-34) | security review, SEC-6 | ops-docs | B |
 | H-69 | SEC-7: the admin API of Garage listens on the compose network and nothing refuses the placeholder token; drop the section, bind it to the container itself, or refuse the placeholder in `storage-init.sh` | security review, SEC-7 | ops-docs | B |
 | H-70 | SEC-8: the api and web containers have a writable root file system; `read_only: true` with a tmpfs for `/tmp` | security review, SEC-8 | ops-docs | B |
 | H-71 | SEC-9: three moderate advisories in `pnpm audit --prod` (esbuild through drizzle-kit, minimatch twice through archiver), none reachable today; an override for minimatch and drizzle-kit out of the production graph | security review, SEC-9 | ops-docs | B |
 | H-72 | The rest of SEC-3: say how long a deleted client stays in the off-host backup copies, and put that period into the data-processing agreement and the privacy page (`docs/dpa-template.md` has the placeholder) | security review, SEC-3 | ops-docs | B |
+| H-73 | IPv6 end to end on the VPS: v0.1.0 publishes A records only, because the compose network is IPv4 only and every IPv6 client would reach the api as one address. Before an AAAA record and before real client data: a compose network with IPv6 enabled (no userland proxy), and proof on the real server that Caddy and the api see each client's own address; until then `deploy.sh` warns on an AAAA record | ruling 2026-12-16T11:20:41.493Z; security review SEC-12 | ops-docs | B |
 
-**Counts on 16 Dec 2026 before G4:** 72 items: 10 A (9 done, 1 not done: H-4), 31 B, 31 C. At the triage (commit `1567145`) there were 63: 10 A, 24 B, 29 C; H-64 to H-72 came from the security review and its two boundaries.
+**Counts on 16 Dec 2026 before G4:** 73 items: 10 A (9 done, 1 not done: H-4), 32 B, 31 C. At the triage (commit `1567145`) there were 63: 10 A, 24 B, 29 C; H-64 to H-73 came from the security review, its two boundaries and HARDEN-SEC-2.
 
 ## 2. A items in integration batches
 
@@ -155,7 +156,7 @@ Checked by reading the tests under `apps/*/test/ac`, `packages/*/test` and `e2e/
 
 ## 6. Security findings
 
-From `.forge/security/FINDINGS.json` (release security review, 9 findings: 3 medium, 6 low; none high or critical) and the rulings of 16 Dec 2026. The file itself still shows every finding as open; the status below follows the merge of HARDEN-SEC-1 (`fde2c6c`, code review PASS on the recheck).
+From `.forge/security/FINDINGS.json` (release security review, 12 findings: 4 medium, 8 low; none high or critical) and the rulings of 16 Dec 2026. The status below follows the merges of HARDEN-SEC-1 (`fde2c6c`) and HARDEN-SEC-2 (`48d3263`), each with code review PASS on the recheck.
 
 | Finding | Severity | What it was | Status |
 |---|---|---|---|
@@ -168,6 +169,9 @@ From `.forge/security/FINDINGS.json` (release security review, 9 findings: 3 med
 | SEC-7 | low | Garage admin API on the compose network with a placeholder token that nothing refuses | **Open**, B: H-69 |
 | SEC-8 | low | api and web containers without a read-only root file system | **Open**, B: H-70 |
 | SEC-9 | low | Three moderate advisories in `pnpm audit --prod`, none reachable today | **Open**, B: H-71 |
+| SEC-10 | low | Hash-gate starvation: an attacker with about 36 addresses can keep every new sign-in at 429 while the attack lasts; sessions that exist keep working | **Open**, a recorded boundary (2026-12-16T10:54:25.201Z). Left open by the reviewer because only the user can accept a risk. B: H-66 |
+| SEC-11 | low | A window of milliseconds after a change of password in which an older, still valid reset link can overwrite the new password; the owner is signed out and notices | **Open**, a recorded boundary (2026-12-16T10:54:25.267Z). Left open for the same reason. H-67 |
+| SEC-12 | medium | The budget per client address collapsed for clients that share an address: every IPv6 client arrives from the bridge gateway, so 30 wrong passwords from one locked all of them out | **Fixed** (HARDEN-SEC-2): no budget per client address for `TRUST_PROXY` and `PROXY_NETWORK` addresses, the limit per email and the hash gate still apply; address ranges validated at boot; A records only in v0.1.0, and `deploy.sh` warns on an AAAA record (SPEC §2.4, §5.1, §17). Left over: H-73 |
 
-No finding of severity critical or high is open. Two boundaries were recorded with the fixes: H-66 and H-67.
+No finding of severity critical, high or medium is open. Six low findings are open: SEC-6 to SEC-9 are work before real client data, and SEC-10 and SEC-11 are the two boundaries recorded with the fixes, which wait for the user's acceptance.
 
