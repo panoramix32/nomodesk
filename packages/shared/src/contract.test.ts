@@ -3,7 +3,13 @@ import type { z } from "zod";
 import {
   CalendarFeedParams,
   CalendarQuery,
+  CategoryListResponse,
+  CategorySchema,
   ClientDuplicatesQuery,
+  IDEMPOTENCY_HEADER,
+  IDEMPOTENCY_TTL_HOURS,
+  IdempotencyKey,
+  newIdempotencyKey,
   CreateActionRequest,
   CreateCategoryRequest,
   CreateClientRequest,
@@ -327,6 +333,49 @@ describe("wave 3 additions", () => {
   it("names the admin conflict codes that people and templates answer as field errors", () => {
     expect(PROBLEM_CODES.personDuplicateEmail).toBe("person.duplicate-email");
     expect(PROBLEM_CODES.templateDuplicateName).toBe("template.duplicate-name");
+  });
+});
+
+describe("wave 4 additions", () => {
+  const key = (value: string) => IdempotencyKey.safeParse(value).success;
+
+  it("refuses an empty key, a line break, a comma, a dot and non-ASCII letters", () => {
+    expect(key("")).toBe(false);
+    expect(key("abcdefgh\nijklmnop")).toBe(false);
+    expect(key("abcdefghijklmnop\n")).toBe(false);
+    expect(key("abcdefgh,ijklmnop")).toBe(false);
+    expect(key("abcdefgh.ijklmnop")).toBe(false);
+    expect(key("abcdefghéijklmnop")).toBe(false);
+    expect(key("abcdefgh\tijklmnop")).toBe(false);
+  });
+
+  it("accepts the boundaries of the key format and every allowed character class", () => {
+    expect(key("A".repeat(16))).toBe(true);
+    expect(key("z".repeat(64))).toBe(true);
+    expect(key("0123456789-_AZaz")).toBe(true);
+  });
+
+  it("makes keys from crypto.randomUUID in the UUID shape", () => {
+    expect(newIdempotencyKey()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(IDEMPOTENCY_HEADER).toBe("Idempotency-Key");
+    expect(IDEMPOTENCY_TTL_HOURS).toBe(24);
+  });
+
+  it("names the four wave 4 problem codes and keeps them distinct from the rest", () => {
+    expect(PROBLEM_CODES.idempotencyKeyInvalid).toBe("idempotency.key-invalid");
+    expect(PROBLEM_CODES.idempotencyKeyReused).toBe("idempotency.key-reused");
+    expect(PROBLEM_CODES.personRemoved).toBe("person.removed");
+    expect(PROBLEM_CODES.mailFailed).toBe("mail.failed");
+  });
+
+  it("requires a whole, non-negative matter count on a category and on a category list", () => {
+    const category = { id: ID, name: "Κληρονομικό", groupName: "Αστικό", sortOrder: 1, archived: true };
+    expect(paths(CategorySchema, { ...category, matterCount: 3 })).toEqual([]);
+    expect(paths(CategorySchema, category)).toEqual(["matterCount"]);
+    expect(paths(CategorySchema, { ...category, matterCount: -1 })).toEqual(["matterCount"]);
+    expect(paths(CategorySchema, { ...category, matterCount: 1.5 })).toEqual(["matterCount"]);
+    expect(paths(CategorySchema, { ...category, matterCount: null })).toEqual(["matterCount"]);
+    expect(paths(CategoryListResponse, { categories: [category] })).toEqual(["categories.0.matterCount"]);
   });
 });
 

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { IDEMPOTENCY_HEADER } from "@nomodesk/shared";
 import { createApiClient } from "./client.js";
 import { ApiError, INVALID_RESPONSE_CODE, NETWORK_ERROR_CODE, isApiError } from "./errors.js";
 
@@ -97,6 +98,42 @@ describe("requests", () => {
   });
 });
 
+describe("idempotency key", () => {
+  const KEY = "123e4567-e89b-42d3-a456-426614174000";
+
+  it("sends the key of one-click time and of entry create as the Idempotency-Key header", async () => {
+    const { calls, fetch } = stubFetch(() => json({ eventId: MATTER }));
+    const api = createApiClient({ baseUrl: BASE, fetch });
+    await api.request("actionQuickTime", { params: { actionId: MATTER }, body: { minutes: 30 }, idempotencyKey: KEY });
+    await api.request("eventCreate", { params: { matterId: MATTER }, body: { occurredOn: "2026-12-16", note: "Σημείωμα" }, idempotencyKey: KEY });
+    for (const call of calls) {
+      expect(new Headers(call.init.headers).get(IDEMPOTENCY_HEADER)).toBe(KEY);
+      expect(call.init.body).not.toContain(KEY);
+    }
+    expect(calls[0]?.url).toBe(`${BASE}/actions/${MATTER}/quick-time`);
+  });
+
+  it("sends no such header without a key, with an undefined key, or on a route that is not idempotent", async () => {
+    const { calls, fetch } = stubFetch(() => json({ eventId: MATTER }));
+    const api = createApiClient({ baseUrl: BASE, fetch });
+    await api.request("actionQuickTime", { params: { actionId: MATTER }, body: { minutes: 15 } });
+    await api.request("actionQuickTime", { params: { actionId: MATTER }, body: { minutes: 15 }, idempotencyKey: undefined });
+    const untyped = api.request as unknown as (key: string, input: unknown) => Promise<unknown>;
+    await untyped("actionComplete", { params: { actionId: MATTER }, idempotencyKey: KEY });
+    expect(calls).toHaveLength(3);
+    for (const call of calls) expect(new Headers(call.init.headers).has(IDEMPOTENCY_HEADER)).toBe(false);
+  });
+
+  it("never makes a key by itself: two calls without one carry no header and the same body", async () => {
+    const { calls, fetch } = stubFetch(() => json({ eventId: MATTER }));
+    const api = createApiClient({ baseUrl: BASE, fetch });
+    const input = { params: { matterId: MATTER }, body: { occurredOn: "2026-12-16", note: "Σημείωμα" } };
+    await api.request("eventCreate", input);
+    await api.request("eventCreate", input);
+    expect(calls.map((call) => new Headers(call.init.headers).get(IDEMPOTENCY_HEADER))).toEqual([null, null]);
+  });
+});
+
 describe("errors", () => {
   it("rejects with ApiError carrying status, code, request id and field errors", async () => {
     const { calls, fetch } = stubFetch(() =>
@@ -174,6 +211,12 @@ describe("types derived from the route table", () => {
       void api.request("actionQuickTime", { params: { actionId: MATTER }, body: { minutes: 20 } });
       // @ts-expect-error a route without a body accepts none
       void api.request("me", { body: {} });
+      // @ts-expect-error only a route marked idempotent takes an idempotency key
+      void api.request("eventUpdate", { params: { eventId: MATTER }, body: {}, idempotencyKey: "0123456789abcdef" });
+      // @ts-expect-error a route without input takes no idempotency key either
+      void api.request("me", { idempotencyKey: "0123456789abcdef" });
+      // @ts-expect-error the key is a string
+      void api.request("actionQuickTime", { params: { actionId: MATTER }, body: { minutes: 15 }, idempotencyKey: 7 });
     };
     expect(typeof wrong).toBe("function");
   });

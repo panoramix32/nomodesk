@@ -3,12 +3,14 @@
 import {
   ATTACHMENT_FIELD,
   buildPath,
+  IDEMPOTENCY_HEADER,
   routes,
   type Attachment,
   type RouteDef,
   type RouteInput,
   type RouteKey,
   type RouteOutput,
+  type Routes,
 } from "@nomodesk/shared";
 import { createAuthApi, type AuthApi } from "./auth.js";
 import { ApiError, INVALID_RESPONSE_CODE } from "./errors.js";
@@ -20,8 +22,17 @@ export interface ApiClientOptions {
   fetch?: typeof fetch;
 }
 
+/**
+ * What `request` takes for a route: its params, query and body and, only on a route marked `idempotent: true`
+ * (SPEC §4.2, §5.5), an optional `idempotencyKey` made by the caller with `newIdempotencyKey`. The client never makes
+ * a key itself.
+ */
+export type RequestInput<K extends RouteKey> = Routes[K] extends { idempotent: true }
+  ? RouteInput<K> & { idempotencyKey?: string | undefined }
+  : RouteInput<K>;
+
 // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-type InputArgs<K extends RouteKey> = {} extends RouteInput<K> ? [input?: RouteInput<K>] : [input: RouteInput<K>];
+type InputArgs<K extends RouteKey> = {} extends RequestInput<K> ? [input?: RequestInput<K>] : [input: RequestInput<K>];
 
 export interface ApiClient extends AuthApi {
   readonly baseUrl: string;
@@ -41,6 +52,8 @@ interface RequestParts {
   params?: Record<string, unknown>;
   query?: Record<string, unknown>;
   body?: unknown;
+  /** Sent as the `Idempotency-Key` header when it is a string; absent or undefined, no such header is sent. */
+  idempotencyKey?: string | undefined;
 }
 
 function appendQuery(url: string, query: Record<string, unknown> | undefined): string {
@@ -83,6 +96,9 @@ export function createApiClient(options: ApiClientOptions): ApiClient {
     const headers: Record<string, string> = {
       accept: def.responseKind === "json" ? "application/json, application/problem+json" : "*/*",
     };
+    if (def.idempotent === true && typeof parts.idempotencyKey === "string") {
+      headers[IDEMPOTENCY_HEADER] = parts.idempotencyKey;
+    }
     let body: BodyInit | undefined;
     if (def.multipart) {
       body = parts.body as FormData;

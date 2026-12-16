@@ -120,6 +120,12 @@ export interface RouteDef {
   readonly responseKind: ResponseKind;
   /** Content type of a non-JSON success answer. */
   readonly contentType?: string;
+  /**
+   * The route accepts the `Idempotency-Key` header (SPEC §4.2, §5.5): `true` on one-click time and entry create,
+   * absent on every other route. Data only: `defineRoute` and the OpenAPI output ignore it; the API client accepts
+   * an `idempotencyKey` only for a route that has it.
+   */
+  readonly idempotent?: true;
 }
 
 function route<const R extends RouteDef>(def: R): R {
@@ -305,6 +311,7 @@ export const routes = {
     params: MatterIdParams,
     body: CreateEventRequest,
     response: EventCreatedResponse,
+    idempotent: true,
     ...created,
   }),
   eventUpdate: route({
@@ -387,6 +394,7 @@ export const routes = {
     params: ActionIdParams,
     body: QuickTimeRequest,
     response: QuickTimeResponse,
+    idempotent: true,
     ...ok,
   }),
 

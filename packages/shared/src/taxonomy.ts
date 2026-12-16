@@ -8,6 +8,8 @@ export const CategorySchema = z.object({
   groupName: z.string(),
   sortOrder: z.number().int(),
   archived: z.boolean(),
+  /** Matters of the practice in the category, active and archived together (SPEC §5.5); 0 for a new category. */
+  matterCount: z.number().int().min(0),
 });
 export type Category = z.infer<typeof CategorySchema>;
 

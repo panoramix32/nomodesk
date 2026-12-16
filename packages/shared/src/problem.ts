@@ -84,5 +84,14 @@ export const PROBLEM_CODES = {
   personDuplicateEmail: "person.duplicate-email",
   /** A template name already used in the same category (409 field error). */
   templateDuplicateName: "template.duplicate-name",
+  // Wave 4 (SPEC §5.5).
+  /** 400: an `Idempotency-Key` header that does not match `IdempotencyKey`, or one sent twice (SPEC §4.2). */
+  idempotencyKeyInvalid: "idempotency.key-invalid",
+  /** 409: the same key with a different request (another step or matter, another body) (SPEC §4.2). */
+  idempotencyKeyReused: "idempotency.key-reused",
+  /** 409: a removed person cannot be made active again or an admin (SPEC §6.1). */
+  personRemoved: "person.removed",
+  /** 502: the mail server did not take the invitation of a resend (SPEC §6, ADR-36). */
+  mailFailed: "mail.failed",
 } as const;
 export type ProblemCode = (typeof PROBLEM_CODES)[keyof typeof PROBLEM_CODES];
