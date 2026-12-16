@@ -464,12 +464,12 @@
         "ciSha": "a7c84690a6319764f5942d09f9c48b2606a61873"
       },
       "4": {
-        "status": "building",
+        "status": "committed",
         "startSha": "3dc1339a4e319882c547efbcd42c2fbb24100760",
         "testsSha": "ba62287d3960f2bc1079f3bca5530cbeca678573",
-        "sha": null,
+        "sha": "98e21bc42dd2bdea0f4b321306702bd282892beb",
         "startedAt": "2026-12-16T05:10:38.496Z",
-        "committedAt": null,
+        "committedAt": "2026-12-16T09:21:48.540Z",
         "doneAt": null,
         "testsAt": "2026-12-16T05:48:16.583Z",
         "testsProof": {
@@ -1475,5 +1475,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-16T09:00:28.771Z"
+  "updatedAt": "2026-12-16T09:21:48.721Z"
 }
