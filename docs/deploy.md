@@ -36,7 +36,15 @@ The database and the object store are not reachable from outside. Files leave on
 ## Before you start
 
 - A VPS with Docker and Docker Compose v2.24 or later, and `git`, `curl`, `node` 18 or later (the scripts use it).
-- Two DNS names that point at the VPS (A and AAAA records) before the first start. See "Domains and the same-site rule".
+- Two DNS names that point at the VPS (A records only) before the first start. See "Domains and the same-site rule".
+  **No AAAA record in version 0.1.0.** The Compose network is IPv4 only, so Docker's userland proxy hands every IPv6
+  client to Caddy from the network's bridge gateway. Caddy and the api then see one shared address for all IPv6 users
+  instead of each user's own. The api no longer gives that address a per-address sign-in budget (otherwise 30 wrong
+  passwords from one IPv6 attacker would lock every IPv6 user out for 15 minutes), but the per-email limit of
+  5 failed sign-ins in 15 minutes is still shared: one IPv6 attacker can block one named user for every IPv6 user.
+  Over IPv4 each user keeps their own address. `deploy.sh` warns when either name has an AAAA record, and the api logs
+  `auth.non-client-address` once per start when such a request arrives. IPv6 end to end (Docker `enable_ipv6`,
+  userland proxy off, an IPv6 subnet next to `COMPOSE_SUBNET`) is not part of this release; see "Known gaps".
 - A checkout of this repository on the VPS, at the release tag you deploy.
 - Release images in the registry. The `release` workflow publishes `ghcr.io/<owner>/<repo>-api` and `-web`
   for every `vMAJOR.MINOR.PATCH` tag. For a private repository run `docker login ghcr.io` on the VPS
@@ -460,4 +468,10 @@ Checklist item 12 asks the operator to run it once on the release commit and kee
   (checklist item 11) has none.
 - A failed removal of an uploaded file can leave an orphaned object in Garage. Nothing sweeps orphans in version 1.
 - The restore drill covers the database only. See "Backup and restore".
+- IPv6 is not published (no AAAA record, see "Before you start"). IPv6 users would reach the api as one shared
+  address. If an AAAA record is published anyway, against this rule: one IPv6 attacker can block one named user for
+  every IPv6 user (5 failed sign-ins), and failed sign-ins from that shared address are bounded only by the hash
+  gate's throughput (at most 4 password checks at a time), so the audit log can grow by one `login_failed` row per
+  attempt at that rate. To be closed by an IPv6-enabled Compose network, proven on a real VPS, before an AAAA record
+  is added.
 - No error tracker and no analytics. Errors are in the logs, with a request id that the app shows to the user.

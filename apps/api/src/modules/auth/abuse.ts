@@ -10,7 +10,13 @@
 // smaller values through `buildApp({ authLimits })`.
 // The client address is `request.ip`, which believes X-Forwarded-For only from TRUST_PROXY (wave 3). An IPv6 client
 // counts by its /64, because one host is usually given a whole /64 and could otherwise rotate addresses freely.
-import { isIP } from "node:net";
+// An address that is not an internet client gets no per-address budget (SEC-12): the proxy itself (TRUST_PROXY, i.e.
+// no usable X-Forwarded-For) and the private network between proxy and api (PROXY_NETWORK, the compose subnet). With
+// Docker's userland proxy every IPv6 client reaches Caddy from the bridge gateway, so a budget on that address would
+// be shared by all of them and 30 wrong passwords would lock every IPv6 user out. Such requests keep the per-email
+// limit (5 per email + IP, SPEC §5.1) and the hash gate.
+import { BlockList, isIP } from "node:net";
+import { ipv6Groups, parseAddressRange, plainAddress } from "../../config/address-range.js";
 import type { HashGateOptions } from "./hash-gate.js";
 
 export interface LimitWindow {
@@ -45,34 +51,6 @@ export function resolveAuthLimits(override: unknown): AuthAbuseLimits {
   };
 }
 
-/** The eight 16-bit groups of an IPv6 address (with an optional dotted IPv4 tail), or null when it is not one. */
-function ipv6Groups(address: string): number[] | null {
-  const halves = address.split("::");
-  if (halves.length > 2) return null;
-  const parse = (part: string): number[] | null => {
-    if (part === "") return [];
-    const out: number[] = [];
-    const pieces = part.split(":");
-    for (const [i, piece] of pieces.entries()) {
-      if (piece.includes(".")) {
-        if (i !== pieces.length - 1 || isIP(piece) !== 4) return null;
-        const [a, b, c, d] = piece.split(".").map(Number) as [number, number, number, number];
-        out.push((a << 8) | b, (c << 8) | d);
-      } else {
-        if (!/^[0-9a-f]{1,4}$/i.test(piece)) return null;
-        out.push(parseInt(piece, 16));
-      }
-    }
-    return out;
-  };
-  const head = parse(halves[0] ?? "");
-  const tail = halves.length === 2 ? parse(halves[1] ?? "") : [];
-  if (!head || !tail) return null;
-  const missing = 8 - head.length - tail.length;
-  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
-  return [...head, ...Array<number>(halves.length === 2 ? missing : 0).fill(0), ...tail];
-}
-
 /**
  * The counter key of a client address: an IPv4 address as it is (also when written IPv4-mapped, `::ffff:a.b.c.d`),
  * an IPv6 address by its /64 prefix, anything else as it is.
@@ -93,4 +71,30 @@ export function clientKey(ip: string): string {
     .slice(0, 4)
     .map((g) => g.toString(16))
     .join(":")}::/64`;
+}
+
+export { plainAddress };
+
+/**
+ * A test for "this resolved address is not an internet client": true for an address inside one of `ranges`
+ * (addresses, CIDR ranges or proxy-addr's named ranges). The config refuses at boot every entry parseAddressRange
+ * cannot use, so an unusable entry here is a programming error and throws instead of being skipped.
+ */
+export function createNonClientMatcher(ranges: readonly string[]): (ip: string) => boolean {
+  const list = new BlockList();
+  let rules = 0;
+  for (const entry of ranges) {
+    const parsed = parseAddressRange(entry);
+    if (!parsed.ok) throw new TypeError(`unusable address range in the proxy configuration (${parsed.reason})`);
+    for (const range of parsed.ranges) {
+      const type = range.family === 4 ? "ipv4" : "ipv6";
+      list.addSubnet(range.address, range.prefix, type);
+      rules += 1;
+    }
+  }
+  if (rules === 0) return () => false;
+  return (ip) => {
+    const plain = plainAddress(ip);
+    return plain !== null && list.check(plain.address, plain.family === 4 ? "ipv4" : "ipv6");
+  };
 }

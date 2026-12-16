@@ -6,6 +6,7 @@
 // `loadConfig` is the only entry point: buildApp() calls it, server.ts turns a ConfigError into exit code 1.
 import { isIP } from "node:net";
 import { z } from "zod";
+import { MIN_IPV4_PREFIX, MIN_IPV6_PREFIX, parseAddressRange } from "./address-range.js";
 
 /** The AUTH_SECRET placeholder of the repository's `.env.example` (a unit test keeps the two in step). */
 export const ENV_EXAMPLE_AUTH_SECRET = "change-me-dev-only-not-a-secret-32-characters-minimum";
@@ -55,6 +56,12 @@ export interface Env {
   CORS_ORIGINS: string[];
   /** Addresses or CIDR ranges of the reverse proxy; empty = no proxy is trusted. Never `true`. */
   TRUST_PROXY: string[];
+  /**
+   * Addresses or CIDR ranges of the private network between the proxy and the api (the compose subnet); empty = none.
+   * A client address resolved inside them, or inside TRUST_PROXY, is not an internet client (Docker's bridge gateway
+   * stands in for every IPv6 client), so the auth module applies no per-address budget to it (SEC-12).
+   */
+  PROXY_NETWORK: string[];
   SMTP_URL?: string;
   MAIL_FROM: string;
   STORAGE_DRIVER: (typeof STORAGE_DRIVERS)[number];
@@ -136,6 +143,14 @@ const proxyList = z
   .transform(list)
   .refine((ranges) => ranges.every(isProxyRange), {
     message: "must list proxy addresses or CIDR ranges; `true` and host names are not accepted",
+  })
+  // The parsed form (address-range.ts): an entry is usable exactly as written or refused, never skipped later. The
+  // message names the rule, not the entry.
+  .superRefine((ranges, ctx) => {
+    for (const range of ranges) {
+      const parsed = parseAddressRange(range);
+      if (!parsed.ok) ctx.addIssue({ code: "custom", message: `an entry ${parsed.reason} (widest: IPv4 /${MIN_IPV4_PREFIX}, IPv6 /${MIN_IPV6_PREFIX}; use the named range uniquelocal for all private addresses)` });
+    }
   });
 
 /** The raw schema: types and formats only. Defaults that depend on NODE_ENV and the cross-field rules come after. */
@@ -159,6 +174,7 @@ const RawEnvSchema = z.object({
   PUBLIC_API_URL: httpUrl.optional(),
   CORS_ORIGINS: originList.optional(),
   TRUST_PROXY: proxyList.optional(),
+  PROXY_NETWORK: proxyList.optional(),
   SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
   MAIL_FROM: z.string().optional(),
   STORAGE_DRIVER: z.enum(STORAGE_DRIVERS).optional(),
@@ -344,6 +360,7 @@ function finalize(raw: Partial<RawEnv> & Partial<Env>): Env {
     PUBLIC_API_URL: raw.PUBLIC_API_URL ?? "http://localhost:8080",
     CORS_ORIGINS: raw.CORS_ORIGINS ?? [new URL(publicWebUrl).origin],
     TRUST_PROXY: raw.TRUST_PROXY ?? [],
+    PROXY_NETWORK: raw.PROXY_NETWORK ?? [],
     SMTP_URL: raw.SMTP_URL ? withSmtpTimeouts(raw.SMTP_URL) : raw.SMTP_URL,
     MAIL_FROM: raw.MAIL_FROM ?? "Nomodesk <no-reply@nomodesk.localhost>",
     STORAGE_DRIVER: storageDriver,

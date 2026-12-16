@@ -45,6 +45,22 @@ envset() {
 }
 
 # compose ARGS... -> docker compose against the prod stack with the env file.
+# SEC-12: warns for each host name that has an AAAA record. Version 0.1.0 publishes IPv4 only: with Docker's userland
+# proxy every IPv6 client reaches Caddy, and so the api, from the bridge gateway, not from its own address (see
+# docs/deploy.md, "Before you start"). Needs node (a documented prerequisite); a lookup error is not a finding.
+warn_aaaa_records() {
+  local name found
+  command -v node >/dev/null || { warn "node not found: cannot check the DNS names for AAAA records"; return 0; }
+  for name in "$@"; do
+    [ -n "$name" ] || continue
+    # One try, 2 s: a slow or broken resolver must not hold up the deploy (a lookup error prints nothing).
+    found="$(node -e 'const r = new (require("node:dns").promises.Resolver)({ timeout: 2000, tries: 1 }); r.resolve6(process.argv[1]).then((a) => console.log(a.join(" ")), () => {})' "$name" 2>/dev/null || true)"
+    if [ -n "$found" ]; then
+      warn "$name has an AAAA record ($found). Remove it: IPv6 clients would reach the api as one shared address (docs/deploy.md, SEC-12)."
+    fi
+  done
+}
+
 compose() { docker compose --env-file "${ENV_FILE:-deploy/.env}" -f "${COMPOSE_FILE_PROD:-docker/compose.prod.yml}" "$@"; }
 
 # service_running NAME -> 0 when the compose service has a running container.

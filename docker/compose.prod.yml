@@ -65,6 +65,9 @@ services:
       CORS_ORIGINS: ${CORS_ORIGINS:-https://${WEB_DOMAIN}}
       # Caddy's fixed address on the network below: request.ip is the client address Caddy saw, not Caddy's.
       TRUST_PROXY: ${CADDY_IP:-172.31.250.10}
+      # The compose network below: an address from it (the bridge gateway that stands in for IPv6 and hairpin clients,
+      # or another container) is not a client, so the api gives it no per-address sign-in/reset budget (SEC-12).
+      PROXY_NETWORK: ${COMPOSE_SUBNET:-172.31.250.0/24}
       SMTP_URL: ${SMTP_URL:-}
       MAIL_FROM: ${MAIL_FROM:-}
       # Empty = s3 when S3_ENDPOINT is set, otherwise off (SPEC §8). The api refuses to boot when S3_ENDPOINT is set
