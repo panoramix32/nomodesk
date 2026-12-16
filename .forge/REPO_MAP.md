@@ -161,3 +161,48 @@
 - Wave 3 ownership: `packages/shared` and `packages/api-client` belong to T-33 only; `apps/api/drizzle` and `db/schema` to T-34; `modules/attachments`, `matters`, `matters-write`, `search`, `clients-write`, `system` to T-35; `modules/events`, `actions` and `seed` to T-34; `apps/api/src/config` to T-29. A card that needs a change there reports it.
 - Worktrees: check `git log -1` first. At the time of writing `origin/main` stops at the tests-first commit d4442ae, 57 commits behind local `main`; a worktree cut from it has no wave 2 code.
 - Red proof: automatic targeting only sees files changed since `wave start`. A tests-first set committed before that needs `--red-proof --all` or `--files`.
+
+## Built in wave 3 (actual, 16 Dec 2026)
+> All wave 3 cards and the integration fixes W3-INT-1 to W3-INT-7, on `main`. The module-local problem constants named under "Traps for wave 3" are gone: every code is in `PROBLEM_CODES`.
+
+### apps/api
+- `drizzle/0001_links_order_chain_matter.sql` (+ `meta/0001_snapshot.json`) — `event_links.position`, `chains` unique `(id, matter_id)`, `actions (chain_id, matter_id)` foreign key; pre-check stops on a step in another matter's chain; constraints `NOT VALID` then `VALIDATE`. Test: `src/db/schema/migrate-0001.int.test.ts`.
+- `src/plugins/json-body.ts` — app-wide JSON parser, registered first in `app.ts`: an empty body with `Content-Type: application/json` is no body; anything else goes to Fastify's parser.
+- `src/modules/ical/framework-errors.ts` — `handleFrameworkError`, `MAX_PARAM_LENGTH` (wired in `app.ts` as `frameworkErrors` and `routerOptions.maxParamLength`): a badly encoded or over-long URL is routed again, so a bad feed token answers like an unknown one. Never logs the URL.
+- `src/modules/ical/` — `routes.ts` (`GET | POST | DELETE /me/calendar-feed`, public `GET /ical/:token/nomodesk.ics`), `token.ts` (`newFeedToken`, `hashFeedToken`, `feedUrl`), `ics.ts` (`buildIcs`, folding, escaping), `service.ts` (`FEED_WINDOW` 30 days back, 365 ahead; `FEED_LIMITS` 60 per token and 30 unknown per IP an hour; `revokeForPerson`), `repo.ts`.
+- `src/modules/calendar/` — `GET /calendar`; `service.ts` `buildCalendar`, `daysOf`, `calendarCounts`; `repo.ts`.
+- `src/modules/finance/` — `GET /finance/statement`, `GET | POST /invoices`, `DELETE /invoices/:invoiceId`, `POST /invoices/:invoiceId/payments`, `DELETE /payments/:paymentId`; `reads.ts` (`inReadSnapshot`, `readStatementInputs`), `writes.ts` (`financeWrites`), `service.ts` (`buildStatement`, `buildNewInvoice`, `assertPaymentFits`, `LEDGER_MONTHS` 3, `RECEIPT_MONTHS` 6), `repo.ts`.
+- `src/modules/people/` — `GET /people`, admin `GET | POST /users`, `PATCH /users/:personId`, resend invite, external create and update; `guard.ts` (`requireAdmin`, `fieldError`, `fieldConflict`, `isUniqueViolation`), `order.ts` (`sortPeople`: users before externals, by name), `service.ts` (`peopleService`, `buildUserPatch`, `leavesAnAdmin`).
+- `src/modules/taxonomy/` — category and template lists; admin category create and update, template create, save, review, archive; `service.ts` (`assembleTemplates`, `buildCategoryPatch`, `contentChanged`, `nameTaken`).
+- `src/modules/privacy/` — `GET /clients/:clientId/export` (ZIP), `DELETE /clients/:clientId`, `GET /me/export`, `DELETE /users/:personId`; `service.ts` (`collectClientExport`, `planClientArchive`, `deleteClientRows`, `removeUserRows`, `buildMyDataExport`, `withConflictRetry`, `CLIENT_EXPORT_LIMIT` 5 an hour), `archive.ts` (`writeClientArchive`, `appendEntry`), `names.ts` (`safeSegment`, `UniqueNames`, `matterFolders`, `filePaths`), `repo.ts`.
+- `src/modules/system/` — `GET /business-date` (`service.ts` `businessDateAnswer`), not audited.
+- `src/cli/storage-check.ts` — `node dist/cli/storage-check.js`: writes, reads back, compares and deletes a 1 MiB object through the configured driver; exit 0 or 1.
+
+### packages/shared (contract owner T-33)
+- `problem.ts` — the 12 former module-local codes plus `personDuplicateEmail` and `templateDuplicateName`; one source for API and web.
+- `common.ts` — text rules `freeText`, `requiredText(max)`, `optionalText(max)`; `storedCents`, `StoredCents`, `MAX_STORED_CENTS`; `BusinessDateResponse`.
+- `domain/text.ts` — `textFault`, `freeTextCheck` (control characters, broken encoding). `domain/templates.ts` — `dueFromAnchor(step, base)`.
+- `routes.ts` — `businessDate` added; every other wave 3 route was already in the table.
+
+### apps/web
+- `features/calendar/` — `CalendarScreen`, `MonthGrid`, `WeekList`, `Agenda`, `model.ts` (civil-date arithmetic, `MAX_RANGE_DAYS` 62), `queries.ts`. Page `app/(app)/calendar/` also mounts `IcalPanel`.
+- `features/ical/` — `IcalPanel`, `state.ts` (the feed URL lives only in the panel's state), `owner.ts` (dropped when the signed-in person changes), `queries.ts`.
+- `features/finance/` — `FinanceScreen`, `Statement`, `BillableLedger`, `InvoicesLedger`, `ReceiptsTable`, `RecordInvoiceForm`, `PaymentDialog`, `DeleteInvoiceDialog`; `useGuardedWrite.ts` (one request per press, an unanswered write is never resent), `problems.ts`, `money.ts`, `months.ts`, `queries.ts` (`useBusinessDate`, key `["finance","business-date"]`).
+- `features/settings/shell/` — `SettingsFrame`, `SettingsNav`, `sections.ts` (four routes), `useIsAdmin`. `categories/` — `CategoriesScreen`, add, rename, archive dialogs, `groups.ts`, `mutations.ts`. `templates/` — `TemplatesScreen`, `TemplateEditor`, `TemplateCard`, `StepFields`, `draft.ts`. `users/` — `UsersScreen`, `InviteDialog`, `EditUserDialog`, `ExternalDialog`, `ResendInvite`, `useGuardedCreate.ts`, `rate.ts`. `audit/` — `AuditScreen`, `rows.ts`.
+- `features/privacy/` — `ClientDataControls` (mounted by `features/client/ClientDangerZone.tsx`), `DeleteClientDialog`, `DownloadStatus`, `purge.ts` (drops the query cache after a deletion), `download.ts` + `useFileDownload.ts` (fetch first, then hand to the browser), `outcome.ts`, `names.ts` (typed confirmation, NFC).
+- `features/account/MyDataPanel.tsx` — own-data download, mounted by `AccountScreen`.
+- `features/legal/` — `LegalPage`, `LegalVersion`, `PublicFooter`, `content.ts`; pages `app/(public)/legal/{terms,privacy,cookies}`; `app/(public)/layout.tsx` renders the footer.
+- `features/matter/timeline/` — `EntryLinksEditor`, `EntryFilesEditor` inside `EntryEditForm`.
+- `components/ui/Dialog.tsx` — children in `.dialog-body`, `footer` in `.dialog-foot` (`styles/components.css`). `components/ui/Ledger.tsx` — `explicitRoles` writes the table roles out, for tables restyled as stacked blocks at 390 px (`InvoicesLedger`, `UsersScreen`).
+- `nav.ts` — all five destinations enabled.
+
+### Infrastructure and documents
+- `docker/Caddyfile` — one log filter, kept identical on the default logger and each site's access log: `/ical/<token>` and every query string become `REDACTED`, `Referer`, cookies and authorisation headers deleted.
+- `docker/compose.prod.yml` — fixed network (`COMPOSE_SUBNET`, `ip_range` `COMPOSE_IP_RANGE`), Caddy on `CADDY_IP`, the api's `TRUST_PROXY` set to that one address; the api service receives every variable of its environment schema except `DATABASE_URL`, `STORAGE_FS_DIR` and `FIXED_NOW`.
+- `deploy/smoke-local.sh` — production stack with Garage and seed, then `storage-check`, `deploy/smoke-upload.mjs` (sign in, upload, download byte-identical, delete, through Caddy) and the probe-token check of Caddy's output. `deploy/smoke.sh` — `SMOKE_EXPECT_STORAGE=ok` also requires `storage` in `/health`.
+- `docs/deploy.md`, `docs/pre-production-checklist.md`, `docs/dpa-template.md`, `docs/subprocessors.md`.
+
+### Tests
+- `apps/api/test/ac/` (wave 3): `admin`, `business-date`, `calendar`, `finance`, `gdpr`, `ical`, `limits-w3`, `links-w3`, `lookup-w3`, `migration-0001`, `perm-audit-w3` (`.int.test.ts`), `production-wiring.test.ts`. Helpers: `test/helpers/ac/wave3-office.ts`, `wave3-data.ts`.
+- `apps/web/test/ac/` (wave 3): `calendar`, `finance`, `ical`, `settings`, `client-data`, `legal`, `entry-links`, `lookup-w3`, `nav-w3`. Fixtures: `demo-api-w3-office.ts`, `demo-api-w3-admin.ts`, `route-w3-office.tsx`, `route-w3-admin.tsx`.
+- `packages/shared/test/ac/wave3-contract.test.ts`; `packages/repo-checks/test/wave3-wiring.test.ts` (problem codes, production wiring, Node 24, documents); `e2e/tests/wave3-screens.spec.ts`.
