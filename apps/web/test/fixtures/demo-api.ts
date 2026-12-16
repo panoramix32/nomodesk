@@ -640,6 +640,7 @@ export function categoriesResponse() {
       groupName: c.group,
       sortOrder: index + 1,
       archived: false,
+      matterCount: MATTERS.filter((m) => m.cat === c.id).length,
     })),
   });
 }

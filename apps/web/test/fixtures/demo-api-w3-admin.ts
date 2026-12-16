@@ -155,6 +155,7 @@ export function installAdminApi(options: AdminApiOptions = {}): AdminApi {
           groupName: parsed.data.groupName,
           sortOrder: parsed.data.sortOrder ?? Math.max(...categories.map((c) => c.sortOrder)) + 1,
           archived: false,
+          matterCount: 0,
         });
         categories.push(created);
         return HttpResponse.json(created, { status: 201 });
