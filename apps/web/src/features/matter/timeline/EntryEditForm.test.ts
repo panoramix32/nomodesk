@@ -186,7 +186,20 @@ describe("entry edit form: files", () => {
     const api = installOfficeApi();
     api.seedEntry({ links: false });
     const form = await openForm();
-    server.use(http.delete(`${API}/attachments/:id`, () => problem(404, PROBLEM_CODES.notFound), { once: true }));
+    // "Already gone" is a fact about the server: somebody else removed the file, so the entry is read again without it. The
+    // handler removes it for real (a first DELETE) and then answers the 404 of the second. A bare 404 would leave the file
+    // stored, and the refetch the form does after a removal would list it again (the test passed only while the list was
+    // between the local drop and that refetch).
+    server.use(
+      http.delete(
+        `${API}/attachments/:id`,
+        async ({ params }) => {
+          await fetch(`${API}/attachments/${String(params.id)}`, { method: "DELETE" });
+          return problem(404, PROBLEM_CODES.notFound);
+        },
+        { once: true },
+      ),
+    );
     await userEvent.click(within(form).getByRole("button", { name: removeName("ektesi.pdf") }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: m.entryFiles.confirm }));
     await waitFor(() => expect(within(form).queryByRole("button", { name: removeName("ektesi.pdf") })).toBeNull());
