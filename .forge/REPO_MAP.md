@@ -87,7 +87,7 @@
 - `e2e/lighthouse.mjs` — `runLighthouse`, used by the Lighthouse acceptance test and by the gate step, auditing `/signin` [T-11]
 
 ## Infrastructure (Forge scaffold, completed by T-29; documents by T-42)
-- `docker/` — Dockerfiles for api and web, Caddyfile, compose files for dev, test, prod and smoke, Garage config
+- `docker/` — Dockerfiles for api and web, Caddyfile, compose files for dev, test, prod and smoke, Garage config; `compose.pretesting.yml` — the prod stack without Caddy or published ports, behind an existing Traefik on the external network `coolify`, api under `/api` (guide: `docs/deploy-pretesting.md`) [CR-001]
 - `deploy/` — deploy, backup, restore, restore drill, smoke, storage init, `.env.example` for the server
 - `docs/` — deployment notes (same-site domains, storage profile, seed), pre-production checklist, DPA template, subprocessor list [T-42]
 - `.nvmrc` — Node 24, with `engines` `>=24` in the root `package.json` [T-29; merged only once the build machine runs Node 24]

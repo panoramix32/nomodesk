@@ -1,12 +1,12 @@
 // Wrappers around the six Better Auth paths the API routes (SPEC §6). They use the Better Auth client with the API
-// origin as base URL and `/auth` as base path, send the session cookie (`credentials: "include"`) and reject with
-// `ApiError` like every other call.
+// base URL plus `/auth`, send the session cookie (`credentials: "include"`) and reject with `ApiError` like every
+// other call.
 import { AUTH_BASE_PATH } from "@nomodesk/shared";
 import { createAuthClient } from "better-auth/client";
 import { ApiError } from "./errors.js";
 
 export interface AuthApiOptions {
-  /** API origin, e.g. `https://api.example.org`. */
+  /** API base URL, e.g. `https://api.example.org` or, behind a path prefix, `https://app.example.org/api`. */
   baseUrl: string;
   fetch?: typeof fetch;
 }
@@ -64,8 +64,9 @@ export function createAuthApi(options: AuthApiOptions): AuthApi {
 
   function makeClient() {
     return createAuthClient({
-      baseURL: baseUrl,
-      basePath: AUTH_BASE_PATH,
+      // The auth path is part of the base URL because Better Auth ignores `basePath` when the base URL already has a
+      // path (`https://host/api`, the API behind a prefix on the web domain) and would call `/api/sign-in/email`.
+      baseURL: `${baseUrl}${AUTH_BASE_PATH}`,
       fetchOptions: {
         credentials: "include",
         customFetchImpl: (input, init) => (options.fetch ?? globalThis.fetch)(input, init),

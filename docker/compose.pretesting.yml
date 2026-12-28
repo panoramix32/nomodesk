@@ -1,0 +1,199 @@
+# Pretesting stack for a host where a Traefik v3 proxy (for example Coolify's) already owns ports 80 and 443.
+# One domain: https://${WEB_DOMAIN}/ is the web app, https://${WEB_DOMAIN}/api is the api (the proxy strips /api).
+# Guide: docs/deploy-pretesting.md. Always run with the env file:
+#   docker compose --env-file deploy/.env -f docker/compose.pretesting.yml <cmd>
+#
+# Same services, hardening, health checks and variables as docker/compose.prod.yml (keep the two in step), without
+# Caddy: nothing here publishes a port. Differences:
+#   - web and api also join the proxy's network `coolify`, which other projects share. db and storage never do.
+#   - Names such as `db`, `storage` or `api` may belong to other projects on that network, and the api is on both
+#     networks. So everything of ours is reached by an alias that starts with nomodesk- on the private network.
+#   - The images are built on the server (`build`), not pulled from a registry.
+name: nomodesk
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  init: true
+
+services:
+  api:
+    <<: *hardening
+    image: nomodesk-api:${APP_VERSION:-latest}
+    build: { context: .., dockerfile: docker/Dockerfile.api }
+    restart: unless-stopped
+    networks:
+      default: { aliases: [nomodesk-api] }
+      coolify: {}
+    # The variables of docker/compose.prod.yml. An empty value counts as unset in the api, so `${X:-}` means "the api's
+    # default".
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "8080"
+      APP_VERSION: ${APP_VERSION:-latest}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PGHOST: nomodesk-db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:?set POSTGRES_USER in deploy/.env}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      PGDATABASE: ${POSTGRES_DB:?set POSTGRES_DB in deploy/.env}
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in deploy/.env}
+      PUBLIC_WEB_URL: https://${WEB_DOMAIN}
+      # With the /api path: https://<WEB_DOMAIN>/api. The web image is built with the same value.
+      PUBLIC_API_URL: ${PUBLIC_API_URL:?set PUBLIC_API_URL in deploy/.env}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://${WEB_DOMAIN}}
+      # The proxy has no fixed address on the shared network, so both are normally that network's range. Every container
+      # on it can then state any client address (docs/deploy-pretesting.md, "Trusted proxy"). No default on purpose.
+      TRUST_PROXY: ${TRUST_PROXY:?set TRUST_PROXY in deploy/.env}
+      PROXY_NETWORK: ${PROXY_NETWORK:?set PROXY_NETWORK in deploy/.env}
+      SMTP_URL: ${SMTP_URL:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-}
+      STORAGE_QUOTA_BYTES: ${STORAGE_QUOTA_BYTES:-}
+      UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-}
+      # Fixed, not a variable: the proxy's limit (nomodesk-api-body below) takes plain bytes only, so the two are
+      # written side by side. Change both together; 25MB is 25 000 000 bytes.
+      MAX_BODY_SIZE: 25MB
+      # http://nomodesk-storage:3900 with the storage profile, not the http://storage:3900 of deploy/.env.example.
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-garage}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-true}
+      AUDIT_RETENTION_MONTHS: ${AUDIT_RETENTION_MONTHS:-}
+      DEMO_MODE: ${DEMO_MODE:-false}
+      # Only for the one seed run (`node dist/seed.js`); keep it out of deploy/.env.
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:-}
+    # Traefik reads the labels of healthy containers only, so api and web each declare the middlewares they use: neither
+    # loses its headers while the other restarts. The header values are those of docker/Caddyfile; an empty custom
+    # header is removed. The Content-Security-Policy belongs to the app and is never set here.
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: coolify
+      traefik.http.routers.nomodesk-api.rule: "Host(`${WEB_DOMAIN:?set WEB_DOMAIN in deploy/.env}`) && (Path(`/api`) || PathPrefix(`/api/`))"
+      traefik.http.routers.nomodesk-api.priority: "1100"
+      traefik.http.routers.nomodesk-api.entrypoints: https
+      traefik.http.routers.nomodesk-api.tls: "true"
+      traefik.http.routers.nomodesk-api.tls.certresolver: letsencrypt
+      traefik.http.routers.nomodesk-api.middlewares: nomodesk-api-headers,nomodesk-api-body,nomodesk-api-strip
+      traefik.http.routers.nomodesk-api.service: nomodesk-api
+      traefik.http.services.nomodesk-api.loadbalancer.server.port: "8080"
+      traefik.http.middlewares.nomodesk-api-strip.stripprefix.prefixes: /api
+      traefik.http.middlewares.nomodesk-api-body.buffering.maxrequestbodybytes: "25000000"
+      traefik.http.middlewares.nomodesk-api-headers.headers.stsseconds: "31536000"
+      traefik.http.middlewares.nomodesk-api-headers.headers.stsincludesubdomains: "true"
+      traefik.http.middlewares.nomodesk-api-headers.headers.contenttypenosniff: "true"
+      traefik.http.middlewares.nomodesk-api-headers.headers.referrerpolicy: strict-origin-when-cross-origin
+      traefik.http.middlewares.nomodesk-api-headers.headers.permissionspolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+      traefik.http.middlewares.nomodesk-api-headers.headers.framedeny: "true"
+      traefik.http.middlewares.nomodesk-api-headers.headers.customresponseheaders.Server: ""
+      traefik.http.middlewares.nomodesk-api-headers.headers.customresponseheaders.X-Powered-By: ""
+    depends_on:
+      db: { condition: service_healthy }
+      storage: { condition: service_healthy, required: false }
+    logging: *logging
+
+  web:
+    <<: *hardening
+    image: nomodesk-web:${APP_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.web
+      # Inlined at build time: rebuild the web image after changing PUBLIC_API_URL.
+      args: { NEXT_PUBLIC_API_URL: "${PUBLIC_API_URL:?set PUBLIC_API_URL in deploy/.env}" }
+    restart: unless-stopped
+    networks:
+      default: { aliases: [nomodesk-web] }
+      coolify: {}
+    environment:
+      NODE_ENV: production
+      APP_VERSION: ${APP_VERSION:-latest}
+      # Not read by the web app today (the browser calls the api); kept as in production, with our own alias.
+      API_INTERNAL_URL: http://nomodesk-api:8080
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: coolify
+      traefik.http.routers.nomodesk-web.rule: "Host(`${WEB_DOMAIN:?set WEB_DOMAIN in deploy/.env}`)"
+      traefik.http.routers.nomodesk-web.priority: "1000"
+      traefik.http.routers.nomodesk-web.entrypoints: https
+      traefik.http.routers.nomodesk-web.tls: "true"
+      traefik.http.routers.nomodesk-web.tls.certresolver: letsencrypt
+      traefik.http.routers.nomodesk-web.middlewares: nomodesk-web-headers
+      traefik.http.routers.nomodesk-web.service: nomodesk-web
+      traefik.http.services.nomodesk-web.loadbalancer.server.port: "3000"
+      # Plain HTTP, every path of the host (/api too): only a redirect.
+      traefik.http.routers.nomodesk-http.rule: "Host(`${WEB_DOMAIN:?set WEB_DOMAIN in deploy/.env}`)"
+      traefik.http.routers.nomodesk-http.priority: "1000"
+      traefik.http.routers.nomodesk-http.entrypoints: http
+      traefik.http.routers.nomodesk-http.middlewares: nomodesk-https-redirect
+      traefik.http.routers.nomodesk-http.service: nomodesk-web
+      traefik.http.middlewares.nomodesk-https-redirect.redirectscheme.scheme: https
+      traefik.http.middlewares.nomodesk-https-redirect.redirectscheme.permanent: "true"
+      traefik.http.middlewares.nomodesk-web-headers.headers.stsseconds: "31536000"
+      traefik.http.middlewares.nomodesk-web-headers.headers.stsincludesubdomains: "true"
+      traefik.http.middlewares.nomodesk-web-headers.headers.contenttypenosniff: "true"
+      traefik.http.middlewares.nomodesk-web-headers.headers.referrerpolicy: strict-origin-when-cross-origin
+      traefik.http.middlewares.nomodesk-web-headers.headers.permissionspolicy: "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()"
+      traefik.http.middlewares.nomodesk-web-headers.headers.framedeny: "true"
+      traefik.http.middlewares.nomodesk-web-headers.headers.customresponseheaders.Server: ""
+      traefik.http.middlewares.nomodesk-web-headers.headers.customresponseheaders.X-Powered-By: ""
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
+
+  db:
+    image: postgres:17.11-alpine@sha256:b0f9560a2de083e2cc7382e75f808c7381a32852a7ec49117deedb300e552b24
+    restart: unless-stopped
+    shm_size: 256mb
+    stop_grace_period: 1m
+    networks:
+      default: { aliases: [nomodesk-db] }
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER in deploy/.env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB in deploy/.env}
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    logging: *logging
+
+  # S3-compatible object storage (COMPOSE_PROFILES=storage in deploy/.env). Initialise it once:
+  #   COMPOSE_FILE_PROD=docker/compose.pretesting.yml bash deploy/storage-init.sh
+  storage:
+    image: dxflrs/garage:v2.4.1@sha256:9c96caa2612d3411acc5b0e6701fb238dbfba33e533a6d7d3d811a4b12d0d020
+    profiles: ["storage"]
+    restart: unless-stopped
+    networks:
+      default: { aliases: [nomodesk-storage] }
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET:-}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN:-}
+      RUST_LOG: ${GARAGE_LOG:-garage=warn}
+    volumes: [./garage.toml:/etc/garage.toml:ro, storage_meta:/var/lib/garage/meta, storage_data:/var/lib/garage/data]
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging: *logging
+
+volumes: { dbdata: {}, storage_meta: {}, storage_data: {} }
+
+networks:
+  # Private to this project (nomodesk_default).
+  default: {}
+  # The proxy's network. It exists before this stack; Compose neither creates nor removes it.
+  coolify:
+    external: true
+    name: coolify
