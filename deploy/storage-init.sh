@@ -22,7 +22,7 @@ if [ "${1:-}" = "--dev" ]; then
 else
   [ -f "$ENV_FILE" ] || die "$ENV_FILE not found"
   profile_enabled storage || die "add COMPOSE_PROFILES=storage to $ENV_FILE first"
-  SC=(docker compose --env-file "$ENV_FILE" -f docker/compose.prod.yml)
+  SC=(docker compose --env-file "$ENV_FILE" -f "${COMPOSE_FILE_PROD:-docker/compose.prod.yml}")
   # deploy/smoke-local.sh initialises the Garage of its own throwaway project.
   if [ -n "${STORAGE_INIT_PROJECT:-}" ]; then SC+=(-p "$STORAGE_INIT_PROJECT"); fi
   ENDPOINT=http://storage:3900
