@@ -155,5 +155,58 @@
     "beforeRealData": true,
     "exploit": "This is the residual of SEC-12, documented in docs/deploy.md:471. With an AAAA record and the IPv4-only compose network, every IPv6 client resolves to the bridge gateway in PROXY_NETWORK. Per-address budgets are skipped there, so five wrong passwords for maria@... from any IPv6 host give 429 to every IPv6 user signing in as her for 15 minutes (per email+IP key on the shared address). Rotating e-mails over IPv6 is then limited only by the hash gate, so login_failed audit rows (undeletable for 24 months) can grow at hash-gate throughput. Mitigations in place: the docs forbid AAAA for v0.1.0, deploy.sh warns when one exists, and the api logs a warning on the first non-client request.",
     "fix": "Before any AAAA record: run the compose network with IPv6 enabled and userland-proxy off, proven on the real VPS, so Caddy sees real IPv6 client addresses (then drop the PROXY_NETWORK exemption for clients). Until then keep deploy.sh's AAAA check and consider making it refuse rather than warn."
+  },
+  {
+    "id": "SEC-14",
+    "severity": "medium",
+    "title": "Pretesting: every container on the shared proxy network can reach the api directly and choose its client address, so all address-keyed sign-in limits can be bypassed",
+    "file": "docker/compose.pretesting.yml:52",
+    "found": "CR-001",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "docs/deploy-pretesting.md:67 sets TRUST_PROXY and PROXY_NETWORK to the whole range of `coolify`, and api joins that network (compose.pretesting.yml:31). A compromised container of another project posts to http://api:8080/auth/sign-in/email with a new X-Forwarded-For each time. The per email+IP key (apps/api/src/modules/auth/routes.ts:92) and the per-client budget both change with it, so guessing one account's password is bounded only by the hash gate, and login_failed audit rows carry invented addresses. The direct route also skips TLS, the proxy's headers and its 25 MB limit, and proxy-to-container traffic is plain HTTP on a bridge shared with other projects. The docs (line 75-77) mention only the per-address limits and 'the logs'.",
+    "fix": "Now: extend 'Trusted proxy' in the docs: the 5-per-email limit is bypassed too, audit addresses are not evidence, the api is reachable without TLS/headers/body limit, and the proxy entrypoints must not use forwardedHeaders.insecure or trust public ranges. Before real data: a dedicated network holding only the proxy, web and api, with TRUST_PROXY/PROXY_NETWORK set to its range; make the network name a variable (external network name and both traefik.docker.network labels) so this needs no file edit, and add it as an item to docs/pre-production-checklist.md."
+  },
+  {
+    "id": "SEC-15",
+    "severity": "low",
+    "title": "Pretesting: S3_ENDPOINT is taken unchecked from .env, and the example value http://storage:3900 can resolve to another project's container",
+    "file": "docker/compose.pretesting.yml:63",
+    "found": "CR-001",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "The operator copies deploy/.env.example and keeps S3_ENDPOINT=http://storage:3900, which deploy/storage-init.sh also prints as its last line. The api is on both networks, so if another project has a `storage` name on `coolify`, attachment uploads can go to that container over plain HTTP. The S3 secret itself is not sent (signed requests). Only a docs table row and a 'ignore it' note prevent this; PGHOST and API_INTERNAL_URL are fixed to nomodesk- aliases and are not affected.",
+    "fix": "Fix the value in compose.pretesting.yml like PGHOST: S3_ENDPOINT: http://nomodesk-storage:3900 (STORAGE_DRIVER=off when the storage profile is not used), and let storage-init.sh print an endpoint that matches the compose file in use."
+  },
+  {
+    "id": "SEC-16",
+    "severity": "low",
+    "title": "Pretesting: credential-bearing URLs are kept out of the proxy's logs only by a sentence in the docs, and the reset token now also travels in the Referer of /api calls",
+    "file": "docs/deploy-pretesting.md:116",
+    "found": "CR-001",
+    "status": "open",
+    "beforeRealData": true,
+    "exploit": "The operator or another project turns on Traefik's access log: /api/ical/<token> and /reset-password?token=... are written in clear, readable by whoever administers the shared proxy. With web and api on one origin, strict-origin-when-cross-origin also sends the full reset-page URL as Referer on every /api call from that page (the token stays in the address bar, ResetPasswordScreen.tsx:25), so logging only the api router still leaks it. The api's own logs omit URLs and headers.",
+    "fix": "Give a check command in the docs that shows the access log is off, to be repeated after every proxy update, name the Referer case, and say that calendar feeds must be regenerated if the log was ever on. Set referrer 'no-referrer' in the metadata of the reset-password page. Before real data: an access log with URI and Referer dropped at the proxy, or keep it off as an item of docs/pre-production-checklist.md."
+  },
+  {
+    "id": "SEC-17",
+    "severity": "low",
+    "title": "The real pretesting host name and internal network range are committed in the change record of a public repository",
+    "file": ".forge/changes/CR-001.md:10",
+    "found": "CR-001",
+    "status": "open",
+    "exploit": "The GitHub repository is public. Lines 10, 15 and 60 name the real pretesting host and the range of its proxy network, and line 60-63 describe the proxy set-up. Once pushed, anyone can link this code, its open findings and the trust weakness of SEC-14 to a live server. The branch is not on the remote yet (checked with git ls-remote).",
+    "fix": "Before the first push, replace the host name with nomodesk.example.org and drop the range, and rewrite the unpushed branch commits (or squash on merge) so that the values are in no pushed commit. The user decides on the history rewrite."
+  },
+  {
+    "id": "SEC-18",
+    "severity": "low",
+    "title": "Pretesting: the web router has no request body limit, unlike Caddy in production",
+    "file": "docker/compose.pretesting.yml:127",
+    "found": "CR-001",
+    "status": "open",
+    "exploit": "docker/Caddyfile applies the 25 MB limit to both sites; here only the /api router has the buffering middleware. Anyone can stream very large POST bodies to / and use the shared host's bandwidth and web connections. Next.js caps the copy its proxy step keeps at 10 MB per request, so memory per request is bounded; the impact is availability only.",
+    "fix": "Add a nomodesk-web-body buffering middleware with a small maxrequestbodybytes (for example 1000000; the web app takes no uploads) to the nomodesk-web router, and correct docs/deploy-pretesting.md 'Limits'."
   }
 ]

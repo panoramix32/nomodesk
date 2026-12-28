@@ -1493,7 +1493,11 @@
       "reason": "no gate summary (.forge/gate/last.json)"
     },
     "attempts": [],
-    "review": null
+    "review": {
+      "result": "pass",
+      "at": "2026-12-28T13:12:29.723Z",
+      "summary": "SPEC PASS, VERDICT PASS at a3729e4 (forge:code-reviewer): AC-AUTH-23, AC-OPS-11, AC-OPS-12 implemented and tested; no blocking finding; 5 minor. After the review: docs/deploy-pretesting.md extended (trusted-proxy consequence, access-log check, buffering, compression, backup/restore), REPO_MAP updated, host name removed from the CR file. Deferred minors: S3_ENDPOINT stays a variable (SEC-15), no body limit on the web router (SEC-18)."
+    }
   },
   "closedChanges": [],
   "history": [
@@ -1527,5 +1531,5 @@
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-28T12:21:18.175Z"
+  "updatedAt": "2026-12-28T13:12:29.723Z"
 }

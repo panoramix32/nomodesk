@@ -74,7 +74,11 @@ If it prints more than one range, separate them with commas.
 
 The consequence: **every container on that shared network is trusted to state the client address**, not only the proxy.
 The containers of the other projects on the network can reach the api directly and send a made-up address, which defeats the
-per-address sign-in limits and puts false addresses in the logs. Accept this only on a host where you trust all of them.
+per-address sign-in limits and puts false addresses in the logs. Because the limit of failed sign-ins per email is counted
+per email and address, a container on that network can also keep guessing one person's password past that limit. Such a
+request skips the proxy altogether: no TLS, no body limit, no security headers. Accept this only on a host where you trust
+all of them, and only with demonstration data. Never switch on the proxy's `forwardedHeaders.insecure` option: it would
+extend the same trust to the whole internet.
 
 The stricter alternative is a dedicated network that holds only the proxy, `web` and `api`, with `TRUST_PROXY` and
 `PROXY_NETWORK` set to its range. It needs a change to the proxy (connect it to that network) and to the Compose file
@@ -116,7 +120,18 @@ To update, check out the new commit and run the steps again. Migrations are forw
 - **The proxy's access log must stay off.** Calendar-feed URLs (`/ical/<token>`) and reset and invitation links carry
   credentials. Caddy removes them from its logs in production; Traefik labels cannot do that. With the access log on, the
   tokens of every project user land in it. The proxy's error and debug logs are outside this stack too: keep the level at
-  its default.
+  its default. To check, list the proxy's start arguments and make sure none begins with `--accesslog` (the container
+  name is the proxy's, `coolify-proxy` under Coolify):
+  `docker inspect coolify-proxy --format '{{join .Args "\n"}}' | grep -i accesslog || echo "access log off"`.
+- **Before real data:** a dedicated proxy network (see "Trusted proxy") and a proxy that redacts or does not log request
+  paths. Add both to the list in [pre-production-checklist.md](pre-production-checklist.md) when this layout is to carry
+  more than demonstration data.
+- **The body limit buffers.** Traefik's buffering middleware, which enforces the 25 MB limit on `/api`, also holds each
+  api response in the proxy (in memory, then on disk) before sending it on, attachment downloads included.
+- **No compression at the proxy.** Caddy compresses responses in production; this layout adds no compression middleware,
+  so api responses go out as the api sends them.
+- **Backup and restore** use the scripts in `deploy/` as in [deploy.md](deploy.md), with
+  `COMPOSE_FILE_PROD=docker/compose.pretesting.yml` set for each of them.
 - **The read timeout belongs to the whole proxy.** Traefik sets it per entrypoint, not per project. If a large upload on a slow
   connection is cut off, only a change to the proxy, for every project on the host, can help.
 - The proxy limits a request body to 25 MB on `/api` only. The app itself takes no uploads.
