@@ -6,7 +6,7 @@
   ],
   "repo": "panoramix32/nomodesk",
   "phase": "build",
-  "mode": "normal",
+  "mode": "change",
   "version": "0.0.0",
   "gates": {
     "define": "approved",
@@ -1467,7 +1467,34 @@
     "tasks": {},
     "approvedTestEditsBy": "Earlier approvals (15 Dec 17:46, 15 Dec 20:38, 16 Dec 06:00) for the first six files, plus 'Ναι' of 16 Dec 2026 11:00 answering: change the expected sentence at lines 50 and 57 of apps/web/test/ac/today-w4.test.tsx from 'Δεν καταγράφηκαν 15′' to 'Δεν ξέρουμε αν καταγράφηκαν 15′', together with the new notice text on Σήμερα"
   },
-  "change": null,
+  "change": {
+    "allowedPaths": [
+      "packages/api-client/src/auth.ts",
+      "packages/api-client/test/ac/auth-prefix.test.ts",
+      "apps/api/test/ac/public-prefix.int.test.ts",
+      "packages/repo-checks/test/pretesting-compose.test.ts",
+      "docker/compose.pretesting.yml",
+      "deploy/storage-init.sh",
+      "docs/deploy-pretesting.md",
+      ".forge/spec/ACCEPTANCE.md",
+      ".forge/changes/CR-001.md"
+    ],
+    "allowedTestEdits": [],
+    "scopeJustification": null,
+    "branch": "cr/CR-001-single-domain-api-prefix",
+    "baselineSha": "eb92786055d52da222f06bb1e099f2db672e4d6a",
+    "id": "CR-001",
+    "title": "Single-domain /api prefix for pretesting (auth base path + Traefik compose)",
+    "openedAt": "2026-12-28T11:02:53.061Z",
+    "returnPhase": "build",
+    "size": "M",
+    "baselineGate": {
+      "reuse": false,
+      "reason": "no gate summary (.forge/gate/last.json)"
+    },
+    "attempts": [],
+    "review": null
+  },
   "closedChanges": [],
   "history": [
     {
@@ -1493,8 +1520,12 @@
     {
       "phase": "build",
       "startedAt": "2026-12-14T19:05:53.279Z"
+    },
+    {
+      "phase": "change:CR-001",
+      "startedAt": "2026-12-28T11:02:53.061Z"
     }
   ],
   "createdAt": "2026-12-14T16:20:00.796Z",
-  "updatedAt": "2026-12-16T12:46:15.800Z"
+  "updatedAt": "2026-12-28T12:21:18.175Z"
 }
